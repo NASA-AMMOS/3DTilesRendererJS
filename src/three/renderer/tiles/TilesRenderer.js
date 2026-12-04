@@ -18,7 +18,7 @@ import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
 import { estimateBytesUsed } from '../utils/MemoryUtils.js';
-import { SharedTextureCache } from '../utils/SharedTextureCache.js';
+import { SharedTextureCache, SHARED_IMAGE_REGEX } from '../utils/SharedTextureCache.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -135,7 +135,6 @@ export class TilesRenderer extends TilesRendererBase {
 		this.cameraInfo = [];
 		this._upRotationMatrix = new Matrix4();
 		this._bytesUsed = new WeakMap();
-		this._sharedTextures = new SharedTextureCache();
 
 		// flag indicating whether frustum culling should be disabled
 		this._autoDisableRendererCulling = true;
@@ -146,6 +145,10 @@ export class TilesRenderer extends TilesRendererBase {
 		 * @default new LoadingManager()
 		 */
 		this.manager = new LoadingManager();
+
+		// load images through a shared cache so tiles that reference the same image share it
+		this._sharedTextures = new SharedTextureCache( this.manager );
+		this.manager.addHandler( SHARED_IMAGE_REGEX, this._sharedTextures );
 
 		// saved for event dispatcher functions
 		this._listeners = {};
@@ -649,7 +652,7 @@ export class TilesRenderer extends TilesRendererBase {
 		tile.engineData.geometry = null;
 		tile.engineData.materials = null;
 		tile.engineData.textures = null;
-		tile.engineData.sharedTextureRefs = null;
+		tile.engineData.sharedTextureUrls = null;
 
 		// Set "toJSON" to return "null" to avoid cyclic references
 		tile.toJSON = tileToJSON;
@@ -657,6 +660,27 @@ export class TilesRenderer extends TilesRendererBase {
 	}
 
 	async parseTile( buffer, tile, extension, url, abortSignal ) {
+
+		const { fetchOptions } = this;
+		const sharedTextures = this._sharedTextures;
+		sharedTextures.loader.setRequestHeader( fetchOptions.headers || {} );
+		sharedTextures.loader.setCrossOrigin( fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous' );
+
+		// hold the shared images handed out while loading until the tile locks the ones it uses
+		sharedTextures.beginLoad();
+		try {
+
+			await this._parseTile( buffer, tile, extension, url, abortSignal );
+
+		} finally {
+
+			sharedTextures.endLoad();
+
+		}
+
+	}
+
+	async _parseTile( buffer, tile, extension, url, abortSignal ) {
 
 		const engineData = tile.engineData;
 		const workingPath = LoaderUtils.getWorkingPath( url );
@@ -745,17 +769,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 				}
 
-				// load external images through the shared texture cache so tiles referencing the same image share
-				// it. The plugin is created synchronously when parsing starts so it is only registered for this parse.
-				const refs = this._sharedTextures.createTileRefs();
-				const sharedTexturesPlugin = this._sharedTextures.createGLTFPlugin( refs );
-				engineData.sharedTextureRefs = refs;
-				loader.register( sharedTexturesPlugin );
-
-				promise = loader.parseAsync( buffer, resourcePath );
-				loader.unregister( sharedTexturesPlugin );
-
-				promise = promise.then( result => {
+				promise = loader.parseAsync( buffer, resourcePath ).then( result => {
 
 					// glTF files are not guaranteed to include a scene object
 					result.scene = result.scene || new Group();
@@ -907,6 +921,7 @@ export class TilesRenderer extends TilesRendererBase {
 		engineData.textures = textures;
 		engineData.scene = scene;
 		engineData.metadata = metadata;
+		engineData.sharedTextureUrls = this._sharedTextures.lockTextures( textures );
 
 	}
 
@@ -969,6 +984,8 @@ export class TilesRenderer extends TilesRendererBase {
 
 			}
 
+			engineData.sharedTextureUrls.forEach( url => this._sharedTextures.release( url ) );
+
 			if ( parent ) {
 
 				parent.remove( engineData.scene );
@@ -980,14 +997,7 @@ export class TilesRenderer extends TilesRendererBase {
 			engineData.textures = null;
 			engineData.geometry = null;
 			engineData.metadata = null;
-
-		}
-
-		// release the shared images, including those of a tile that is still loading
-		if ( engineData.sharedTextureRefs ) {
-
-			this._sharedTextures.releaseTileRefs( engineData.sharedTextureRefs );
-			engineData.sharedTextureRefs = null;
+			engineData.sharedTextureUrls = null;
 
 		}
 

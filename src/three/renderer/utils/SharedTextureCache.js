@@ -1,5 +1,8 @@
-import { Texture } from 'three';
+import { ImageBitmapLoader, Texture, TextureLoader } from 'three';
 import { DataCache } from '3d-tiles-renderer/core';
+
+// image urls handled by the cache, excluding embedded data and blob uris
+export const SHARED_IMAGE_REGEX = /^(?!data:|blob:).*\.(png|jpe?g|webp|avif|gif|bmp)([?#].*)?$/i;
 
 // resolves "." and ".." segments so an image referenced from different tile folders uses the same key
 function normalizeUrl( url ) {
@@ -17,15 +20,18 @@ function normalizeUrl( url ) {
 
 }
 
-// Reference counted cache of the textures loaded from external image urls so tiles that reference the
-// same image share a single texture source rather than each loading and storing their own copy.
+// Reference counted cache of the images loaded from urls so tiles that reference the same image share a
+// single texture source. It is registered as a LoadingManager handler so every loader created with the
+// manager, such as GLTFLoader for each tile format, loads images through it.
 export class SharedTextureCache extends DataCache {
 
-	constructor() {
+	constructor( manager ) {
 
 		super();
-		this.sources = new WeakSet();
-		this._loader = null;
+		this.loader = typeof createImageBitmap !== 'undefined' ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
+		this.sources = new WeakMap();
+		this.activeLoads = 0;
+		this._heldUrls = [];
 
 	}
 
@@ -36,48 +42,64 @@ export class SharedTextureCache extends DataCache {
 
 	}
 
-	// returns an object tracking the urls locked for a single tile, to be passed to "createGLTFPlugin"
-	// and "releaseTileRefs"
-	createTileRefs() {
+	// Images handed out while tiles load are held until no loads are running so they are not disposed
+	// before the tile using them locks them with "lockTextures".
+	beginLoad() {
 
-		return { urls: [], released: false };
-
-	}
-
-	// returns a GLTFLoader plugin callback that loads external images through the cache for a tile
-	createGLTFPlugin( refs ) {
-
-		return parser => new GLTFSharedTexturesPlugin( parser, this, refs );
+		this.activeLoads ++;
 
 	}
 
-	// releases the urls locked for a tile, including any locked later by loads that are still running
-	releaseTileRefs( refs ) {
+	endLoad() {
 
-		refs.released = true;
-		refs.urls.forEach( url => this.release( url ) );
-		refs.urls.length = 0;
+		this.activeLoads --;
+		if ( this.activeLoads === 0 ) {
+
+			this._heldUrls.forEach( url => this.release( url ) );
+			this._heldUrls.length = 0;
+
+		}
 
 	}
 
-	// locks the texture for the given url, loading it with the given loader if it is not cached yet
-	lockTexture( url, loader ) {
+	// locks each shared image used by the given textures once, returning the urls to release with the tile
+	lockTextures( textures ) {
 
-		// "fetchItem" is called synchronously from "lock" so the loader is only needed during this call
-		this._loader = loader;
-		const result = this.lock( url );
-		this._loader = null;
-		return result;
+		const urls = new Set();
+		textures.forEach( texture => {
+
+			const url = this.sources.get( texture.source );
+			if ( url ) {
+
+				urls.add( url );
+
+			}
+
+		} );
+
+		urls.forEach( url => this.lock( url ) );
+		return Array.from( urls );
+
+	}
+
+	// LoadingManager handler function returning a texture that shares the cached image
+	load( url, onLoad, onProgress, onError ) {
+
+		url = normalizeUrl( url );
+		this._heldUrls.push( url );
+		Promise.resolve( this.lock( url ) )
+			.then( texture => onLoad( texture.clone() ) )
+			.catch( onError );
 
 	}
 
 	fetchItem( [ url ], signal ) {
 
-		return this._loader.loadAsync( url ).then( result => {
+		return this.loader.loadAsync( url ).then( result => {
 
 			// ImageBitmapLoader returns the image itself rather than a texture
 			const texture = result.isTexture ? result : new Texture( result );
-			this.sources.add( texture.source );
+			this.sources.set( texture.source, url );
 
 			// the item was released while loading so dispose of it here since it is discarded
 			if ( signal.aborted ) {
@@ -106,76 +128,8 @@ export class SharedTextureCache extends DataCache {
 
 		}
 
+		this.sources.delete( texture.source );
 		texture.dispose();
-
-	}
-
-}
-
-// GLTFLoader plugin that loads external images through the shared texture cache, giving each texture a
-// clone that shares the cached image source
-class GLTFSharedTexturesPlugin {
-
-	constructor( parser, cache, refs ) {
-
-		this.name = 'TILES_shared_textures';
-		this.parser = parser;
-		this.cache = cache;
-		this.refs = refs;
-
-	}
-
-	loadTexture( textureIndex ) {
-
-		const { parser, cache, refs } = this;
-		const { json, options, textureLoader } = parser;
-		const textureDef = json.textures[ textureIndex ];
-		const sourceDef = json.images[ textureDef.source ];
-
-		// leave embedded images, data uris, and urls with a loader registered on the manager to GLTFLoader
-		if (
-			! sourceDef || ! sourceDef.uri ||
-			/^(data|blob):/.test( sourceDef.uri ) ||
-			options.manager.getHandler( sourceDef.uri ) !== null
-		) {
-
-			return null;
-
-		}
-
-		const loader = {
-			load( url, onLoad, onProgress, onError ) {
-
-				// the tile was disposed while loading so its result is discarded
-				if ( refs.released ) {
-
-					onLoad( new Texture() );
-					return;
-
-				}
-
-				url = normalizeUrl( url );
-				refs.urls.push( url );
-				Promise.resolve( cache.lockTexture( url, textureLoader ) )
-					.then( texture => onLoad( texture.clone() ) )
-					.catch( error => {
-
-						if ( refs.released ) {
-
-							onLoad( new Texture() );
-
-						} else {
-
-							onError( error );
-
-						}
-
-					} );
-
-			},
-		};
-
-		return parser.loadTextureImage( textureIndex, textureDef.source, loader );
 
 	}
 

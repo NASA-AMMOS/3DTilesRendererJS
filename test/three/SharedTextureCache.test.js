@@ -1,5 +1,6 @@
+import { LoadingManager } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SharedTextureCache } from '../../src/three/renderer/utils/SharedTextureCache.js';
+import { SharedTextureCache, SHARED_IMAGE_REGEX } from '../../src/three/renderer/utils/SharedTextureCache.js';
 
 // the cache closes image bitmaps, which node does not provide
 class ImageBitmapStub {
@@ -32,35 +33,38 @@ const TILE_GLTF = JSON.stringify( {
 	textures: [ { source: 0 } ],
 } );
 
-// stands in for the platform image loader, counting the images loaded
-function createImageLoader() {
+// creates a cache registered on a loading manager, with an image loader that counts the images loaded
+function createCache() {
 
-	return {
-		loads: 0,
+	const manager = new LoadingManager();
+	const cache = new SharedTextureCache( manager );
+	manager.addHandler( SHARED_IMAGE_REGEX, cache );
+
+	let loads = 0;
+	cache.loader = {
 		loadAsync() {
 
-			this.loads ++;
+			loads ++;
 			return Promise.resolve( new ImageBitmap() );
 
 		},
 	};
 
+	return { cache, manager, getLoads: () => loads };
+
 }
 
-// parses the tile glTF from the given folder and returns its texture
-async function loadTileTexture( cache, refs, folder, imageLoader ) {
+// loads the tile glTF from the given folder the way a tile load does, returning its texture and locked urls
+async function loadTile( cache, manager, folder ) {
 
-	const loader = new GLTFLoader();
-	loader.register( parser => {
+	cache.beginLoad();
 
-		parser.textureLoader = imageLoader;
-		return { name: 'test_image_loader' };
+	const { parser } = await new GLTFLoader( manager ).parseAsync( TILE_GLTF, `https://example.com/tiles/${ folder }/` );
+	const texture = await parser.getDependency( 'texture', 0 );
+	const urls = cache.lockTextures( [ texture ] );
 
-	} );
-	loader.register( cache.createGLTFPlugin( refs ) );
-
-	const { parser } = await loader.parseAsync( TILE_GLTF, `https://example.com/tiles/${ folder }/` );
-	return parser.getDependency( 'texture', 0 );
+	cache.endLoad();
+	return { texture, urls };
 
 }
 
@@ -74,48 +78,44 @@ describe( 'SharedTextureCache', () => {
 
 	it( 'shares one image between tiles that reference the same url from different folders', async () => {
 
-		const cache = new SharedTextureCache();
-		const imageLoader = createImageLoader();
-		const textureA = await loadTileTexture( cache, cache.createTileRefs(), 'a', imageLoader );
-		const textureB = await loadTileTexture( cache, cache.createTileRefs(), 'b', imageLoader );
+		const { cache, manager, getLoads } = createCache();
+		const tileA = await loadTile( cache, manager, 'a' );
+		const tileB = await loadTile( cache, manager, 'b' );
 
-		expect( imageLoader.loads ).toBe( 1 );
-		expect( textureA ).not.toBe( textureB );
-		expect( textureA.source ).toBe( textureB.source );
-		expect( cache.isShared( textureA ) ).toBe( true );
+		expect( getLoads() ).toBe( 1 );
+		expect( tileA.texture ).not.toBe( tileB.texture );
+		expect( tileA.texture.source ).toBe( tileB.texture.source );
+		expect( cache.isShared( tileA.texture ) ).toBe( true );
 
 	} );
 
 	it( 'closes the image once the last tile using it is released', async () => {
 
-		const cache = new SharedTextureCache();
-		const imageLoader = createImageLoader();
-		const refsA = cache.createTileRefs();
-		const refsB = cache.createTileRefs();
-		const texture = await loadTileTexture( cache, refsA, 'a', imageLoader );
-		await loadTileTexture( cache, refsB, 'b', imageLoader );
+		const { cache, manager } = createCache();
+		const tileA = await loadTile( cache, manager, 'a' );
+		const tileB = await loadTile( cache, manager, 'b' );
 
-		cache.releaseTileRefs( refsA );
+		tileA.urls.forEach( url => cache.release( url ) );
 		await waitForDisposal();
-		expect( texture.image.closed ).toBe( false );
+		expect( tileA.texture.image.closed ).toBe( false );
 
-		cache.releaseTileRefs( refsB );
+		tileB.urls.forEach( url => cache.release( url ) );
 		await waitForDisposal();
-		expect( texture.image.closed ).toBe( true );
+		expect( tileA.texture.image.closed ).toBe( true );
 		expect( cache.count ).toBe( 0 );
 
 	} );
 
-	it( 'does not load images for a tile released while it is loading', async () => {
+	it( 'releases images loaded for a tile that never locks them once no loads are running', async () => {
 
-		const cache = new SharedTextureCache();
-		const imageLoader = createImageLoader();
-		const refs = cache.createTileRefs();
-		cache.releaseTileRefs( refs );
+		const { cache, manager } = createCache();
+		cache.beginLoad();
+		const { parser } = await new GLTFLoader( manager ).parseAsync( TILE_GLTF, 'https://example.com/tiles/a/' );
+		const texture = await parser.getDependency( 'texture', 0 );
+		cache.endLoad();
 
-		await loadTileTexture( cache, refs, 'a', imageLoader );
-
-		expect( imageLoader.loads ).toBe( 0 );
+		await waitForDisposal();
+		expect( texture.image.closed ).toBe( true );
 		expect( cache.count ).toBe( 0 );
 
 	} );
