@@ -109,7 +109,7 @@ export class ImageOverlayPlugin {
 		this.tileControllers = new Map();
 		this.overlayInfo = new Map();
 		this.meshParams = new WeakMap();
-		this.pendingTiles = new Map();
+		this.tileScenes = new Map();
 		this.processedTiles = new Set();
 		this.processQueue = null;
 		this._onUpdateAfter = null;
@@ -139,7 +139,7 @@ export class ImageOverlayPlugin {
 		// init all existing tiles
 		tiles.forEachLoadedModel( ( scene, tile ) => {
 
-			this._processTileModel( scene, tile, true );
+			this._processTileModel( scene, tile );
 
 		} );
 
@@ -233,10 +233,12 @@ export class ImageOverlayPlugin {
 
 			this.overlayInfo.forEach( ( { tileInfo }, overlay ) => {
 
-				if ( tileInfo.has( tile ) ) {
+				// the range is null until the overlay is ready, at which point "_initTileSceneOverlayInfo"
+				// marks the region visible if needed
+				const info = tileInfo.get( tile );
+				if ( info && info.range !== null ) {
 
-					const { range } = tileInfo.get( tile );
-					overlay.setRegionVisible( range, visible, tile );
+					overlay.setRegionVisible( info.range, visible, tile );
 
 				}
 
@@ -295,9 +297,10 @@ export class ImageOverlayPlugin {
 
 	disposeTile( tile ) {
 
-		const { overlayInfo, tileControllers, processQueue, pendingTiles, processedTiles } = this;
+		const { overlayInfo, tileControllers, processQueue, tileScenes, processedTiles } = this;
 
 		processedTiles.delete( tile );
+		tileScenes.delete( tile );
 
 		// remove any virtual children since they depend on this tile being loaded for regeneration.
 		// they will be recreated with fresh split configuration when the tile is reloaded.
@@ -309,7 +312,6 @@ export class ImageOverlayPlugin {
 
 			tileControllers.get( tile ).abort();
 			tileControllers.delete( tile );
-			pendingTiles.delete( tile );
 
 		}
 
@@ -383,23 +385,15 @@ export class ImageOverlayPlugin {
 
 	}
 
-	async _processTileModel( scene, tile, initialization = false ) {
+	async _processTileModel( scene, tile ) {
 
-		const { tileControllers, processedTiles, pendingTiles } = this;
+		const { tileControllers, processedTiles, tileScenes } = this;
 
 		tileControllers.set( tile, new AbortController() );
 
-		if ( ! initialization ) {
-
-			// we save all these pending tiles so that they can be correctly initialized if an
-			// overlay is added in the time between when this function starts and after the async
-			// await call. Otherwise the tile could be missed. But if we're initializing the plugin
-			// then we don't need to do this because the tiles are already included in the traversal.
-			pendingTiles.set( tile, scene );
-
-		}
-
-		// track which tiles we have been processed and remove them in "disposeTile"
+		// track the tile scene from here since "engineData.scene" is only assigned once every plugin
+		// has processed the tile. Both are removed in "disposeTile"
+		tileScenes.set( tile, scene );
 		processedTiles.add( tile );
 
 		this._wrapMaterials( scene );
@@ -407,8 +401,6 @@ export class ImageOverlayPlugin {
 		await this._initTileSceneOverlayInfo( scene, tile );
 		this.expandVirtualChildren( scene, tile );
 		this._updateLayers( tile );
-
-		pendingTiles.delete( tile );
 
 	}
 
@@ -501,7 +493,7 @@ export class ImageOverlayPlugin {
 		splitTiles.forEach( tile => {
 
 			// tile scenes have "matrixAutoUpdate" disabled so force the update to drop the copied world matrix
-			const clone = tile.engineData.scene.clone();
+			const clone = this.tileScenes.get( tile ).clone();
 			clone.updateMatrixWorld( true );
 
 			if ( fullDispose || tile[ SPLIT_HASH ] !== this._getSplitVectors( clone, tile ).hash ) {
@@ -957,7 +949,7 @@ export class ImageOverlayPlugin {
 	// initialize the overlay to use the right fetch options, load all data for existing tiles
 	_initOverlay( overlay ) {
 
-		const { processedTiles } = this;
+		const { processedTiles, tileScenes } = this;
 
 		overlay.init().then( () => {
 
@@ -969,8 +961,14 @@ export class ImageOverlayPlugin {
 		const promises = [];
 		processedTiles.forEach( async tile => {
 
-			const scene = tile.engineData.scene;
+			// a tile that is still downloading has no scene yet and gets every overlay once it is processed
+			const scene = tileScenes.get( tile );
 			this._initTileOverlayInfo( tile, overlay );
+			if ( ! scene ) {
+
+				return;
+
+			}
 
 			const promise = this._initTileSceneOverlayInfo( scene, tile, overlay );
 			promises.push( promise );
@@ -1293,7 +1291,7 @@ export class ImageOverlayPlugin {
 
 	_updateLayers( tile ) {
 
-		const { overlayInfo, overlays, tileControllers, meshParams } = this;
+		const { overlayInfo, overlays, tileControllers, tileScenes, meshParams } = this;
 		const tileController = tileControllers.get( tile );
 
 		// by this point all targets should be present and we can force the memory to update
@@ -1306,70 +1304,48 @@ export class ImageOverlayPlugin {
 
 		}
 
-		// handle the case where all overlays have been removed - we need to reset
-		// the materials to have no layers
-		if ( overlays.length === 0 ) {
+		// write every overlay slot for every mesh so the uniforms always match "LAYER_COUNT", including
+		// overlays that have not been initialized for this tile yet
+		tileScenes.get( tile ).traverse( c => {
 
-			const scene = tile.engineData && tile.engineData.scene;
-			if ( scene ) {
+			if ( ! c.isMesh || ! meshParams.has( c ) ) {
 
-				scene.traverse( c => {
-
-					if ( c.material && meshParams.has( c ) ) {
-
-						const params = meshParams.get( c );
-						params.layerMaps.length = 0;
-						params.layerInfo.length = 0;
-
-						c.material.defines.LAYER_COUNT = 0;
-						c.material.needsUpdate = true;
-
-					}
-
-				} );
+				return;
 
 			}
 
-			return;
+			const { geometry, material } = c;
+			const { layerMaps, layerInfo } = meshParams.get( c );
+			layerMaps.value.length = overlays.length;
+			layerInfo.value.length = overlays.length;
 
-		}
+			overlays.forEach( ( overlay, i ) => {
 
-		// update the uvs and texture overlays for each mesh
-		overlays.forEach( ( overlay, i ) => {
-
-			const { tileInfo } = overlayInfo.get( overlay );
-			const { meshInfo, target } = tileInfo.get( tile );
-			meshInfo.forEach( ( { attribute }, mesh ) => {
-
-				const { geometry, material } = mesh;
-				const params = meshParams.get( mesh );
+				const { meshInfo, target } = overlayInfo.get( overlay ).tileInfo.get( tile );
+				const info = meshInfo.get( c );
 
 				// assign the new uvs
 				const key = `layer_uv_${ i }`;
-				if ( geometry.getAttribute( key ) !== attribute ) {
+				if ( info && geometry.getAttribute( key ) !== info.attribute ) {
 
-					geometry.setAttribute( key, attribute );
+					geometry.setAttribute( key, info.attribute );
 					geometry.dispose();
 
 				}
 
-				// set the uniform array lengths
-				params.layerMaps.length = overlays.length;
-				params.layerInfo.length = overlays.length;
-
 				// assign the uniforms
-				params.layerMaps.value[ i ] = target !== null ? target : null;
-				params.layerInfo.value[ i ] = overlay;
+				layerMaps.value[ i ] = info ? target : null;
+				layerInfo.value[ i ] = overlay;
 
 				// mark per-layer defines
-				material.defines[ `LAYER_${ i }_EXISTS` ] = Number( target !== null );
+				material.defines[ `LAYER_${ i }_EXISTS` ] = Number( Boolean( info ) && target !== null );
 				material.defines[ `LAYER_${ i }_ALPHA_INVERT` ] = Number( overlay.alphaInvert );
 				material.defines[ `LAYER_${ i }_ALPHA_MASK` ] = Number( overlay.alphaMask );
 
-				material.defines.LAYER_COUNT = overlays.length;
-				material.needsUpdate = true;
-
 			} );
+
+			material.defines.LAYER_COUNT = overlays.length;
+			material.needsUpdate = true;
 
 		} );
 
