@@ -25,6 +25,7 @@ const _center = /* @__PURE__ */ new Vector3();
 const _sphereCenter = /* @__PURE__ */ new Vector3();
 const _normal = /* @__PURE__ */ new Vector3();
 const _box = /* @__PURE__ */ new Box3();
+const _meshes = /* @__PURE__ */ new Set();
 const SPLIT_TILE_DATA = Symbol( 'SPLIT_TILE_DATA' );
 const SPLIT_HASH = Symbol( 'SPLIT_HASH' );
 const ORIGINAL_REFINE = Symbol( 'ORIGINAL_REFINE' );
@@ -1340,24 +1341,33 @@ export class ImageOverlayPlugin {
 
 		// give every mesh an empty slot for each overlay so the uniform arrays are complete, even for
 		// overlays that have not been initialized for this tile yet
+		_meshes.clear();
 		overlays.forEach( overlay => {
 
 			const { tileInfo } = overlayInfo.get( overlay );
 			tileInfo.get( tile ).meshInfo.forEach( ( info, mesh ) => {
 
-				const params = meshParams.get( mesh );
-				params.layerMaps.value.length = overlays.length;
-				params.layerInfo.value.length = overlays.length;
-				overlays.forEach( ( o, i ) => {
-
-					params.layerMaps.value[ i ] = null;
-					params.layerInfo.value[ i ] = o;
-
-				} );
+				_meshes.add( mesh );
 
 			} );
 
 		} );
+
+		_meshes.forEach( mesh => {
+
+			const { layerMaps, layerInfo } = meshParams.get( mesh );
+			layerMaps.value.length = overlays.length;
+			layerInfo.value.length = overlays.length;
+			overlays.forEach( ( overlay, i ) => {
+
+				layerMaps.value[ i ] = null;
+				layerInfo.value[ i ] = overlay;
+
+			} );
+
+		} );
+
+		_meshes.clear();
 
 		// update the uvs and texture overlays for each mesh
 		overlays.forEach( ( overlay, i ) => {
