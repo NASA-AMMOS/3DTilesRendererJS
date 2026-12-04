@@ -877,21 +877,12 @@ export class TilesRenderer extends TilesRendererBase {
 		// exit early if a new request has already started
 		if ( abortSignal.aborted ) {
 
-			// dispose of any image bitmaps that have been opened. Shared images are closed by the cache.
+			// dispose of any image bitmaps that have been opened.
 			// TODO: share this code with the "disposeTile" code below, possibly allow for the tiles
 			// renderer base to trigger a disposal of unneeded data
 			for ( let i = 0, l = textures.length; i < l; i ++ ) {
 
-				const texture = textures[ i ];
-
-				if ( texture.image instanceof ImageBitmap && ! this._sharedTextures.isShared( texture ) ) {
-
-					texture.image.close();
-
-				}
-
-				this._sharedTextures.releaseTexture( texture );
-				texture.dispose();
+				this._sharedTextures.disposeTexture( textures[ i ] );
 
 			}
 
@@ -954,16 +945,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 			for ( let i = 0, l = textures.length; i < l; i ++ ) {
 
-				const texture = textures[ i ];
-
-				if ( texture.image instanceof ImageBitmap && ! this._sharedTextures.isShared( texture ) ) {
-
-					texture.image.close();
-
-				}
-
-				this._sharedTextures.releaseTexture( texture );
-				texture.dispose();
+				this._sharedTextures.disposeTexture( textures[ i ] );
 
 			}
 

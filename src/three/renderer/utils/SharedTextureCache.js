@@ -34,15 +34,8 @@ export class SharedTextureCache extends DataCache {
 
 	}
 
-	// returns whether the given texture uses an image owned by the cache
-	isShared( texture ) {
-
-		return this.sources.has( texture.source );
-
-	}
-
-	// releases the image used by a texture returned from "load". Other textures are ignored.
-	releaseTexture( texture ) {
+	// disposes of a tile texture, releasing the image if it is owned by the cache or closing it otherwise
+	disposeTexture( texture ) {
 
 		const url = this.textures.get( texture );
 		if ( url !== undefined ) {
@@ -50,7 +43,13 @@ export class SharedTextureCache extends DataCache {
 			this.textures.delete( texture );
 			this.release( url );
 
+		} else if ( texture.image instanceof ImageBitmap && ! this.sources.has( texture.source ) ) {
+
+			texture.image.close();
+
 		}
+
+		texture.dispose();
 
 	}
 
