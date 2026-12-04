@@ -15,3 +15,4 @@ export { DownloadPriorityQueue } from './utilities/DownloadPriorityQueue.js';
 export { BatchTable } from './utilities/BatchTable.js';
 export { FeatureTable } from './utilities/FeatureTable.js';
 export { Scheduler } from './utilities/Scheduler.js';
+export { DataCache } from './utilities/DataCache.js';

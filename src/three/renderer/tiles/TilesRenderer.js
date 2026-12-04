@@ -18,6 +18,7 @@ import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
 import { estimateBytesUsed } from '../utils/MemoryUtils.js';
+import { SharedTextureCache } from '../utils/SharedTextureCache.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -134,6 +135,7 @@ export class TilesRenderer extends TilesRendererBase {
 		this.cameraInfo = [];
 		this._upRotationMatrix = new Matrix4();
 		this._bytesUsed = new WeakMap();
+		this._sharedTextures = new SharedTextureCache();
 
 		// flag indicating whether frustum culling should be disabled
 		this._autoDisableRendererCulling = true;
@@ -647,6 +649,7 @@ export class TilesRenderer extends TilesRendererBase {
 		tile.engineData.geometry = null;
 		tile.engineData.materials = null;
 		tile.engineData.textures = null;
+		tile.engineData.sharedTextureRefs = null;
 
 		// Set "toJSON" to return "null" to avoid cyclic references
 		tile.toJSON = tileToJSON;
@@ -742,7 +745,17 @@ export class TilesRenderer extends TilesRendererBase {
 
 				}
 
-				promise = loader.parseAsync( buffer, resourcePath ).then( result => {
+				// load external images through the shared texture cache so tiles referencing the same image share
+				// it. The plugin is created synchronously when parsing starts so it is only registered for this parse.
+				const refs = this._sharedTextures.createTileRefs();
+				const sharedTexturesPlugin = this._sharedTextures.createGLTFPlugin( refs );
+				engineData.sharedTextureRefs = refs;
+				loader.register( sharedTexturesPlugin );
+
+				promise = loader.parseAsync( buffer, resourcePath );
+				loader.unregister( sharedTexturesPlugin );
+
+				promise = promise.then( result => {
 
 					// glTF files are not guaranteed to include a scene object
 					result.scene = result.scene || new Group();
@@ -868,14 +881,14 @@ export class TilesRenderer extends TilesRendererBase {
 		// exit early if a new request has already started
 		if ( abortSignal.aborted ) {
 
-			// dispose of any image bitmaps that have been opened.
+			// dispose of any image bitmaps that have been opened. Shared images are closed by the cache.
 			// TODO: share this code with the "disposeTile" code below, possibly allow for the tiles
 			// renderer base to trigger a disposal of unneeded data
 			for ( let i = 0, l = textures.length; i < l; i ++ ) {
 
 				const texture = textures[ i ];
 
-				if ( texture.image instanceof ImageBitmap ) {
+				if ( texture.image instanceof ImageBitmap && ! this._sharedTextures.isShared( texture ) ) {
 
 					texture.image.close();
 
@@ -946,7 +959,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 				const texture = textures[ i ];
 
-				if ( texture.image instanceof ImageBitmap ) {
+				if ( texture.image instanceof ImageBitmap && ! this._sharedTextures.isShared( texture ) ) {
 
 					texture.image.close();
 
@@ -967,6 +980,14 @@ export class TilesRenderer extends TilesRendererBase {
 			engineData.textures = null;
 			engineData.geometry = null;
 			engineData.metadata = null;
+
+		}
+
+		// release the shared images, including those of a tile that is still loading
+		if ( engineData.sharedTextureRefs ) {
+
+			this._sharedTextures.releaseTileRefs( engineData.sharedTextureRefs );
+			engineData.sharedTextureRefs = null;
 
 		}
 

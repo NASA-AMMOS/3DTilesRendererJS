@@ -1,4 +1,4 @@
-import { DataCache } from '../utils/DataCache.js';
+import { DataCache } from '3d-tiles-renderer/core';
 import { TilingScheme } from '../utils/TilingScheme.js';
 import { SRGBColorSpace, Texture, TextureUtils } from 'three';
 
