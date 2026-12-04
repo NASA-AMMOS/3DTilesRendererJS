@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 - TilesFadePlugin: Add a PlayCanvas tile fade plugin, available from "3d-tiles-renderer/playcanvas/plugins".
 
+### Fixed
+- decodeOctNormal: Fix the encoded value range so the largest 8 bit value maps exactly to the axis aligned normal instead of 255 / 256 of it.
+- PNTSLoader: Fix oct encoded point normals being read from the "NORMAL" feature table semantic instead of "NORMAL_OCT16P", which left tiles that use the encoded form without normals.
+- PlayCanvas TilesRenderer: Fix errors logged for tiles that finish loading after the application is destroyed.
+- WMSCapabilitiesLoader: Fix bounding boxes parsed as NaN for WMS 1.1.1, EPSG:4326 bounds in latitude, longitude order, and incorrect EPSG:3857 bounds.
+- GeoJSONImageSource: Fix errors thrown for features with a null "geometry" or "properties".
+- TilesRenderer: Fix tile transforms with shear being drawn without it. Tile scenes now have "matrixAutoUpdate" disabled, so call "updateMatrix" after changing a tile scene's position, quaternion, or scale.
+
 ## [0.5.4] - 2026.11.03
 ### Added
 - TilesFadePlugin: Add a Babylon.js tile fade plugin, available from "3d-tiles-renderer/babylonjs/plugins".
