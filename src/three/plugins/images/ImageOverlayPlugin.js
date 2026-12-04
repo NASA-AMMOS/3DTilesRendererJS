@@ -379,6 +379,20 @@ export class ImageOverlayPlugin {
 
 	}
 
+	// the overlay image tiles are used by multiple 3d tiles so they are counted once here
+	calculateSharedBytesUsed() {
+
+		let bytes = 0;
+		this.overlays.forEach( overlay => {
+
+			bytes += overlay.imageSource?.cachedBytes || 0;
+
+		} );
+
+		return bytes;
+
+	}
+
 	processTileModel( scene, tile ) {
 
 		return this._processTileModel( scene, tile );

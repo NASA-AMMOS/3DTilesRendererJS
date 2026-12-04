@@ -903,6 +903,9 @@ export class TilesRendererBase {
 		// start the downloads of the tiles as needed
 		queuedTiles.sort( lruCache.unloadPriorityCallback );
 
+		// shared data is freed once no tile uses it so it is counted toward the cache limits as a whole
+		lruCache.setSharedMemoryUsage( this, this.getSharedBytesUsed() );
+
 		let requested = 0;
 		const queueLen = queuedTiles.length;
 		for ( ; requested < queueLen && ! lruCache.isFull(); requested ++ ) {
@@ -1075,6 +1078,8 @@ export class TilesRendererBase {
 			lruCache.remove( toRemove[ i ] );
 
 		}
+
+		lruCache.setSharedMemoryUsage( this, 0 );
 
 		this.stats = {
 			queued: 0,
@@ -1448,6 +1453,25 @@ export class TilesRendererBase {
 
 		}
 
+
+	}
+
+	// returns the bytes of data shared between tiles, such as textures used by multiple tiles, as reported by
+	// all plugins. These count toward the cache limits once rather than per tile.
+	getSharedBytesUsed() {
+
+		let bytes = 0;
+		this.invokeAllPlugins( plugin => {
+
+			if ( plugin.calculateSharedBytesUsed ) {
+
+				bytes += plugin.calculateSharedBytesUsed() || 0;
+
+			}
+
+		} );
+
+		return bytes;
 
 	}
 

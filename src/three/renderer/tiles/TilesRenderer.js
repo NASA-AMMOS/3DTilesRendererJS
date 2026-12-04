@@ -1055,11 +1055,18 @@ export class TilesRenderer extends TilesRendererBase {
 		const bytesUsed = this._bytesUsed;
 		if ( ! bytesUsed.has( tile ) && scene ) {
 
-			bytesUsed.set( tile, estimateBytesUsed( scene ) );
+			// shared images are counted once in "calculateSharedBytesUsed"
+			bytesUsed.set( tile, estimateBytesUsed( scene, this._sharedTextures.sources ) );
 
 		}
 
 		return bytesUsed.get( tile ) ?? null;
+
+	}
+
+	calculateSharedBytesUsed() {
+
+		return this._sharedTextures.cachedBytes;
 
 	}
 

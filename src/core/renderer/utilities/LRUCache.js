@@ -102,13 +102,9 @@ class LRUCache {
 		 */
 		this.autoMarkUnused = true;
 
-		/**
-		 * Total number of bytes tracked for the items currently in the cache. Can be used
-		 * alongside `maxBytesSize` and `isFull` to adjust settings as memory grows.
-		 * @type {number}
-		 * @readonly
-		 */
-		this.cachedBytes = 0;
+		this._itemBytes = 0;
+		this._sharedBytes = new Map();
+		this._sharedBytesTotal = 0;
 
 		// "itemSet" doubles as both the list of the full set of items currently
 		// stored in the cache (keys) as well as a map to the time the item was last
@@ -125,6 +121,18 @@ class LRUCache {
 
 		const itemSet = this.itemSet;
 		this.defaultPriorityCallback = item => itemSet.get( item );
+
+	}
+
+	/**
+	 * Total number of bytes tracked for the items currently in the cache, plus the shared bytes set with
+	 * `setSharedMemoryUsage`. Can be used alongside `maxBytesSize` and `isFull` to adjust settings as memory grows.
+	 * @type {number}
+	 * @readonly
+	 */
+	get cachedBytes() {
+
+		return this._itemBytes + this._sharedBytesTotal;
 
 	}
 
@@ -165,9 +173,34 @@ class LRUCache {
 
 		// integer sizes keep the incremental total exactly equal to the sum of the sizes
 		bytes = Math.round( bytes );
-		this.cachedBytes -= bytesMap.get( item ) || 0;
+		this._itemBytes -= bytesMap.get( item ) || 0;
 		bytesMap.set( item, bytes );
-		this.cachedBytes += bytes;
+		this._itemBytes += bytes;
+
+	}
+
+	/**
+	 * Sets the byte size of data shared between items, such as a texture used by multiple tiles, which counts
+	 * toward the byte limits once. The data is expected to be freed by its owner once no item uses it.
+	 * @param {any} owner - Separates the shared data of each user of the cache
+	 * @param {number} bytes
+	 */
+	setSharedMemoryUsage( owner, bytes ) {
+
+		const { _sharedBytes } = this;
+		bytes = Math.round( bytes );
+		this._sharedBytesTotal -= _sharedBytes.get( owner ) || 0;
+		this._sharedBytesTotal += bytes;
+
+		if ( bytes === 0 ) {
+
+			_sharedBytes.delete( owner );
+
+		} else {
+
+			_sharedBytes.set( owner, bytes );
+
+		}
 
 	}
 
@@ -232,7 +265,7 @@ class LRUCache {
 
 		if ( itemSet.has( item ) ) {
 
-			this.cachedBytes -= bytesMap.get( item ) || 0;
+			this._itemBytes -= bytesMap.get( item ) || 0;
 			bytesMap.delete( item );
 
 			callbacks.get( item )( item );
@@ -453,7 +486,7 @@ class LRUCache {
 			// remove the nodes
 			itemList.splice( 0, removedNodes ).forEach( item => {
 
-				this.cachedBytes -= bytesMap.get( item ) || 0;
+				this._itemBytes -= bytesMap.get( item ) || 0;
 
 				callbacks.get( item )( item );
 				bytesMap.delete( item );

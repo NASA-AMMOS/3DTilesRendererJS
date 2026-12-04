@@ -1,5 +1,6 @@
 import { Texture } from 'three';
 import { DataCache } from '3d-tiles-renderer/core';
+import { getTextureByteLength } from './MemoryUtils.js';
 
 // resolves "." and ".." segments so an image referenced from different tile folders uses the same key
 function normalizeUrl( url ) {
@@ -89,6 +90,12 @@ export class SharedTextureCache extends DataCache {
 			return texture;
 
 		} );
+
+	}
+
+	getMemoryUsage( texture ) {
+
+		return getTextureByteLength( texture );
 
 	}
 

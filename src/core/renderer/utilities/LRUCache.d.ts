@@ -6,6 +6,7 @@ export class LRUCache {
 	maxBytesSize: number;
 	unloadPercent: number;
 	autoMarkUnused: boolean;
+	readonly cachedBytes: number;
 
 	unloadPriorityCallback: ( item: any ) => number;
 
@@ -18,6 +19,7 @@ export class LRUCache {
 
 	getMemoryUsage( item: any ): number;
 	setMemoryUsage( item: any, bytes: number ): void;
+	setSharedMemoryUsage( owner: any, bytes: number ): void;
 
 	setLoaded( item: any, value: boolean ): void;
 	markUsed( item: any ): void;

@@ -8,9 +8,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Added
 - TilesFadePlugin: Add a PlayCanvas tile fade plugin, available from "3d-tiles-renderer/playcanvas/plugins".
 - DataCache: Export the reference counted cache from "3d-tiles-renderer/core".
+- LRUCache: Add "setSharedMemoryUsage" for data shared between items, which counts toward the byte limits once.
 
 ### Changed
 - TilesRenderer: glTF tiles that reference the same external image url now share a single texture image rather than each loading their own copy.
+- LRUCache: "cachedBytes" now includes data shared between tiles, such as shared textures and image overlay tiles, counted once rather than per tile.
 
 ### Fixed
 - decodeOctNormal: Fix the encoded value range so the largest 8 bit value maps exactly to the axis aligned normal instead of 255 / 256 of it.

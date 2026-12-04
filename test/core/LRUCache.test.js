@@ -177,6 +177,55 @@ describe( 'LRUCache', () => {
 
 	} );
 
+	it( 'should count shared bytes toward the byte limits once per owner.', () => {
+
+		const cache = new LRUCache();
+		cache.maxBytesSize = 25;
+
+		const ownerA = {};
+		const ownerB = {};
+		cache.setSharedMemoryUsage( ownerA, 10 );
+		cache.setSharedMemoryUsage( ownerB, 5 );
+		cache.setSharedMemoryUsage( ownerA, 12 );
+		expect( cache.cachedBytes ).toEqual( 17 );
+
+		const item = { priority: 1 };
+		cache.add( item, () => {} );
+		cache.setMemoryUsage( item, 8 );
+		expect( cache.cachedBytes ).toEqual( 25 );
+		expect( cache.isFull() ).toBe( true );
+
+		cache.setSharedMemoryUsage( ownerB, 0 );
+		expect( cache.cachedBytes ).toEqual( 20 );
+		expect( cache.isFull() ).toBe( false );
+
+	} );
+
+	it( 'should unload items when shared bytes exceed the byte limits.', () => {
+
+		const cache = new LRUCache();
+		cache.minBytesSize = 10;
+		cache.maxBytesSize = 25;
+		cache.unloadPercent = 1;
+
+		for ( let i = 0; i < 5; i ++ ) {
+
+			const item = { priority: 1 };
+			cache.add( item, () => {} );
+			cache.setMemoryUsage( item, 2 );
+
+		}
+
+		cache.setSharedMemoryUsage( {}, 6 );
+		cache.markAllUnused();
+		cache.unloadUnusedContent();
+
+		// the shared bytes are freed by their owner so only items are removed to reach the min bytes size
+		expect( cache.itemList ).toHaveLength( 2 );
+		expect( cache.cachedBytes ).toEqual( 10 );
+
+	} );
+
 	it( 'should allow for unloading "used" items if they are unloaded and above the max bytes size threshold.', () => {
 
 		const cache = new LRUCache();
@@ -244,8 +293,8 @@ describe( 'LRUCache', () => {
 
 		}
 
-		// simulate accumulated float error so the byte target can never be met
-		cache.cachedBytes += 1e-6;
+		// shared bytes keep the total above the summed sizes so the byte target can never be met
+		cache.setSharedMemoryUsage( {}, 1 );
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
 
