@@ -233,10 +233,12 @@ export class ImageOverlayPlugin {
 
 			this.overlayInfo.forEach( ( { tileInfo }, overlay ) => {
 
-				if ( tileInfo.has( tile ) ) {
+				// the range is null until the overlay is ready, at which point "_initTileSceneOverlayInfo"
+				// marks the region visible if needed
+				const info = tileInfo.get( tile );
+				if ( info && info.range !== null ) {
 
-					const { range } = tileInfo.get( tile );
-					overlay.setRegionVisible( range, visible, tile );
+					overlay.setRegionVisible( info.range, visible, tile );
 
 				}
 
