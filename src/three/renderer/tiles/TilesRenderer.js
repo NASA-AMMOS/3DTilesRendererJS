@@ -652,7 +652,6 @@ export class TilesRenderer extends TilesRendererBase {
 		tile.engineData.geometry = null;
 		tile.engineData.materials = null;
 		tile.engineData.textures = null;
-		tile.engineData.sharedTextureUrls = null;
 
 		// Set "toJSON" to return "null" to avoid cyclic references
 		tile.toJSON = tileToJSON;
@@ -661,30 +660,13 @@ export class TilesRenderer extends TilesRendererBase {
 
 	async parseTile( buffer, tile, extension, url, abortSignal ) {
 
-		const { fetchOptions } = this;
-		const sharedTextures = this._sharedTextures;
-		sharedTextures.loader.setRequestHeader( fetchOptions.headers || {} );
-		sharedTextures.loader.setCrossOrigin( fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous' );
-
-		// hold the shared images handed out while loading until the tile locks the ones it uses
-		sharedTextures.beginLoad();
-		try {
-
-			await this._parseTile( buffer, tile, extension, url, abortSignal );
-
-		} finally {
-
-			sharedTextures.endLoad();
-
-		}
-
-	}
-
-	async _parseTile( buffer, tile, extension, url, abortSignal ) {
-
 		const engineData = tile.engineData;
 		const workingPath = LoaderUtils.getWorkingPath( url );
 		const fetchOptions = this.fetchOptions;
+
+		const { loader } = this._sharedTextures;
+		loader.setRequestHeader( fetchOptions.headers || {} );
+		loader.setCrossOrigin( fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous' );
 
 		const manager = this.manager;
 		let promise = null;
@@ -908,6 +890,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 				}
 
+				this._sharedTextures.releaseTexture( texture );
 				texture.dispose();
 
 			}
@@ -921,7 +904,6 @@ export class TilesRenderer extends TilesRendererBase {
 		engineData.textures = textures;
 		engineData.scene = scene;
 		engineData.metadata = metadata;
-		engineData.sharedTextureUrls = this._sharedTextures.lockTextures( textures );
 
 	}
 
@@ -980,11 +962,10 @@ export class TilesRenderer extends TilesRendererBase {
 
 				}
 
+				this._sharedTextures.releaseTexture( texture );
 				texture.dispose();
 
 			}
-
-			engineData.sharedTextureUrls.forEach( url => this._sharedTextures.release( url ) );
 
 			if ( parent ) {
 
@@ -997,7 +978,6 @@ export class TilesRenderer extends TilesRendererBase {
 			engineData.textures = null;
 			engineData.geometry = null;
 			engineData.metadata = null;
-			engineData.sharedTextureUrls = null;
 
 		}
 

@@ -30,8 +30,7 @@ export class SharedTextureCache extends DataCache {
 		super();
 		this.loader = typeof createImageBitmap !== 'undefined' ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
 		this.sources = new WeakMap();
-		this.activeLoads = 0;
-		this._heldUrls = [];
+		this.textures = new WeakMap();
 
 	}
 
@@ -42,54 +41,37 @@ export class SharedTextureCache extends DataCache {
 
 	}
 
-	// Images handed out while tiles load are held until no loads are running so they are not disposed
-	// before the tile using them locks them with "lockTextures".
-	beginLoad() {
+	// releases the image used by a texture returned from "load". Other textures are ignored.
+	releaseTexture( texture ) {
 
-		this.activeLoads ++;
+		const url = this.textures.get( texture );
+		if ( url !== undefined ) {
 
-	}
-
-	endLoad() {
-
-		this.activeLoads --;
-		if ( this.activeLoads === 0 ) {
-
-			this._heldUrls.forEach( url => this.release( url ) );
-			this._heldUrls.length = 0;
+			this.textures.delete( texture );
+			this.release( url );
 
 		}
 
 	}
 
-	// locks each shared image used by the given textures once, returning the urls to release with the tile
-	lockTextures( textures ) {
-
-		const urls = new Set();
-		textures.forEach( texture => {
-
-			const url = this.sources.get( texture.source );
-			if ( url ) {
-
-				urls.add( url );
-
-			}
-
-		} );
-
-		urls.forEach( url => this.lock( url ) );
-		return Array.from( urls );
-
-	}
-
-	// LoadingManager handler function returning a texture that shares the cached image
+	// LoadingManager handler function returning a clone of the cached texture that shares its image
 	load( url, onLoad, onProgress, onError ) {
 
 		url = normalizeUrl( url );
-		this._heldUrls.push( url );
 		Promise.resolve( this.lock( url ) )
-			.then( texture => onLoad( texture.clone() ) )
-			.catch( onError );
+			.then( texture => {
+
+				const clone = texture.clone();
+				this.textures.set( clone, url );
+				onLoad( clone );
+
+			} )
+			.catch( error => {
+
+				this.release( url );
+				onError( error );
+
+			} );
 
 	}
 
