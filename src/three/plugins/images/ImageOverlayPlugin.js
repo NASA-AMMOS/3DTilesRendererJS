@@ -110,7 +110,7 @@ export class ImageOverlayPlugin {
 		this.tileControllers = new Map();
 		this.overlayInfo = new Map();
 		this.meshParams = new WeakMap();
-		this.pendingTiles = new Map();
+		this.tileScenes = new Map();
 		this.processedTiles = new Set();
 		this.processQueue = null;
 		this._onUpdateAfter = null;
@@ -140,7 +140,7 @@ export class ImageOverlayPlugin {
 		// init all existing tiles
 		tiles.forEachLoadedModel( ( scene, tile ) => {
 
-			this._processTileModel( scene, tile, true );
+			this._processTileModel( scene, tile );
 
 		} );
 
@@ -296,9 +296,10 @@ export class ImageOverlayPlugin {
 
 	disposeTile( tile ) {
 
-		const { overlayInfo, tileControllers, processQueue, pendingTiles, processedTiles } = this;
+		const { overlayInfo, tileControllers, processQueue, tileScenes, processedTiles } = this;
 
 		processedTiles.delete( tile );
+		tileScenes.delete( tile );
 
 		// remove any virtual children since they depend on this tile being loaded for regeneration.
 		// they will be recreated with fresh split configuration when the tile is reloaded.
@@ -310,7 +311,6 @@ export class ImageOverlayPlugin {
 
 			tileControllers.get( tile ).abort();
 			tileControllers.delete( tile );
-			pendingTiles.delete( tile );
 
 		}
 
@@ -384,23 +384,15 @@ export class ImageOverlayPlugin {
 
 	}
 
-	async _processTileModel( scene, tile, initialization = false ) {
+	async _processTileModel( scene, tile ) {
 
-		const { tileControllers, processedTiles, pendingTiles } = this;
+		const { tileControllers, processedTiles, tileScenes } = this;
 
 		tileControllers.set( tile, new AbortController() );
 
-		if ( ! initialization ) {
-
-			// we save all these pending tiles so that they can be correctly initialized if an
-			// overlay is added in the time between when this function starts and after the async
-			// await call. Otherwise the tile could be missed. But if we're initializing the plugin
-			// then we don't need to do this because the tiles are already included in the traversal.
-			pendingTiles.set( tile, scene );
-
-		}
-
-		// track which tiles we have been processed and remove them in "disposeTile"
+		// track the tile scene from here since "engineData.scene" is only assigned once every plugin
+		// has processed the tile. Both are removed in "disposeTile"
+		tileScenes.set( tile, scene );
 		processedTiles.add( tile );
 
 		this._wrapMaterials( scene );
@@ -408,8 +400,6 @@ export class ImageOverlayPlugin {
 		await this._initTileSceneOverlayInfo( scene, tile );
 		this.expandVirtualChildren( scene, tile );
 		this._updateLayers( tile );
-
-		pendingTiles.delete( tile );
 
 	}
 
@@ -501,7 +491,7 @@ export class ImageOverlayPlugin {
 		// under the current overlays used.
 		splitTiles.forEach( tile => {
 
-			const clone = tile.engineData.scene.clone();
+			const clone = this.tileScenes.get( tile ).clone();
 			clone.updateMatrixWorld();
 
 			if ( fullDispose || tile[ SPLIT_HASH ] !== this._getSplitVectors( clone, tile ).hash ) {
@@ -956,7 +946,7 @@ export class ImageOverlayPlugin {
 	// initialize the overlay to use the right fetch options, load all data for existing tiles
 	_initOverlay( overlay ) {
 
-		const { processedTiles, pendingTiles } = this;
+		const { processedTiles, tileScenes } = this;
 
 		overlay.init().then( () => {
 
@@ -968,9 +958,8 @@ export class ImageOverlayPlugin {
 		const promises = [];
 		processedTiles.forEach( async tile => {
 
-			// a tile that is still processing only has its scene in "pendingTiles", and a tile that is
-			// still downloading has no scene yet and gets every overlay once it is processed
-			const scene = tile.engineData.scene || pendingTiles.get( tile );
+			// a tile that is still downloading has no scene yet and gets every overlay once it is processed
+			const scene = tileScenes.get( tile );
 			this._initTileOverlayInfo( tile, overlay );
 			if ( ! scene ) {
 
@@ -1315,7 +1304,7 @@ export class ImageOverlayPlugin {
 		// the materials to have no layers
 		if ( overlays.length === 0 ) {
 
-			const scene = tile.engineData && tile.engineData.scene;
+			const scene = this.tileScenes.get( tile );
 			if ( scene ) {
 
 				scene.traverse( c => {
