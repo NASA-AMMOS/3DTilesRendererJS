@@ -25,7 +25,6 @@ const _center = /* @__PURE__ */ new Vector3();
 const _sphereCenter = /* @__PURE__ */ new Vector3();
 const _normal = /* @__PURE__ */ new Vector3();
 const _box = /* @__PURE__ */ new Box3();
-const _meshes = /* @__PURE__ */ new Set();
 const SPLIT_TILE_DATA = Symbol( 'SPLIT_TILE_DATA' );
 const SPLIT_HASH = Symbol( 'SPLIT_HASH' );
 const ORIGINAL_REFINE = Symbol( 'ORIGINAL_REFINE' );
@@ -1290,7 +1289,7 @@ export class ImageOverlayPlugin {
 
 	_updateLayers( tile ) {
 
-		const { overlayInfo, overlays, tileControllers, meshParams } = this;
+		const { overlayInfo, overlays, tileControllers, tileScenes, meshParams } = this;
 		const tileController = tileControllers.get( tile );
 
 		// by this point all targets should be present and we can force the memory to update
@@ -1303,96 +1302,48 @@ export class ImageOverlayPlugin {
 
 		}
 
-		// handle the case where all overlays have been removed - we need to reset
-		// the materials to have no layers
-		if ( overlays.length === 0 ) {
+		// write every overlay slot for every mesh so the uniforms always match "LAYER_COUNT", including
+		// overlays that have not been initialized for this tile yet
+		tileScenes.get( tile ).traverse( c => {
 
-			const scene = this.tileScenes.get( tile );
-			if ( scene ) {
+			if ( ! c.isMesh || ! meshParams.has( c ) ) {
 
-				scene.traverse( c => {
-
-					if ( c.material && meshParams.has( c ) ) {
-
-						const params = meshParams.get( c );
-						params.layerMaps.value.length = 0;
-						params.layerInfo.value.length = 0;
-
-						c.material.defines.LAYER_COUNT = 0;
-						c.material.needsUpdate = true;
-
-					}
-
-				} );
+				return;
 
 			}
 
-			return;
-
-		}
-
-		// give every mesh an empty slot for each overlay so the uniform arrays are complete, even for
-		// overlays that have not been initialized for this tile yet
-		_meshes.clear();
-		overlays.forEach( overlay => {
-
-			const { tileInfo } = overlayInfo.get( overlay );
-			tileInfo.get( tile ).meshInfo.forEach( ( info, mesh ) => {
-
-				_meshes.add( mesh );
-
-			} );
-
-		} );
-
-		_meshes.forEach( mesh => {
-
-			const { layerMaps, layerInfo } = meshParams.get( mesh );
+			const { geometry, material } = c;
+			const { layerMaps, layerInfo } = meshParams.get( c );
 			layerMaps.value.length = overlays.length;
 			layerInfo.value.length = overlays.length;
+
 			overlays.forEach( ( overlay, i ) => {
 
-				layerMaps.value[ i ] = null;
-				layerInfo.value[ i ] = overlay;
-
-			} );
-
-		} );
-
-		_meshes.clear();
-
-		// update the uvs and texture overlays for each mesh
-		overlays.forEach( ( overlay, i ) => {
-
-			const { tileInfo } = overlayInfo.get( overlay );
-			const { meshInfo, target } = tileInfo.get( tile );
-			meshInfo.forEach( ( { attribute }, mesh ) => {
-
-				const { geometry, material } = mesh;
-				const params = meshParams.get( mesh );
+				const { meshInfo, target } = overlayInfo.get( overlay ).tileInfo.get( tile );
+				const info = meshInfo.get( c );
 
 				// assign the new uvs
 				const key = `layer_uv_${ i }`;
-				if ( geometry.getAttribute( key ) !== attribute ) {
+				if ( info && geometry.getAttribute( key ) !== info.attribute ) {
 
-					geometry.setAttribute( key, attribute );
+					geometry.setAttribute( key, info.attribute );
 					geometry.dispose();
 
 				}
 
 				// assign the uniforms
-				params.layerMaps.value[ i ] = target !== null ? target : null;
-				params.layerInfo.value[ i ] = overlay;
+				layerMaps.value[ i ] = info ? target : null;
+				layerInfo.value[ i ] = overlay;
 
 				// mark per-layer defines
-				material.defines[ `LAYER_${ i }_EXISTS` ] = Number( target !== null );
+				material.defines[ `LAYER_${ i }_EXISTS` ] = Number( Boolean( info ) && target !== null );
 				material.defines[ `LAYER_${ i }_ALPHA_INVERT` ] = Number( overlay.alphaInvert );
 				material.defines[ `LAYER_${ i }_ALPHA_MASK` ] = Number( overlay.alphaMask );
 
-				material.defines.LAYER_COUNT = overlays.length;
-				material.needsUpdate = true;
-
 			} );
+
+			material.defines.LAYER_COUNT = overlays.length;
+			material.needsUpdate = true;
 
 		} );
 
