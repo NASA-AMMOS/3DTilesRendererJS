@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - PlayCanvas TilesRenderer: Fix errors logged for tiles that finish loading after the application is destroyed.
 - WMSCapabilitiesLoader: Fix bounding boxes parsed as NaN for WMS 1.1.1, EPSG:4326 bounds in latitude, longitude order, and incorrect EPSG:3857 bounds.
 - GeoJSONImageSource: Fix errors thrown for features with a null "geometry" or "properties".
+- TilesRenderer: Fix tile transforms with shear being drawn without it. Tile scenes now have "matrixAutoUpdate" disabled, so call "updateMatrix" after changing a tile scene's position, quaternion, or scale.
 
 ## [0.5.4] - 2026.11.03
 ### Added
