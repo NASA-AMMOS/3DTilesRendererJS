@@ -150,7 +150,6 @@ export class TilesRenderer extends TilesRendererBase {
 		this.manager = new LoadingManager();
 
 		// load images through the cache shared by all renderers so tiles that reference the same image share it
-		this._sharedTextures = SHARED_TEXTURE_CACHE;
 		this._sharedImageLoader = new SharedImageLoader( this.manager, SHARED_TEXTURE_CACHE );
 		this.manager.addHandler( SHARED_IMAGE_REGEX, this._sharedImageLoader );
 
@@ -665,14 +664,14 @@ export class TilesRenderer extends TilesRendererBase {
 	async parseTile( buffer, tile, extension, url, abortSignal ) {
 
 		// track running parses so shared images are not disposed while a tile may hold uncounted clones of them
-		this._sharedTextures.beginParse();
+		SHARED_TEXTURE_CACHE.beginParse();
 		try {
 
 			await this._parseTile( buffer, tile, extension, url, abortSignal );
 
 		} finally {
 
-			this._sharedTextures.endParse();
+			SHARED_TEXTURE_CACHE.endParse();
 
 		}
 
@@ -910,7 +909,7 @@ export class TilesRenderer extends TilesRendererBase {
 		} );
 
 		// count the textures using shared images so the images are kept until the textures are disposed
-		this._sharedTextures.lockTextures( textures );
+		SHARED_TEXTURE_CACHE.lockTextures( textures );
 
 		// exit early if a new request has already started
 		if ( abortSignal.aborted ) {
@@ -922,7 +921,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 				const texture = textures[ i ];
 
-				if ( this._sharedTextures.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
+				if ( SHARED_TEXTURE_CACHE.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
 
 					texture.image.close();
 
@@ -974,7 +973,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 				const texture = textures[ i ];
 
-				if ( this._sharedTextures.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
+				if ( SHARED_TEXTURE_CACHE.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
 
 					texture.image.close();
 
