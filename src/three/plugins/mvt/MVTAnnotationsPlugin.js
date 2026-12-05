@@ -611,6 +611,7 @@ export class MVTAnnotationsPlugin {
 
 		settlingManager.occupancy = occupancy;
 		settlingManager.tiles = tiles;
+		settlingManager.sampleBuildingHeight = ( lat, lon ) => this._getBuildingHeight( lat, lon );
 
 		// the hierarchy loads through the plugin so processing counts toward a tile being loaded
 		hierarchy.contentCache = {
@@ -704,6 +705,11 @@ export class MVTAnnotationsPlugin {
 			hierarchy.update();
 			processTileQueue.update();
 
+			// place the buildings before settling since points settle onto their placed heights
+			this.buildings.update( this._polygonsAdded, this._polygonsRemoved );
+			this._polygonsAdded.length = 0;
+			this._polygonsRemoved.length = 0;
+
 			// point annotations
 			pointManager.update();
 			pointManager.added.forEach( item => {
@@ -780,9 +786,6 @@ export class MVTAnnotationsPlugin {
 			const removed = splitAnnotations( occupancy.removed );
 			this.driver.onPointsUpdate( added.points, removed.points );
 			this.driver.onLabelsUpdate( added.labels, removed.labels );
-			this.buildings.update( this._polygonsAdded, this._polygonsRemoved );
-			this._polygonsAdded.length = 0;
-			this._polygonsRemoved.length = 0;
 
 			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
 
@@ -836,7 +839,7 @@ export class MVTAnnotationsPlugin {
 			const key = `${ x }_${ y }_${ level }`;
 			if ( visible ) {
 
-				this._showVectorTile( key );
+				this._showVectorTile( key, x, y, level );
 
 			} else {
 
@@ -1017,6 +1020,18 @@ export class MVTAnnotationsPlugin {
 
 	}
 
+	// building hits carry their annotation in "object.userData.annotation". Settling samples the
+	// tile geometry only.
+	raycast( raycaster, intersects ) {
+
+		if ( raycaster !== this.settlingManager.raycaster ) {
+
+			raycaster.intersectObject( this.buildings.group, true, intersects );
+
+		}
+
+	}
+
 	async processTileModel( scene, tile ) {
 
 		const { tiles, overlay } = this;
@@ -1133,7 +1148,7 @@ export class MVTAnnotationsPlugin {
 	}
 
 	// register the processed annotations of a displayed vector tile
-	_showVectorTile( key ) {
+	_showVectorTile( key, x, y, level ) {
 
 		const { driver, vectorTileInfo, anchorManager, pointManager, _tileContent, _measureChar } = this;
 		const info = _tileContent.get( key );
@@ -1145,10 +1160,12 @@ export class MVTAnnotationsPlugin {
 
 		const { annotations } = info;
 		const lines = [];
+		const polygons = [];
 		for ( const ann of annotations ) {
 
 			if ( ann instanceof PolygonAnnotation ) {
 
+				polygons.push( ann );
 				this._polygonsAdded.push( ann );
 				continue;
 
@@ -1173,7 +1190,15 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.addLines( lines );
-		vectorTileInfo.set( key, { annotations } );
+
+		const bounds = this.overlay.tiling.getTileBounds( x, y, level, false, false );
+		vectorTileInfo.set( key, { annotations, polygons, bounds } );
+
+		if ( polygons.length > 0 ) {
+
+			this._resettlePoints( bounds );
+
+		}
 
 	}
 
@@ -1186,7 +1211,7 @@ export class MVTAnnotationsPlugin {
 
 		}
 
-		const { annotations } = vectorTileInfo.get( key );
+		const { annotations, polygons, bounds } = vectorTileInfo.get( key );
 		vectorTileInfo.delete( key );
 
 		const lines = [];
@@ -1209,6 +1234,62 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.deleteLines( lines );
+
+		if ( polygons.length > 0 ) {
+
+			this._resettlePoints( bounds );
+
+		}
+
+	}
+
+	// points settle onto the buildings below them, so the points over a tile settle again when its
+	// buildings are shown or hidden
+	_resettlePoints( bounds ) {
+
+		const { pointManager, settlingManager } = this;
+		const [ minLon, minLat, maxLon, maxLat ] = bounds;
+		pointManager.points.forEach( point => {
+
+			const { lat, lon } = point;
+			if ( lon >= minLon && lon <= maxLon && lat >= minLat && lat <= maxLat ) {
+
+				settlingManager.register( point );
+
+			}
+
+		} );
+
+	}
+
+	// top of the highest displayed building covering the point, or null if none
+	_getBuildingHeight( lat, lon ) {
+
+		const { driver, vectorTileInfo } = this;
+		let result = null;
+		vectorTileInfo.forEach( ( { polygons, bounds } ) => {
+
+			const [ minLon, minLat, maxLon, maxLat ] = bounds;
+			if ( polygons.length === 0 || lon < minLon || lon > maxLon || lat < minLat || lat > maxLat ) {
+
+				return;
+
+			}
+
+			for ( const polygon of polygons ) {
+
+				if ( polygon.containsPoint( lat, lon ) ) {
+
+					const top = polygon.placedBaseHeight + driver.getBuildingHeight( polygon.layer, polygon.properties );
+					result = result === null ? top : Math.max( result, top );
+
+				}
+
+			}
+
+		} );
+
+		return result;
 
 	}
 
