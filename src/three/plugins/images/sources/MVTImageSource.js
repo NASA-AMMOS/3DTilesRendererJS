@@ -1,6 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from 'three';
 import { RegionImageSource } from './RegionImageSource.js';
-import { DataCache } from '3d-tiles-renderer/core';
+import { DataCache } from '../utils/DataCache.js';
 import { VectorShapeCanvasRenderer } from '../utils/VectorShapeCanvasRenderer.js';
 import { TilingScheme } from '../utils/TilingScheme.js';
 import { ProjectionScheme } from '../utils/ProjectionScheme.js';

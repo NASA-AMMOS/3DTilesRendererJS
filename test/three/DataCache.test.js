@@ -1,4 +1,4 @@
-import { DataCache } from '../../src/core/renderer/utilities/DataCache.js';
+import { DataCache } from '../../src/three/plugins/images/utils/DataCache.js';
 
 function waitFrame() {
 

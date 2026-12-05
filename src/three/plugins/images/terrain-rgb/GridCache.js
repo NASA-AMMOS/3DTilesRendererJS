@@ -1,5 +1,5 @@
 import { MathUtils, DataTexture, RedFormat, FloatType, LinearFilter } from 'three';
-import { DataCache } from '3d-tiles-renderer/core';
+import { DataCache } from '../utils/DataCache.js';
 
 // draws the image, decodes each pixel to meters, and returns a single-channel float DataTexture.
 // The grid is padded with a one texel border, initialized by duplicating the edge texels, that is

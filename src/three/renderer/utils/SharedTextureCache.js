@@ -1,6 +1,8 @@
-import { Texture } from 'three';
-import { DataCache } from '3d-tiles-renderer/core';
+import { ImageBitmapLoader, Loader, Texture, TextureLoader } from 'three';
 import { getTextureByteLength } from './MemoryUtils.js';
+
+// image urls handled by the cache, excluding embedded data and blob uris
+export const SHARED_IMAGE_REGEX = /^(?!data:|blob:).*\.(png|jpe?g|webp|avif|gif|bmp)([?#].*)?$/i;
 
 // resolves "." and ".." segments so an image referenced from different tile folders uses the same key
 function normalizeUrl( url ) {
@@ -18,171 +20,204 @@ function normalizeUrl( url ) {
 
 }
 
-// Reference counted cache of the textures loaded from external image urls so tiles that reference the
-// same image share a single texture source rather than each loading and storing their own copy.
-export class SharedTextureCache extends DataCache {
+// matches the GLTFLoader image loader choice, which avoids image bitmaps in older Safari and Firefox versions
+function supportsImageBitmaps() {
 
-	constructor() {
+	if ( typeof createImageBitmap === 'undefined' ) {
 
-		super();
-		this.sources = new WeakSet();
-		this._loader = null;
+		return false;
 
 	}
 
-	// returns whether the given texture uses an image owned by the cache
-	isShared( texture ) {
+	if ( typeof navigator !== 'undefined' ) {
 
-		return this.sources.has( texture.source );
+		const { userAgent } = navigator;
+		const safariMatch = userAgent.match( /Version\/(\d+)/ );
+		if ( /^((?!chrome|android).)*safari/i.test( userAgent ) && safariMatch && parseInt( safariMatch[ 1 ], 10 ) < 17 ) {
 
-	}
-
-	// returns an object tracking the urls locked for a single tile, to be passed to "createGLTFPlugin"
-	// and "releaseTileRefs"
-	createTileRefs() {
-
-		return { urls: [], released: false };
-
-	}
-
-	// returns a GLTFLoader plugin callback that loads external images through the cache for a tile
-	createGLTFPlugin( refs ) {
-
-		return parser => new GLTFSharedTexturesPlugin( parser, this, refs );
-
-	}
-
-	// releases the urls locked for a tile, including any locked later by loads that are still running
-	releaseTileRefs( refs ) {
-
-		refs.released = true;
-		refs.urls.forEach( url => this.release( url ) );
-		refs.urls.length = 0;
-
-	}
-
-	// locks the texture for the given url, loading it with the given loader if it is not cached yet
-	lockTexture( url, loader ) {
-
-		// "fetchItem" is called synchronously from "lock" so the loader is only needed during this call
-		this._loader = loader;
-		const result = this.lock( url );
-		this._loader = null;
-		return result;
-
-	}
-
-	fetchItem( [ url ], signal ) {
-
-		return this._loader.loadAsync( url ).then( result => {
-
-			// ImageBitmapLoader returns the image itself rather than a texture
-			const texture = result.isTexture ? result : new Texture( result );
-			this.sources.add( texture.source );
-
-			// the item was released while loading so dispose of it here since it is discarded
-			if ( signal.aborted ) {
-
-				this.disposeItem( texture );
-
-			}
-
-			return texture;
-
-		} );
-
-	}
-
-	getMemoryUsage( texture ) {
-
-		return getTextureByteLength( texture );
-
-	}
-
-	disposeItem( texture ) {
-
-		if ( texture === null ) {
-
-			return;
+			return false;
 
 		}
 
-		if ( texture.image instanceof ImageBitmap ) {
+		const firefoxMatch = userAgent.match( /Firefox\/([0-9]+)\./ );
+		if ( firefoxMatch && parseInt( firefoxMatch[ 1 ], 10 ) < 98 ) {
 
-			texture.image.close();
+			return false;
 
 		}
 
-		texture.dispose();
+	}
+
+	return true;
+
+}
+
+// LoadingManager handler that loads images through the shared texture cache with its manager and request settings
+export class SharedImageLoader extends Loader {
+
+	constructor( manager, cache ) {
+
+		super( manager );
+
+		this.cache = cache;
+		this.imageLoader = supportsImageBitmaps() ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
+
+	}
+
+	load( url, onLoad, onProgress, onError ) {
+
+		const { imageLoader } = this;
+		imageLoader.setRequestHeader( this.requestHeader );
+		imageLoader.setCrossOrigin( this.crossOrigin );
+		this.cache.load( url, imageLoader, onLoad, onError );
 
 	}
 
 }
 
-// GLTFLoader plugin that loads external images through the shared texture cache, giving each texture a
-// clone that shares the cached image source
-class GLTFSharedTexturesPlugin {
+// Loads each image url once and returns clones of the texture so tiles share a single texture source. Tiles lock
+// the textures they use once loaded and release them when disposed. A parsing tile may hold clones it has not
+// locked yet, so unused images are only closed once no tiles are parsing.
+export class SharedTextureCache {
 
-	constructor( parser, cache, refs ) {
+	constructor() {
 
-		this.name = 'TILES_shared_textures';
-		this.parser = parser;
-		this.cache = cache;
-		this.refs = refs;
+		this.cache = new Map();
+		this.sources = new WeakMap();
+		this.activeParses = 0;
+		this.unused = new Set();
+		this.cachedBytes = 0;
 
 	}
 
-	loadTexture( textureIndex ) {
+	// called around each tile parse
+	beginParse() {
 
-		const { parser, cache, refs } = this;
-		const { json, options, textureLoader } = parser;
-		const textureDef = json.textures[ textureIndex ];
-		const sourceDef = json.images[ textureDef.source ];
+		this.activeParses ++;
 
-		// leave embedded images, data uris, and urls with a loader registered on the manager to GLTFLoader
-		if (
-			! sourceDef || ! sourceDef.uri ||
-			/^(data|blob):/.test( sourceDef.uri ) ||
-			options.manager.getHandler( sourceDef.uri ) !== null
-		) {
+	}
 
-			return null;
+	endParse() {
+
+		this.activeParses --;
+		this.disposeUnused();
+
+	}
+
+	// calls "onLoad" with a clone of the cached texture, loading it with the given loader if needed
+	load( url, loader, onLoad, onError ) {
+
+		url = normalizeUrl( url );
+
+		let entry = this.cache.get( url );
+		if ( ! entry ) {
+
+			entry = { url, count: 0, bytes: 0, promise: null };
+			entry.promise = loader.loadAsync( url ).then( result => {
+
+				// ImageBitmapLoader returns the image itself rather than a texture
+				const texture = result.isTexture ? result : new Texture( result );
+				this.sources.set( texture.source, entry );
+
+				entry.bytes = getTextureByteLength( texture );
+				this.cachedBytes += entry.bytes;
+				return texture;
+
+			} );
+
+			this.cache.set( url, entry );
+			this.unused.add( entry );
 
 		}
 
-		const loader = {
-			load( url, onLoad, onProgress, onError ) {
+		entry.promise
+			.then( texture => onLoad( texture.clone() ) )
+			.catch( error => {
 
-				// the tile was disposed while loading so its result is discarded
-				if ( refs.released ) {
+				// remove the failed load so the image can be requested again
+				if ( this.cache.get( url ) === entry ) {
 
-					onLoad( new Texture() );
-					return;
+					this.cache.delete( url );
+					this.unused.delete( entry );
 
 				}
 
-				url = normalizeUrl( url );
-				refs.urls.push( url );
-				Promise.resolve( cache.lockTexture( url, textureLoader ) )
-					.then( texture => onLoad( texture.clone() ) )
-					.catch( error => {
+				onError( error );
 
-						if ( refs.released ) {
+			} );
 
-							onLoad( new Texture() );
+	}
 
-						} else {
+	// locks the cached image used by the texture, if any
+	lockTexture( texture ) {
 
-							onError( error );
+		const entry = this.sources.get( texture.source );
+		if ( entry ) {
 
-						}
+			entry.count ++;
+			this.unused.delete( entry );
 
-					} );
+		}
 
-			},
-		};
+	}
 
-		return parser.loadTextureImage( textureIndex, textureDef.source, loader );
+	// releases the texture, returning true if it does not use a cached image and the caller should close it
+	releaseTexture( texture ) {
+
+		const entry = this.sources.get( texture.source );
+		if ( ! entry ) {
+
+			return true;
+
+		}
+
+		entry.count --;
+		if ( entry.count === 0 ) {
+
+			this.unused.add( entry );
+			this.disposeUnused();
+
+		}
+
+		return false;
+
+	}
+
+	// closes the images no locked texture uses if no tiles are parsing
+	disposeUnused() {
+
+		if ( this.activeParses !== 0 ) {
+
+			return;
+
+		}
+
+		this.unused.forEach( entry => {
+
+			if ( this.cache.get( entry.url ) === entry ) {
+
+				this.cache.delete( entry.url );
+
+			}
+
+			entry.promise
+				.then( texture => {
+
+					this.cachedBytes -= entry.bytes;
+					if ( texture.image instanceof ImageBitmap ) {
+
+						texture.image.close();
+
+					}
+
+					texture.dispose();
+
+				} )
+				.catch( () => {} );
+
+		} );
+
+		this.unused.clear();
 
 	}
 
