@@ -51,18 +51,25 @@ function supportsImageBitmaps() {
 
 }
 
-// LoadingManager handler that loads each image url once and returns clones of the texture so tiles that
-// reference the same image share a single texture source. Tiles count the textures they use with
-// "lockTextures" once loaded and release them with "releaseTexture" when disposed.
+// returns the image loader used for the shared images, matching the GLTFLoader choice
+export function createImageLoader( manager ) {
+
+	return supportsImageBitmaps() ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
+
+}
+
+// Cache shared by all tiles renderers that loads each image url once and returns clones of the texture so tiles
+// that reference the same image share a single texture source. Each renderer registers a LoadingManager handler
+// that calls "load" with its own image loader. Tiles count the textures they use with "lockTextures" once loaded
+// and release them with "releaseTexture" when disposed.
 //
 // The handler cannot tell which tile an image is requested for, so a tile that is still parsing may hold clones
 // that are not counted yet. Images that no counted texture uses are only disposed once no tiles are parsing,
 // which also disposes of images requested by tiles whose parse failed.
 export class SharedTextureCache {
 
-	constructor( manager ) {
+	constructor() {
 
-		this.loader = supportsImageBitmaps() ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
 		this.cache = new Map();
 		this.sources = new WeakMap();
 		this.activeParses = 0;
@@ -84,8 +91,9 @@ export class SharedTextureCache {
 
 	}
 
-	// LoadingManager handler function returning a clone of the cached texture that shares its image
-	load( url, onLoad, onProgress, onError ) {
+	// calls "onLoad" with a clone of the cached texture for the url, loading the image with the given loader if it
+	// is not cached yet
+	load( url, loader, onLoad, onError ) {
 
 		url = normalizeUrl( url );
 
@@ -93,7 +101,7 @@ export class SharedTextureCache {
 		if ( ! entry ) {
 
 			entry = { url, count: 0, promise: null };
-			entry.promise = this.loader.loadAsync( url ).then( result => {
+			entry.promise = loader.loadAsync( url ).then( result => {
 
 				// ImageBitmapLoader returns the image itself rather than a texture
 				const texture = result.isTexture ? result : new Texture( result );

@@ -33,15 +33,12 @@ const TILE_GLTF = JSON.stringify( {
 	textures: [ { source: 0 } ],
 } );
 
-// creates a cache registered on a loading manager, with an image loader that counts the images loaded
-function createCache() {
-
-	const manager = new LoadingManager();
-	const cache = new SharedTextureCache( manager );
-	manager.addHandler( SHARED_IMAGE_REGEX, cache );
+// creates a loading manager with a handler that loads images through the cache the way each tiles renderer does,
+// with an image loader that counts the images loaded
+function createManager( cache ) {
 
 	let loads = 0;
-	cache.loader = {
+	const loader = {
 		loadAsync() {
 
 			loads ++;
@@ -50,7 +47,19 @@ function createCache() {
 		},
 	};
 
-	return { cache, manager, getLoads: () => loads };
+	const manager = new LoadingManager();
+	manager.addHandler( SHARED_IMAGE_REGEX, {
+		load: ( url, onLoad, onProgress, onError ) => cache.load( url, loader, onLoad, onError ),
+	} );
+
+	return { manager, getLoads: () => loads };
+
+}
+
+function createCache() {
+
+	const cache = new SharedTextureCache();
+	return { cache, ...createManager( cache ) };
 
 }
 
@@ -90,6 +99,18 @@ describe( 'SharedTextureCache', () => {
 
 		expect( getLoads() ).toBe( 1 );
 		expect( textureA ).not.toBe( textureB );
+		expect( textureA.source ).toBe( textureB.source );
+
+	} );
+
+	it( 'shares one image between renderers that use the same cache', async () => {
+
+		const { cache, manager, getLoads } = createCache();
+		const other = createManager( cache );
+		const textureA = await loadTexture( cache, manager, 'a' );
+		const textureB = await loadTexture( cache, other.manager, 'b' );
+
+		expect( getLoads() + other.getLoads() ).toBe( 1 );
 		expect( textureA.source ).toBe( textureB.source );
 
 	} );

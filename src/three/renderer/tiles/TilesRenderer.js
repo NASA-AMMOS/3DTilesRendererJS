@@ -18,7 +18,7 @@ import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
 import { estimateBytesUsed } from '../utils/MemoryUtils.js';
-import { SharedTextureCache, SHARED_IMAGE_REGEX } from '../utils/SharedTextureCache.js';
+import { SharedTextureCache, SHARED_IMAGE_REGEX, createImageLoader } from '../utils/SharedTextureCache.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -33,6 +33,9 @@ const X_AXIS = /* @__PURE__ */ new Vector3( 1, 0, 0 );
 const Y_AXIS = /* @__PURE__ */ new Vector3( 0, 1, 0 );
 
 const tileToJSON = () => null;
+
+// shared by all renderers so tiles in different renderers that reference the same image share it
+const SHARED_TEXTURE_CACHE = /* @__PURE__ */ new SharedTextureCache();
 
 function updateFrustumCulled( object, toInitialValue ) {
 
@@ -146,9 +149,17 @@ export class TilesRenderer extends TilesRendererBase {
 		 */
 		this.manager = new LoadingManager();
 
-		// load images through a shared cache so tiles that reference the same image share it
-		this._sharedTextures = new SharedTextureCache( this.manager );
-		this.manager.addHandler( SHARED_IMAGE_REGEX, this._sharedTextures );
+		// load images through the cache shared by all renderers so tiles that reference the same image share it,
+		// using this renderer's own loader so its manager and fetch options apply
+		this._sharedTextures = SHARED_TEXTURE_CACHE;
+		this._sharedImageLoader = createImageLoader( this.manager );
+		this.manager.addHandler( SHARED_IMAGE_REGEX, {
+			load: ( url, onLoad, onProgress, onError ) => {
+
+				this._sharedTextures.load( url, this._sharedImageLoader, onLoad, onError );
+
+			},
+		} );
 
 		// saved for event dispatcher functions
 		this._listeners = {};
@@ -683,7 +694,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 		// the shared image loader is configured on every parse, which assumes "fetchOptions" does not change
 		// while tiles are loading. The same is true of pre-registered loaders, like the glTF one below.
-		const { loader } = this._sharedTextures;
+		const loader = this._sharedImageLoader;
 		loader.setRequestHeader( fetchOptions.headers || {} );
 		loader.setCrossOrigin( crossOrigin );
 
