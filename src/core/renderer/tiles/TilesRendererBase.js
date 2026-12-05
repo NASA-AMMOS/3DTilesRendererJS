@@ -326,6 +326,14 @@ export const unifiedPriorityCallback = ( a, b ) => {
  * @property {string|URL} url - The URL that failed to load.
  */
 
+// 3D Tiles extensions that are not supported
+const UNSUPPORTED_EXTENSIONS = [
+	'3DTILES_bounding_volume_S2',
+	'3DTILES_implicit_tiling',
+	'3DTILES_metadata',
+	'3DTILES_multiple_contents',
+];
+
 // Default shared caches and queues
 export const DEFAULT_LRU_CACHE = new LRUCache();
 DEFAULT_LRU_CACHE.unloadPriorityCallback = lruPriorityCallback;
@@ -1555,6 +1563,18 @@ export class TilesRendererBase {
 		if ( json.statistics ) {
 
 			console.warn( 'TilesRenderer: Metadata statistics are not supported.' );
+
+		}
+
+		// extensions that are not supported
+		const extensionsUsed = json.extensionsUsed || [];
+		for ( let i = 0, l = extensionsUsed.length; i < l; i ++ ) {
+
+			if ( UNSUPPORTED_EXTENSIONS.includes( extensionsUsed[ i ] ) ) {
+
+				console.warn( `TilesRenderer: The "${ extensionsUsed[ i ] }" extension is not supported.` );
+
+			}
 
 		}
 
