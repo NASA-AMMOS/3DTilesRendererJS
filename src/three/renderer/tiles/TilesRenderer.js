@@ -888,7 +888,8 @@ export class TilesRenderer extends TilesRendererBase {
 			}
 
 			// textures loaded by the mesh features and structural metadata extensions, which leave empty slots
-			// for the textures they do not use
+			// for the textures they do not use. These are disposed with the other tile textures rather than with
+			// the "meshFeatures" and "structuralMetadata" dispose functions, which would close shared images.
 			const { meshFeatures, structuralMetadata } = c.userData;
 			if ( meshFeatures ) {
 
