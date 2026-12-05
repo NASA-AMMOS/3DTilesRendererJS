@@ -1,7 +1,7 @@
 /**
  * Tracks the bytes of resources allocated by any system, such as the geometry and textures of tiles in an LRU
- * cache or image overlay tiles, so memory limits account for all of it together. Each resource is added under
- * the owners holding it, such as the tiles using it, and counted once in the total until no owner holds it.
+ * cache, so memory limits account for all of it together. Each resource is added under the owners holding it,
+ * such as the tiles using it, and counted once in the total until no owner holds it.
  */
 export class MemoryTracker {
 

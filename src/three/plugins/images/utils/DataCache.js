@@ -1,5 +1,3 @@
-import { DEFAULT_MEMORY_TRACKER } from '3d-tiles-renderer/core';
-
 // Error thrown when a cache item's promise is rejected because the item was released
 // before its callback could run.
 class DataCacheItemRemovedError extends DOMException {
@@ -28,9 +26,6 @@ export class DataCache {
 		this.count = 0;
 		this.cachedBytes = 0;
 		this.active = 0;
-
-		// the item bytes are added here so they count toward the tile cache byte limits until disposed
-		this.memoryTracker = DEFAULT_MEMORY_TRACKER;
 
 	}
 
@@ -64,7 +59,6 @@ export class DataCache {
 			};
 			this.count ++;
 			this.cachedBytes += this.cache[ key ].bytes;
-			this.memoryTracker.add( this.cache[ key ], this.cache[ key ], this.cache[ key ].bytes, 'image' );
 
 		}
 
@@ -102,7 +96,6 @@ export class DataCache {
 					info.result = res;
 					info.bytes = this.getMemoryUsage( res );
 					this.cachedBytes += info.bytes;
-					this.memoryTracker.add( info, info, info.bytes, 'image' );
 					return res;
 
 				} ).finally( () => {
@@ -116,7 +109,6 @@ export class DataCache {
 				this.active --;
 				info.bytes = this.getMemoryUsage( info.result );
 				this.cachedBytes += info.bytes;
-				this.memoryTracker.add( info, info, info.bytes, 'image' );
 
 			}
 
@@ -240,7 +232,6 @@ export class DataCache {
 
 								this.count --;
 								this.cachedBytes -= info.bytes;
-								this.memoryTracker.remove( info );
 
 							} );
 
@@ -249,7 +240,6 @@ export class DataCache {
 						this.disposeItem( result, info.args );
 						this.count --;
 						this.cachedBytes -= info.bytes;
-						this.memoryTracker.remove( info );
 
 					}
 

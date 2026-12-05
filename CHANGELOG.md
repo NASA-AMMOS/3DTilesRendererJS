@@ -9,12 +9,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesFadePlugin: Add a PlayCanvas tile fade plugin, available from "3d-tiles-renderer/playcanvas/plugins".
 - MemoryTracker: Add a tracker for the bytes of resources such as geometry and textures, held by owners such as tiles, counting resources shared between owners once and totaling bytes per label.
 - LRUCache: Add "memoryTracker". Evicting an item removes the resources it holds.
-- TilesRenderer: Add "memoryTracker", holding the geometry, textures, and image overlay data of the loaded tiles.
+- TilesRenderer: Add "memoryTracker", holding the geometry, textures, and image overlay textures of the loaded tiles.
 
 ### Changed
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
 - TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
-- LRUCache: "cachedBytes" now counts geometry and textures shared between tiles once rather than per tile, and includes image overlay data.
+- LRUCache: "cachedBytes" now counts geometry and textures shared between tiles once rather than per tile.
 - TilesRenderer: The plugin "calculateBytesUsed" function and the "getBytesUsed" and "recalculateBytesUsed" functions have been deprecated. Add tile resources to "memoryTracker" instead.
 - LRUCache: "getMemoryUsage" and "setMemoryUsage" have been deprecated. Use "memoryTracker" instead.
 
