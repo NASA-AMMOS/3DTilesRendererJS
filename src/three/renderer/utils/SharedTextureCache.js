@@ -19,16 +19,68 @@ function normalizeUrl( url ) {
 
 }
 
+// matches the GLTFLoader image loader choice, which avoids image bitmaps in older Safari and Firefox versions
+function supportsImageBitmaps() {
+
+	if ( typeof createImageBitmap === 'undefined' ) {
+
+		return false;
+
+	}
+
+	if ( typeof navigator !== 'undefined' ) {
+
+		const { userAgent } = navigator;
+		const safariMatch = userAgent.match( /Version\/(\d+)/ );
+		if ( /^((?!chrome|android).)*safari/i.test( userAgent ) && safariMatch && parseInt( safariMatch[ 1 ], 10 ) < 17 ) {
+
+			return false;
+
+		}
+
+		const firefoxMatch = userAgent.match( /Firefox\/([0-9]+)\./ );
+		if ( firefoxMatch && parseInt( firefoxMatch[ 1 ], 10 ) < 98 ) {
+
+			return false;
+
+		}
+
+	}
+
+	return true;
+
+}
+
 // LoadingManager handler that loads each image url once and returns clones of the texture so tiles that
-// reference the same image share a single texture source. Tiles count the textures they use once loaded
-// with "lockTextures", and the image is removed from the cache once every counted texture is released.
+// reference the same image share a single texture source. Tiles count the textures they use with
+// "lockTextures" once loaded and release them with "releaseTexture" when disposed.
+//
+// The handler cannot tell which tile an image is requested for, so a tile that is still parsing may hold clones
+// that are not counted yet. Images that no counted texture uses are only disposed once no tiles are parsing,
+// which also disposes of images requested by tiles whose parse failed.
 export class SharedTextureCache {
 
 	constructor( manager ) {
 
-		this.loader = typeof createImageBitmap !== 'undefined' ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
+		this.loader = supportsImageBitmaps() ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
 		this.cache = new Map();
 		this.sources = new WeakMap();
+		this.activeParses = 0;
+		this.unused = new Set();
+
+	}
+
+	// called around each tile parse so unused images are not disposed while tiles may hold uncounted clones
+	beginParse() {
+
+		this.activeParses ++;
+
+	}
+
+	endParse() {
+
+		this.activeParses --;
+		this.disposeUnused();
 
 	}
 
@@ -51,6 +103,7 @@ export class SharedTextureCache {
 			} );
 
 			this.cache.set( url, entry );
+			this.unused.add( entry );
 
 		}
 
@@ -62,6 +115,7 @@ export class SharedTextureCache {
 				if ( this.cache.get( url ) === entry ) {
 
 					this.cache.delete( url );
+					this.unused.delete( entry );
 
 				}
 
@@ -80,6 +134,7 @@ export class SharedTextureCache {
 			if ( entry ) {
 
 				entry.count ++;
+				this.unused.delete( entry );
 
 			}
 
@@ -87,7 +142,8 @@ export class SharedTextureCache {
 
 	}
 
-	// releases a counted texture, returning true if its image is no longer used by any tile and can be disposed
+	// releases a counted texture, returning true if the texture does not use a cached image so the caller
+	// should dispose of its image
 	releaseTexture( texture ) {
 
 		const entry = this.sources.get( texture.source );
@@ -100,17 +156,49 @@ export class SharedTextureCache {
 		entry.count --;
 		if ( entry.count === 0 ) {
 
+			this.unused.add( entry );
+			this.disposeUnused();
+
+		}
+
+		return false;
+
+	}
+
+	// removes and closes the images no counted texture uses if no tiles are parsing
+	disposeUnused() {
+
+		if ( this.activeParses !== 0 ) {
+
+			return;
+
+		}
+
+		this.unused.forEach( entry => {
+
 			if ( this.cache.get( entry.url ) === entry ) {
 
 				this.cache.delete( entry.url );
 
 			}
 
-			return true;
+			entry.promise
+				.then( texture => {
 
-		}
+					if ( texture.image instanceof ImageBitmap ) {
 
-		return false;
+						texture.image.close();
+
+					}
+
+					texture.dispose();
+
+				} )
+				.catch( () => {} );
+
+		} );
+
+		this.unused.clear();
 
 	}
 

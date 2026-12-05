@@ -44,6 +44,21 @@ function updateFrustumCulled( object, toInitialValue ) {
 
 }
 
+// pushes the textures from a texture array that may have empty indices
+function pushTextures( source, target ) {
+
+	for ( let i = 0, l = source.length; i < l; i ++ ) {
+
+		if ( source[ i ] ) {
+
+			target.push( source[ i ] );
+
+		}
+
+	}
+
+}
+
 /**
  * Three.js implementation of a 3D Tiles renderer. Extends `TilesRendererBase` with
  * camera management, three.js scene integration, and GPU-accelerated tile loading.
@@ -660,6 +675,22 @@ export class TilesRenderer extends TilesRendererBase {
 
 	async parseTile( buffer, tile, extension, url, abortSignal ) {
 
+		// track running parses so shared images are not disposed while a tile may hold uncounted clones of them
+		this._sharedTextures.beginParse();
+		try {
+
+			await this._parseTile( buffer, tile, extension, url, abortSignal );
+
+		} finally {
+
+			this._sharedTextures.endParse();
+
+		}
+
+	}
+
+	async _parseTile( buffer, tile, extension, url, abortSignal ) {
+
 		const engineData = tile.engineData;
 		const workingPath = LoaderUtils.getWorkingPath( url );
 		const fetchOptions = this.fetchOptions;
@@ -871,6 +902,20 @@ export class TilesRenderer extends TilesRendererBase {
 
 			}
 
+			// textures loaded by the mesh features and structural metadata extensions
+			const { meshFeatures, structuralMetadata } = c.userData;
+			if ( meshFeatures ) {
+
+				pushTextures( meshFeatures.textures, textures );
+
+			}
+
+			if ( structuralMetadata ) {
+
+				pushTextures( structuralMetadata.textures, textures );
+
+			}
+
 		} );
 
 		// count the textures using shared images so the images are kept until the textures are disposed
@@ -921,25 +966,6 @@ export class TilesRenderer extends TilesRendererBase {
 			const geometry = engineData.geometry;
 			const textures = engineData.textures;
 			const parent = engineData.scene.parent;
-
-			// dispose of any textures required by the mesh features extension
-			// TODO: these are being discarded here to remove the image bitmaps -
-			// can this be handled in another way? Or more generically?
-			engineData.scene.traverse( child => {
-
-				if ( child.userData.meshFeatures ) {
-
-					child.userData.meshFeatures.dispose();
-
-				}
-
-				if ( child.userData.structuralMetadata ) {
-
-					child.userData.structuralMetadata.dispose();
-
-				}
-
-			} );
 
 			for ( let i = 0, l = geometry.length; i < l; i ++ ) {
 
