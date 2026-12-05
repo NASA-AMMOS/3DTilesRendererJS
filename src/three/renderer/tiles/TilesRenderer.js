@@ -18,7 +18,8 @@ import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
 import { estimateBytesUsed } from '../utils/MemoryUtils.js';
-import { SharedTextureCache, SHARED_IMAGE_REGEX } from '../utils/SharedTextureCache.js';
+import { SharedTextureCache } from '../utils/SharedTextureCache.js';
+import { TileLoadingManager, withLoaderManager } from '../utils/TileLoadingManager.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -161,9 +162,8 @@ export class TilesRenderer extends TilesRendererBase {
 		 */
 		this.manager = new LoadingManager();
 
-		// load images through a shared cache so tiles that reference the same image share it
+		// images loaded by tiles are shared through this cache so tiles that reference the same image share it
 		this._sharedTextures = new SharedTextureCache( this.manager );
-		this.manager.addHandler( SHARED_IMAGE_REGEX, this._sharedTextures );
 
 		// saved for event dispatcher functions
 		this._listeners = {};
@@ -675,21 +675,21 @@ export class TilesRenderer extends TilesRendererBase {
 
 	async parseTile( buffer, tile, extension, url, abortSignal ) {
 
-		// track running parses so shared images are not disposed while a tile may hold uncounted clones of them
-		this._sharedTextures.beginParse();
+		// parse with a manager for this tile that locks the shared images it requests until the parse finishes
+		const manager = new TileLoadingManager( this.manager, this._sharedTextures );
 		try {
 
-			await this._parseTile( buffer, tile, extension, url, abortSignal );
+			await this._parseTile( buffer, tile, extension, url, abortSignal, manager );
 
 		} finally {
 
-			this._sharedTextures.endParse();
+			manager.dispose();
 
 		}
 
 	}
 
-	async _parseTile( buffer, tile, extension, url, abortSignal ) {
+	async _parseTile( buffer, tile, extension, url, abortSignal, manager ) {
 
 		const engineData = tile.engineData;
 		const workingPath = LoaderUtils.getWorkingPath( url );
@@ -702,7 +702,6 @@ export class TilesRenderer extends TilesRendererBase {
 		loader.setRequestHeader( fetchOptions.headers || {} );
 		loader.setCrossOrigin( crossOrigin );
 
-		const manager = this.manager;
 		let promise = null;
 
 		const tileTransform = engineData.transform;
@@ -781,7 +780,8 @@ export class TilesRenderer extends TilesRendererBase {
 
 				}
 
-				promise = loader.parseAsync( buffer, resourcePath ).then( result => {
+				// parse with the tile manager, which a pre-registered loader is not created with
+				promise = withLoaderManager( loader, manager, () => loader.parseAsync( buffer, resourcePath ) ).then( result => {
 
 					// glTF files are not guaranteed to include a scene object
 					result.scene = result.scene || new Group();
@@ -808,7 +808,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 			default: {
 
-				promise = this.invokeOnePlugin( plugin => plugin.parseToMesh && plugin.parseToMesh( buffer, tile, extension, url, abortSignal ) );
+				promise = this.invokeOnePlugin( plugin => plugin.parseToMesh && plugin.parseToMesh( buffer, tile, extension, url, abortSignal, manager ) );
 				break;
 
 			}

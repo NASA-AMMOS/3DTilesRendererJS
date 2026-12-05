@@ -51,13 +51,9 @@ function supportsImageBitmaps() {
 
 }
 
-// LoadingManager handler that loads each image url once and returns clones of the texture so tiles that
-// reference the same image share a single texture source. Tiles count the textures they use with
-// "lockTextures" once loaded and release them with "releaseTexture" when disposed.
-//
-// The handler cannot tell which tile an image is requested for, so a tile that is still parsing may hold clones
-// that are not counted yet. Images that no counted texture uses are only disposed once no tiles are parsing,
-// which also disposes of images requested by tiles whose parse failed.
+// Reference counted cache of the textures loaded from image urls so tiles that reference the same image share a
+// single texture source. Each tile parse locks the images it requests until it finishes, and the tile locks the
+// textures it uses with "lockTextures" once loaded. The image is closed once every lock has been released.
 export class SharedTextureCache {
 
 	constructor( manager ) {
@@ -65,27 +61,11 @@ export class SharedTextureCache {
 		this.loader = supportsImageBitmaps() ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
 		this.cache = new Map();
 		this.sources = new WeakMap();
-		this.activeParses = 0;
-		this.unused = new Set();
 
 	}
 
-	// called around each tile parse so unused images are not disposed while tiles may hold uncounted clones
-	beginParse() {
-
-		this.activeParses ++;
-
-	}
-
-	endParse() {
-
-		this.activeParses --;
-		this.disposeUnused();
-
-	}
-
-	// LoadingManager handler function returning a clone of the cached texture that shares its image
-	load( url, onLoad, onProgress, onError ) {
+	// returns the cache entry for the image url, loading the image if needed, and locks it until "release" is called
+	lock( url ) {
 
 		url = normalizeUrl( url );
 
@@ -102,79 +82,31 @@ export class SharedTextureCache {
 
 			} );
 
-			this.cache.set( url, entry );
-			this.unused.add( entry );
+			// remove a failed load so the image can be requested again
+			entry.promise.catch( () => {
 
-		}
-
-		entry.promise
-			.then( texture => onLoad( texture.clone() ) )
-			.catch( error => {
-
-				// remove the failed load so the image can be requested again
 				if ( this.cache.get( url ) === entry ) {
 
 					this.cache.delete( url );
-					this.unused.delete( entry );
 
 				}
 
-				onError( error );
-
 			} );
 
-	}
-
-	// counts each texture that uses a cached image
-	lockTextures( textures ) {
-
-		for ( let i = 0, l = textures.length; i < l; i ++ ) {
-
-			const entry = this.sources.get( textures[ i ].source );
-			if ( entry ) {
-
-				entry.count ++;
-				this.unused.delete( entry );
-
-			}
+			this.cache.set( url, entry );
 
 		}
 
+		entry.count ++;
+		return entry;
+
 	}
 
-	// releases a counted texture, returning true if the texture does not use a cached image so the caller
-	// should dispose of its image
-	releaseTexture( texture ) {
-
-		const entry = this.sources.get( texture.source );
-		if ( ! entry ) {
-
-			return true;
-
-		}
+	// releases a lock on the entry, closing the image once no locks remain
+	release( entry ) {
 
 		entry.count --;
 		if ( entry.count === 0 ) {
-
-			this.unused.add( entry );
-			this.disposeUnused();
-
-		}
-
-		return false;
-
-	}
-
-	// removes and closes the images no counted texture uses if no tiles are parsing
-	disposeUnused() {
-
-		if ( this.activeParses !== 0 ) {
-
-			return;
-
-		}
-
-		this.unused.forEach( entry => {
 
 			if ( this.cache.get( entry.url ) === entry ) {
 
@@ -196,9 +128,39 @@ export class SharedTextureCache {
 				} )
 				.catch( () => {} );
 
-		} );
+		}
 
-		this.unused.clear();
+	}
+
+	// locks the image used by each texture that shares a cached image
+	lockTextures( textures ) {
+
+		for ( let i = 0, l = textures.length; i < l; i ++ ) {
+
+			const entry = this.sources.get( textures[ i ].source );
+			if ( entry ) {
+
+				entry.count ++;
+
+			}
+
+		}
+
+	}
+
+	// releases the image used by a texture, returning true if the texture does not share a cached image so the
+	// caller should dispose of its image
+	releaseTexture( texture ) {
+
+		const entry = this.sources.get( texture.source );
+		if ( ! entry ) {
+
+			return true;
+
+		}
+
+		this.release( entry );
+		return false;
 
 	}
 

@@ -3,6 +3,7 @@
 import { B3DMLoaderBase } from '3d-tiles-renderer/core';
 import { DefaultLoadingManager, Matrix4 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { withLoaderManager } from '../utils/TileLoadingManager.js';
 
 /**
  * Loader for the legacy 3D Tiles Batched 3D Model (b3dm) format. Parses the b3dm
@@ -65,7 +66,8 @@ export class B3DMLoader extends B3DMLoaderBase {
 
 			const adjustmentTransform = this.adjustmentTransform;
 
-			loader.parse( gltfBuffer, workingPath, model => {
+			// parse with this loader's manager, which a pre-registered glTF loader may not be created with
+			withLoaderManager( loader, manager, () => loader.parse( gltfBuffer, workingPath, model => {
 
 				const { batchTable, featureTable } = b3dm;
 				const { scene } = model;
@@ -91,7 +93,7 @@ export class B3DMLoader extends B3DMLoaderBase {
 
 				resolve( model );
 
-			}, reject );
+			}, reject ) );
 
 		} );
 
