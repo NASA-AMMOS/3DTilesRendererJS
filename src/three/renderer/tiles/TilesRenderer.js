@@ -34,7 +34,7 @@ const Y_AXIS = /* @__PURE__ */ new Vector3( 0, 1, 0 );
 
 const tileToJSON = () => null;
 
-// shared by all renderers so tiles in different renderers that reference the same image share it
+// images shared between the tiles of all renderers
 const SHARED_TEXTURE_CACHE = /* @__PURE__ */ new SharedTextureCache();
 
 function updateFrustumCulled( object, toInitialValue ) {
@@ -149,7 +149,7 @@ export class TilesRenderer extends TilesRendererBase {
 		 */
 		this.manager = new LoadingManager();
 
-		// load images through the cache shared by all renderers so tiles that reference the same image share it
+		// load images through the shared texture cache
 		this._sharedImageLoader = new SharedImageLoader( this.manager, SHARED_TEXTURE_CACHE );
 		this.manager.addHandler( SHARED_IMAGE_REGEX, this._sharedImageLoader );
 
@@ -663,7 +663,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 	async parseTile( buffer, tile, extension, url, abortSignal ) {
 
-		// track running parses so shared images are not disposed while a tile may hold uncounted clones of them
+		// shared images are not closed while tiles are parsing since they may hold clones that are not locked yet
 		SHARED_TEXTURE_CACHE.beginParse();
 		try {
 
@@ -684,8 +684,8 @@ export class TilesRenderer extends TilesRendererBase {
 		const fetchOptions = this.fetchOptions;
 		const crossOrigin = fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous';
 
-		// the shared image loader is configured on every parse, which assumes "fetchOptions" does not change
-		// while tiles are loading. The same is true of pre-registered loaders, like the glTF one below.
+		// configured on every parse, which assumes "fetchOptions" does not change while tiles are loading, as
+		// with pre-registered loaders like the glTF one below
 		const loader = this._sharedImageLoader;
 		loader.setRequestHeader( fetchOptions.headers || {} );
 		loader.setCrossOrigin( crossOrigin );
@@ -890,9 +890,8 @@ export class TilesRenderer extends TilesRendererBase {
 
 			}
 
-			// textures loaded by the mesh features and structural metadata extensions, which leave empty slots
-			// for the textures they do not use. These are disposed with the other tile textures rather than with
-			// the "meshFeatures" and "structuralMetadata" dispose functions, which would close shared images.
+			// metadata extension textures are disposed with the tile textures rather than by their own "dispose"
+			// functions, which would close shared images. Their arrays have empty slots for unused textures.
 			const { meshFeatures, structuralMetadata } = c.userData;
 			if ( meshFeatures ) {
 
@@ -908,7 +907,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 		} );
 
-		// count the textures using shared images so the images are kept until the textures are disposed
+		// lock the shared images used by the tile until its textures are disposed
 		for ( let i = 0, l = textures.length; i < l; i ++ ) {
 
 			SHARED_TEXTURE_CACHE.lockTexture( textures[ i ] );

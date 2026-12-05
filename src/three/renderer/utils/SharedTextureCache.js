@@ -51,8 +51,7 @@ function supportsImageBitmaps() {
 
 }
 
-// Loader registered as a LoadingManager handler that loads images through the shared texture cache, using the given
-// manager and this loader's request settings when the image is not cached yet.
+// LoadingManager handler that loads images through the shared texture cache with its manager and request settings
 export class SharedImageLoader extends Loader {
 
 	constructor( manager, cache ) {
@@ -75,14 +74,9 @@ export class SharedImageLoader extends Loader {
 
 }
 
-// Cache shared by all tiles renderers that loads each image url once and returns clones of the texture so tiles
-// that reference the same image share a single texture source. Each renderer registers a "SharedImageLoader" as
-// the handler for image urls. Tiles count the textures they use with "lockTexture" once loaded and release them
-// with "releaseTexture" when disposed.
-//
-// The handler cannot tell which tile an image is requested for, so a tile that is still parsing may hold clones
-// that are not counted yet. Images that no counted texture uses are only disposed once no tiles are parsing,
-// which also disposes of images requested by tiles whose parse failed.
+// Loads each image url once and returns clones of the texture so tiles share a single texture source. Tiles lock
+// the textures they use once loaded and release them when disposed. A parsing tile may hold clones it has not
+// locked yet, so unused images are only closed once no tiles are parsing.
 export class SharedTextureCache {
 
 	constructor() {
@@ -94,7 +88,7 @@ export class SharedTextureCache {
 
 	}
 
-	// called around each tile parse so unused images are not disposed while tiles may hold uncounted clones
+	// called around each tile parse
 	beginParse() {
 
 		this.activeParses ++;
@@ -108,8 +102,7 @@ export class SharedTextureCache {
 
 	}
 
-	// calls "onLoad" with a clone of the cached texture for the url, loading the image with the given loader if it
-	// is not cached yet
+	// calls "onLoad" with a clone of the cached texture, loading it with the given loader if needed
 	load( url, loader, onLoad, onError ) {
 
 		url = normalizeUrl( url );
@@ -150,7 +143,7 @@ export class SharedTextureCache {
 
 	}
 
-	// counts the texture if it uses a cached image
+	// locks the cached image used by the texture, if any
 	lockTexture( texture ) {
 
 		const entry = this.sources.get( texture.source );
@@ -163,8 +156,7 @@ export class SharedTextureCache {
 
 	}
 
-	// releases a counted texture, returning true if the texture does not use a cached image so the caller
-	// should dispose of its image
+	// releases the texture, returning true if it does not use a cached image and the caller should close it
 	releaseTexture( texture ) {
 
 		const entry = this.sources.get( texture.source );
@@ -186,7 +178,7 @@ export class SharedTextureCache {
 
 	}
 
-	// removes and closes the images no counted texture uses if no tiles are parsing
+	// closes the images no locked texture uses if no tiles are parsing
 	disposeUnused() {
 
 		if ( this.activeParses !== 0 ) {
