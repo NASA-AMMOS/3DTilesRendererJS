@@ -873,6 +873,9 @@ export class TilesRenderer extends TilesRendererBase {
 
 		} );
 
+		// count the textures using shared images so the images are kept until the textures are disposed
+		this._sharedTextures.lockTextures( textures );
+
 		// exit early if a new request has already started
 		if ( abortSignal.aborted ) {
 

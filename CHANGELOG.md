@@ -7,10 +7,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## Unreleased
 ### Added
 - TilesFadePlugin: Add a PlayCanvas tile fade plugin, available from "3d-tiles-renderer/playcanvas/plugins".
-- DataCache: Export the reference counted cache from "3d-tiles-renderer/core".
 
 ### Changed
-- TilesRenderer: glTF tiles that reference the same external image url now share a single texture image rather than each loading their own copy.
+- TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
 
 ### Fixed
 - decodeOctNormal: Fix the encoded value range so the largest 8 bit value maps exactly to the axis aligned normal instead of 255 / 256 of it.

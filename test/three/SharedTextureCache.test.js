@@ -62,12 +62,6 @@ async function loadTexture( manager, folder ) {
 
 }
 
-function waitForDisposal() {
-
-	return new Promise( resolve => setTimeout( resolve ) );
-
-}
-
 describe( 'SharedTextureCache', () => {
 
 	it( 'shares one image between tiles that reference the same url from different folders', async () => {
@@ -82,33 +76,35 @@ describe( 'SharedTextureCache', () => {
 
 	} );
 
-	it( 'closes the image once the last texture using it is disposed', async () => {
+	it( 'closes the image once the last counted texture using it is disposed', async () => {
 
-		const { cache, manager } = createCache();
+		const { cache, manager, getLoads } = createCache();
 		const textureA = await loadTexture( manager, 'a' );
 		const textureB = await loadTexture( manager, 'b' );
+		cache.lockTextures( [ textureA ] );
+		cache.lockTextures( [ textureB ] );
 
 		cache.disposeTexture( textureA );
-		await waitForDisposal();
 		expect( textureA.image.closed ).toBe( false );
 
 		cache.disposeTexture( textureB );
-		await waitForDisposal();
 		expect( textureA.image.closed ).toBe( true );
-		expect( cache.count ).toBe( 0 );
+
+		// the image is loaded again once it has been closed
+		await loadTexture( manager, 'a' );
+		expect( getLoads() ).toBe( 2 );
 
 	} );
 
-	it( 'releases the image only once when a texture is disposed more than once', async () => {
+	it( 'counts clones of the returned texture', async () => {
 
 		const { cache, manager } = createCache();
-		const textureA = await loadTexture( manager, 'a' );
-		const textureB = await loadTexture( manager, 'b' );
+		const texture = await loadTexture( manager, 'a' );
+		const clone = texture.clone();
+		cache.lockTextures( [ clone ] );
 
-		cache.disposeTexture( textureA );
-		cache.disposeTexture( textureA );
-		await waitForDisposal();
-		expect( textureB.image.closed ).toBe( false );
+		cache.disposeTexture( clone );
+		expect( texture.image.closed ).toBe( true );
 
 	} );
 

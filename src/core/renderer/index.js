@@ -16,4 +16,3 @@ export * as LoaderUtils from './utilities/LoaderUtils.js';
 export * from './utilities/BatchTable.js';
 export * from './utilities/FeatureTable.js';
 export * from './utilities/Scheduler.js';
-export * from './utilities/DataCache.js';

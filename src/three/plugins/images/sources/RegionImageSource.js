@@ -1,6 +1,6 @@
 import { TiledTextureComposer } from '../overlays/TiledTextureComposer.js';
 import { forEachTileInBounds } from '../overlays/utils.js';
-import { DataCache } from '3d-tiles-renderer/core';
+import { DataCache } from '../utils/DataCache.js';
 import { SRGBColorSpace, CanvasTexture } from 'three';
 
 // Epsilon for comparing normalized tile bounds to determine if a region exactly matches a single
