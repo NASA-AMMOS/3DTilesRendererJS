@@ -18,7 +18,7 @@ import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
 import { estimateBytesUsed } from '../utils/MemoryUtils.js';
-import { SharedTextureCache, SHARED_IMAGE_REGEX, createImageLoader } from '../utils/SharedTextureCache.js';
+import { SharedTextureCache, SharedImageLoader, SHARED_IMAGE_REGEX } from '../utils/SharedTextureCache.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -149,17 +149,10 @@ export class TilesRenderer extends TilesRendererBase {
 		 */
 		this.manager = new LoadingManager();
 
-		// load images through the cache shared by all renderers so tiles that reference the same image share it,
-		// using this renderer's own loader so its manager and fetch options apply
+		// load images through the cache shared by all renderers so tiles that reference the same image share it
 		this._sharedTextures = SHARED_TEXTURE_CACHE;
-		this._sharedImageLoader = createImageLoader( this.manager );
-		this.manager.addHandler( SHARED_IMAGE_REGEX, {
-			load: ( url, onLoad, onProgress, onError ) => {
-
-				this._sharedTextures.load( url, this._sharedImageLoader, onLoad, onError );
-
-			},
-		} );
+		this._sharedImageLoader = new SharedImageLoader( this.manager, SHARED_TEXTURE_CACHE );
+		this.manager.addHandler( SHARED_IMAGE_REGEX, this._sharedImageLoader );
 
 		// saved for event dispatcher functions
 		this._listeners = {};

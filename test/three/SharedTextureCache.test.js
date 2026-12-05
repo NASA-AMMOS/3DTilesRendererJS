@@ -1,6 +1,6 @@
 import { LoadingManager, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SharedTextureCache, SHARED_IMAGE_REGEX } from '../../src/three/renderer/utils/SharedTextureCache.js';
+import { SharedTextureCache, SharedImageLoader, SHARED_IMAGE_REGEX } from '../../src/three/renderer/utils/SharedTextureCache.js';
 
 // the cache closes image bitmaps, which node does not provide
 class ImageBitmapStub {
@@ -33,12 +33,18 @@ const TILE_GLTF = JSON.stringify( {
 	textures: [ { source: 0 } ],
 } );
 
-// creates a loading manager with a handler that loads images through the cache the way each tiles renderer does,
-// with an image loader that counts the images loaded
+// creates a loading manager with a shared image loader registered the way each tiles renderer does, with an image
+// loader that counts the images loaded
 function createManager( cache ) {
 
+	const manager = new LoadingManager();
+	const loader = new SharedImageLoader( manager, cache );
+	manager.addHandler( SHARED_IMAGE_REGEX, loader );
+
 	let loads = 0;
-	const loader = {
+	loader.imageLoader = {
+		setRequestHeader() {},
+		setCrossOrigin() {},
 		loadAsync() {
 
 			loads ++;
@@ -46,11 +52,6 @@ function createManager( cache ) {
 
 		},
 	};
-
-	const manager = new LoadingManager();
-	manager.addHandler( SHARED_IMAGE_REGEX, {
-		load: ( url, onLoad, onProgress, onError ) => cache.load( url, loader, onLoad, onError ),
-	} );
 
 	return { manager, getLoads: () => loads };
 

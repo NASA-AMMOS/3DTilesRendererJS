@@ -1,4 +1,4 @@
-import { ImageBitmapLoader, Texture, TextureLoader } from 'three';
+import { ImageBitmapLoader, Loader, Texture, TextureLoader } from 'three';
 
 // image urls handled by the cache, excluding embedded data and blob uris
 export const SHARED_IMAGE_REGEX = /^(?!data:|blob:).*\.(png|jpe?g|webp|avif|gif|bmp)([?#].*)?$/i;
@@ -51,17 +51,34 @@ function supportsImageBitmaps() {
 
 }
 
-// returns the image loader used for the shared images, matching the GLTFLoader choice
-export function createImageLoader( manager ) {
+// Loader registered as a LoadingManager handler that loads images through the shared texture cache, using the given
+// manager and this loader's request settings when the image is not cached yet.
+export class SharedImageLoader extends Loader {
 
-	return supportsImageBitmaps() ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
+	constructor( manager, cache ) {
+
+		super( manager );
+
+		this.cache = cache;
+		this.imageLoader = supportsImageBitmaps() ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
+
+	}
+
+	load( url, onLoad, onProgress, onError ) {
+
+		const { imageLoader } = this;
+		imageLoader.setRequestHeader( this.requestHeader );
+		imageLoader.setCrossOrigin( this.crossOrigin );
+		this.cache.load( url, imageLoader, onLoad, onError );
+
+	}
 
 }
 
 // Cache shared by all tiles renderers that loads each image url once and returns clones of the texture so tiles
-// that reference the same image share a single texture source. Each renderer registers a LoadingManager handler
-// that calls "load" with its own image loader. Tiles count the textures they use with "lockTextures" once loaded
-// and release them with "releaseTexture" when disposed.
+// that reference the same image share a single texture source. Each renderer registers a "SharedImageLoader" as
+// the handler for image urls. Tiles count the textures they use with "lockTextures" once loaded and release them
+// with "releaseTexture" when disposed.
 //
 // The handler cannot tell which tile an image is requested for, so a tile that is still parsing may hold clones
 // that are not counted yet. Images that no counted texture uses are only disposed once no tiles are parsing,
