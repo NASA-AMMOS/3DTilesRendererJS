@@ -454,7 +454,6 @@ export class TilesRendererBase {
 		this.isLoading = false;
 
 		this.processedTiles = new WeakSet();
-		this._warnedFeatures = new Set();
 
 		/**
 		 * Set of all tiles that are currently visible.
@@ -1312,43 +1311,31 @@ export class TilesRendererBase {
 		// 3D Tiles 1.1 tile features that are not supported
 		if ( tile.implicitTiling && ! this.getPluginByName( 'IMPLICIT_TILING_PLUGIN' ) ) {
 
-			this._warnUnsupportedFeature( 'tile.implicitTiling', ' without the ImplicitTilingPlugin' );
+			console.warn( 'TilesRenderer: Implicit tiling ("implicitTiling") requires the ImplicitTilingPlugin. The tile will not be expanded.' );
 
 		}
 
 		if ( tile.contents ) {
 
-			this._warnUnsupportedFeature( 'tile.contents' );
+			console.warn( 'TilesRenderer: Multiple tile contents ("contents") are not supported. The tile contents will not be loaded.' );
 
 		}
 
 		if ( tile.metadata ) {
 
-			this._warnUnsupportedFeature( 'tile.metadata' );
+			console.warn( 'TilesRenderer: Tile metadata ("metadata") is not supported and will be ignored.' );
 
 		}
 
 		if ( tile.content?.metadata ) {
 
-			this._warnUnsupportedFeature( 'content.metadata' );
+			console.warn( 'TilesRenderer: Content metadata ("content.metadata") is not supported and will be ignored.' );
 
 		}
 
 		if ( tile.content?.group !== undefined ) {
 
-			this._warnUnsupportedFeature( 'content.group' );
-
-		}
-
-	}
-
-	// logs a warning the first time an unsupported 3D Tiles 1.1 feature is encountered
-	_warnUnsupportedFeature( feature, details = '' ) {
-
-		if ( ! this._warnedFeatures.has( feature ) ) {
-
-			this._warnedFeatures.add( feature );
-			console.warn( `TilesRenderer: The 3D Tiles 1.1 feature "${ feature }" is not supported${ details }.` );
+			console.warn( 'TilesRenderer: Content groups ("content.group") are not supported and will be ignored.' );
 
 		}
 
@@ -1547,14 +1534,27 @@ export class TilesRendererBase {
 		);
 
 		// 3D Tiles 1.1 tileset features that are not supported
-		const tilesetFeatures = [ 'schema', 'schemaUri', 'metadata', 'groups', 'statistics' ];
-		for ( let i = 0, l = tilesetFeatures.length; i < l; i ++ ) {
+		if ( json.schema || json.schemaUri ) {
 
-			if ( tilesetFeatures[ i ] in json ) {
+			console.warn( 'TilesRenderer: Metadata schemas ("schema", "schemaUri") are not supported and will be ignored.' );
 
-				this._warnUnsupportedFeature( `tileset.${ tilesetFeatures[ i ] }` );
+		}
 
-			}
+		if ( json.metadata ) {
+
+			console.warn( 'TilesRenderer: Tileset metadata ("metadata") is not supported and will be ignored.' );
+
+		}
+
+		if ( json.groups ) {
+
+			console.warn( 'TilesRenderer: Metadata groups ("groups") are not supported and will be ignored.' );
+
+		}
+
+		if ( json.statistics ) {
+
+			console.warn( 'TilesRenderer: Metadata statistics ("statistics") are not supported and will be ignored.' );
 
 		}
 
