@@ -663,12 +663,13 @@ export class TilesRenderer extends TilesRendererBase {
 		const engineData = tile.engineData;
 		const workingPath = LoaderUtils.getWorkingPath( url );
 		const fetchOptions = this.fetchOptions;
+		const crossOrigin = fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous';
 
 		// the shared image loader is configured on every parse, which assumes "fetchOptions" does not change
 		// while tiles are loading. The same is true of pre-registered loaders, like the glTF one below.
 		const { loader } = this._sharedTextures;
 		loader.setRequestHeader( fetchOptions.headers || {} );
-		loader.setCrossOrigin( fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous' );
+		loader.setCrossOrigin( crossOrigin );
 
 		const manager = this.manager;
 		let promise = null;
@@ -738,11 +739,7 @@ export class TilesRenderer extends TilesRendererBase {
 				const loader = manager.getHandler( 'path.gltf' ) || manager.getHandler( 'path.glb' ) || new GLTFLoader( manager );
 				loader.setWithCredentials( fetchOptions.credentials === 'include' );
 				loader.setRequestHeader( fetchOptions.headers || {} );
-				if ( fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ) {
-
-					loader.setCrossOrigin( 'use-credentials' );
-
-				}
+				loader.setCrossOrigin( crossOrigin );
 
 				// assume any pre-registered loader has paths configured as the user desires, but if we're making
 				// a new loader, use the working path during parse to support relative uris on other hosts
