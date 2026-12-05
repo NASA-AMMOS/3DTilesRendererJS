@@ -909,7 +909,11 @@ export class TilesRenderer extends TilesRendererBase {
 		} );
 
 		// count the textures using shared images so the images are kept until the textures are disposed
-		SHARED_TEXTURE_CACHE.lockTextures( textures );
+		for ( let i = 0, l = textures.length; i < l; i ++ ) {
+
+			SHARED_TEXTURE_CACHE.lockTexture( textures[ i ] );
+
+		}
 
 		// exit early if a new request has already started
 		if ( abortSignal.aborted ) {

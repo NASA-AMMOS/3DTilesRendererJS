@@ -77,7 +77,7 @@ export class SharedImageLoader extends Loader {
 
 // Cache shared by all tiles renderers that loads each image url once and returns clones of the texture so tiles
 // that reference the same image share a single texture source. Each renderer registers a "SharedImageLoader" as
-// the handler for image urls. Tiles count the textures they use with "lockTextures" once loaded and release them
+// the handler for image urls. Tiles count the textures they use with "lockTexture" once loaded and release them
 // with "releaseTexture" when disposed.
 //
 // The handler cannot tell which tile an image is requested for, so a tile that is still parsing may hold clones
@@ -150,18 +150,14 @@ export class SharedTextureCache {
 
 	}
 
-	// counts each texture that uses a cached image
-	lockTextures( textures ) {
+	// counts the texture if it uses a cached image
+	lockTexture( texture ) {
 
-		for ( let i = 0, l = textures.length; i < l; i ++ ) {
+		const entry = this.sources.get( texture.source );
+		if ( entry ) {
 
-			const entry = this.sources.get( textures[ i ].source );
-			if ( entry ) {
-
-				entry.count ++;
-				this.unused.delete( entry );
-
-			}
+			entry.count ++;
+			this.unused.delete( entry );
 
 		}
 

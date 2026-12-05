@@ -73,7 +73,7 @@ async function loadTexture( cache, manager, folder ) {
 
 		const { parser } = await new GLTFLoader( manager ).parseAsync( TILE_GLTF, `https://example.com/tiles/${ folder }/` );
 		const texture = await parser.getDependency( 'texture', 0 );
-		cache.lockTextures( [ texture ] );
+		cache.lockTexture( texture );
 		return texture;
 
 	} finally {
@@ -141,7 +141,7 @@ describe( 'SharedTextureCache', () => {
 		const { cache, manager } = createCache();
 		const texture = await loadTexture( cache, manager, 'a' );
 		const clone = texture.clone();
-		cache.lockTextures( [ clone ] );
+		cache.lockTexture( clone );
 
 		cache.releaseTexture( texture );
 		await waitForDisposal();
