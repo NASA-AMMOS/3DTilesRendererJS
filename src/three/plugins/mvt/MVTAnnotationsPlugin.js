@@ -551,6 +551,11 @@ export class MVTAnnotationsPlugin {
 		this._pendingSettle = new Set();
 		this.processTileQueue = new DeadlineTaskQueue();
 
+		/**
+		 * Extruded buildings generated from the polygon features the driver includes.
+		 * @type {MVTBuildings}
+		 * @readonly
+		 */
 		this.buildings = new MVTBuildings( {
 			getHeight: ( layer, properties ) => this.driver.getBuildingHeight( layer, properties ),
 			getMinHeight: ( layer, properties ) => this.driver.getBuildingMinHeight( layer, properties ),
@@ -1067,10 +1072,11 @@ export class MVTAnnotationsPlugin {
 
 		const process = vectorTile => {
 
-			// released before the content arrived
+			// Released before the content arrived. The promise never settles so this stale lock can't
+			// mark a newer lock of the same tile as loaded before its content is processed.
 			if ( _tileContent.get( key ) !== info ) {
 
-				return null;
+				return new Promise( () => {} );
 
 			}
 

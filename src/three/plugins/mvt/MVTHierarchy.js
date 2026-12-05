@@ -36,21 +36,20 @@ class MVTTile {
 		this.showTimer = 0;
 		this.hideTimer = 0;
 
-		// set when a sibling in this tile's quad is targeted and the hierarchy is displaying
-		// complete sibling sets, forcing this tile to load and display along with it
+		// set when a tile in this tile's sibling set, or below it, is targeted, forcing the full
+		// set to load and display together
 		this.siblingForced = false;
 
-		// whether any tile below this one is targeted, so every level between forms a full
-		// sibling set and this tile is only replaced once the whole set below is ready
+		// whether any tile below this one is targeted, so every level between loads as a full set
 		this.descendantTargeted = false;
 
 		// display state resolved each update: whether this tile is wanted after its show delay,
 		// whether a wanted tile lies below it, whether anything below it is displayed, and whether
-		// it or the replacement set below it is ready to display
+		// this tile, or the set below that replaces it, is ready to display
 		this.wanted = false;
 		this.descendantWanted = false;
 		this.subtreeVisible = false;
-		this.cutReady = false;
+		this.displayReady = false;
 
 		// ref count of callers that want this tile's content loaded ahead of it being displayed.
 		// Prefetched tiles load and stay resident but never display on their own.
@@ -134,11 +133,6 @@ export class MVTHierarchy extends EventDispatcher {
 		};
 		this.contentCache = null;
 		this._lastTime = - 1;
-
-		// When true a targeted tile pulls in its full sibling set, and the set only displays once
-		// every sibling has loaded - replacing the parent tile entirely so it never displays for
-		// coverage.
-		this.loadSiblings = true;
 
 	}
 
@@ -279,59 +273,41 @@ export class MVTHierarchy extends EventDispatcher {
 
 			}
 
-			// when loadSiblings is true, a targeted tile below ensures all four children exist and
-			// forces them to load so this tile is only replaced by a complete set
+			// a targeted tile below ensures all four children exist and forces them to load so this
+			// tile is only replaced by a complete set
 			const { children } = tile;
-			if ( scope.loadSiblings ) {
+			let anyChildTargeted = false;
+			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
-				let anyChildTargeted = false;
-				for ( let i = 0, l = children.length; i < l; i ++ ) {
+				const child = children[ i ];
+				if ( child !== null && ( child.target > 0 || child.descendantTargeted ) ) {
 
-					const child = children[ i ];
-					if ( child !== null && ( child.target > 0 || child.descendantTargeted ) ) {
+					anyChildTargeted = true;
 
-						anyChildTargeted = true;
+				}
+
+			}
+
+			if ( anyChildTargeted && tile.childCount < 4 ) {
+
+				for ( let cy = 0; cy <= 1; cy ++ ) {
+
+					for ( let cx = 0; cx <= 1; cx ++ ) {
+
+						scope._ensureTile( 2 * tile.x + cx, 2 * tile.y + cy, tile.level + 1 );
 
 					}
 
 				}
 
-				if ( anyChildTargeted && tile.childCount < 4 ) {
+			}
 
-					for ( let cy = 0; cy <= 1; cy ++ ) {
+			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
-						for ( let cx = 0; cx <= 1; cx ++ ) {
+				const child = children[ i ];
+				if ( child !== null ) {
 
-							scope._ensureTile( 2 * tile.x + cx, 2 * tile.y + cy, tile.level + 1 );
-
-						}
-
-					}
-
-				}
-
-				for ( let i = 0, l = children.length; i < l; i ++ ) {
-
-					const child = children[ i ];
-					if ( child !== null ) {
-
-						child.siblingForced = anyChildTargeted;
-
-					}
-
-				}
-
-			} else {
-
-				// clear any stale forcing when the sibling traversal is disabled
-				for ( let i = 0, l = children.length; i < l; i ++ ) {
-
-					const child = children[ i ];
-					if ( child !== null ) {
-
-						child.siblingForced = false;
-
-					}
+					child.siblingForced = anyChildTargeted;
 
 				}
 
@@ -379,9 +355,9 @@ export class MVTHierarchy extends EventDispatcher {
 
 			tile.descendantWanted = descendantWanted;
 			tile.subtreeVisible = subtreeVisible;
-			tile.cutReady = descendantWanted ? childrenReady : tile.loadingState === LOADED || tile.loadingState === FAILED;
+			tile.displayReady = descendantWanted ? childrenReady : tile.loadingState === LOADED || tile.loadingState === FAILED;
 
-			return tile.cutReady;
+			return tile.displayReady;
 
 		}
 
@@ -407,7 +383,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 			} else if ( tile.descendantWanted ) {
 
-				if ( ! tile.cutReady ) {
+				if ( ! tile.displayReady ) {
 
 					// cover for the loading set below unless part of it is already displayed
 					setVisible = tile.loadingState === LOADED && ! tile.subtreeVisible;
