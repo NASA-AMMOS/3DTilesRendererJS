@@ -1,6 +1,15 @@
-import { BufferGeometry, BufferAttribute, Color, SRGBColorSpace, Vector3 } from 'three';
+import { BufferGeometry, BufferAttribute, Color, MathUtils, SRGBColorSpace, Vector3 } from 'three';
 
 const _color = /* @__PURE__ */ new Color();
+
+// Writes _color to a normalized uint16 array
+function writeColor( array, offset ) {
+
+	array[ offset ] = Math.round( MathUtils.clamp( _color.r, 0, 1 ) * 65535 );
+	array[ offset + 1 ] = Math.round( MathUtils.clamp( _color.g, 0, 1 ) * 65535 );
+	array[ offset + 2 ] = Math.round( MathUtils.clamp( _color.b, 0, 1 ) * 65535 );
+
+}
 
 // TODO: v2 clouds carry a node "density" that potree uses to offset the point size, computed by
 // binning the node's points into a 32 cell occupancy grid and taking the average number of points
@@ -444,7 +453,10 @@ export class PotreeLoader {
 		const intIdx = attributes.findIndex( a => a.name === 'intensity' );
 
 		const positions = new Float32Array( numPoints * 3 );
-		const colors = colIdx !== - 1 ? new Float32Array( numPoints * 3 ) : null;
+		// Colors are stored as normalized uint16 in the working color space: half the size of floats,
+		// lossless for 8 bit sources and near lossless for 16 bit ones. Uint8 would band the darks
+		// once converted to linear.
+		const colors = colIdx !== - 1 ? new Uint16Array( numPoints * 3 ) : null;
 		const intensities = intIdx !== - 1 ? new Float32Array( numPoints ) : null;
 		const view = new DataView( buffer );
 
@@ -472,7 +484,7 @@ export class PotreeLoader {
 						view.getUint16( off + 4, true ) / 65535,
 						SRGBColorSpace,
 					);
-					_color.toArray( colors, i * 3 );
+					writeColor( colors, i * 3 );
 
 				} else {
 
@@ -483,7 +495,7 @@ export class PotreeLoader {
 						view.getUint8( off + 2 ) / 255,
 						SRGBColorSpace,
 					);
-					_color.toArray( colors, i * 3 );
+					writeColor( colors, i * 3 );
 
 				}
 
@@ -503,7 +515,7 @@ export class PotreeLoader {
 
 		if ( colors ) {
 
-			geometry.setAttribute( 'color', new BufferAttribute( colors, 3 ) );
+			geometry.setAttribute( 'color', new BufferAttribute( colors, 3, true ) );
 
 		}
 
