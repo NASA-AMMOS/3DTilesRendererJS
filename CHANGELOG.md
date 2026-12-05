@@ -66,6 +66,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - BatchedTilesPlugin: Fix bug where tiles were not transformed properly before being added to the batched mesh instance.
 
 ### Changed
+- MVTAnnotationsPlugin: Displayed vector tiles no longer overlap. A tile is only replaced once the full set of tiles below it is ready, and stays displayed while its replacement loads.
+- MVTAnnotationsPlugin: Vector tiles are parsed and settled before they are displayed, so annotations and buildings appear in place.
 - MVTAnnotationsPlugin: The driver's render group is only mounted under the tiles group if it has not already been parented elsewhere.
 - Traversal: Skip recomputing the view error for tiles that are only visited to update their frame state, significantly reducing traversal time.
 - MVTAnnotationsPlugin: Improve performance when removing the road labels of an unloaded vector tile.
