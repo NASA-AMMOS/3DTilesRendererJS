@@ -21,7 +21,7 @@ function normalizeUrl( url ) {
 
 // LoadingManager handler that loads each image url once and returns clones of the texture so tiles that
 // reference the same image share a single texture source. Tiles count the textures they use once loaded
-// with "lockTextures", and the image is closed and removed from the cache once every counted texture is disposed.
+// with "lockTextures", and the image is removed from the cache once every counted texture is released.
 export class SharedTextureCache {
 
 	constructor( manager ) {
@@ -87,36 +87,30 @@ export class SharedTextureCache {
 
 	}
 
-	// disposes of a tile texture, closing the shared image once no counted textures use it
-	disposeTexture( texture ) {
+	// releases a counted texture, returning true if its image is no longer used by any tile and can be disposed
+	releaseTexture( texture ) {
 
 		const entry = this.sources.get( texture.source );
-		if ( entry ) {
+		if ( ! entry ) {
 
-			entry.count --;
-			if ( entry.count === 0 ) {
-
-				if ( this.cache.get( entry.url ) === entry ) {
-
-					this.cache.delete( entry.url );
-
-				}
-
-				if ( texture.image instanceof ImageBitmap ) {
-
-					texture.image.close();
-
-				}
-
-			}
-
-		} else if ( texture.image instanceof ImageBitmap ) {
-
-			texture.image.close();
+			return true;
 
 		}
 
-		texture.dispose();
+		entry.count --;
+		if ( entry.count === 0 ) {
+
+			if ( this.cache.get( entry.url ) === entry ) {
+
+				this.cache.delete( entry.url );
+
+			}
+
+			return true;
+
+		}
+
+		return false;
 
 	}
 

@@ -884,7 +884,15 @@ export class TilesRenderer extends TilesRendererBase {
 			// renderer base to trigger a disposal of unneeded data
 			for ( let i = 0, l = textures.length; i < l; i ++ ) {
 
-				this._sharedTextures.disposeTexture( textures[ i ] );
+				const texture = textures[ i ];
+
+				if ( this._sharedTextures.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
+
+					texture.image.close();
+
+				}
+
+				texture.dispose();
 
 			}
 
@@ -947,7 +955,15 @@ export class TilesRenderer extends TilesRendererBase {
 
 			for ( let i = 0, l = textures.length; i < l; i ++ ) {
 
-				this._sharedTextures.disposeTexture( textures[ i ] );
+				const texture = textures[ i ];
+
+				if ( this._sharedTextures.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
+
+					texture.image.close();
+
+				}
+
+				texture.dispose();
 
 			}
 

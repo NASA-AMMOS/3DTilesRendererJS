@@ -1,27 +1,6 @@
-import { LoadingManager } from 'three';
+import { LoadingManager, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SharedTextureCache, SHARED_IMAGE_REGEX } from '../../src/three/renderer/utils/SharedTextureCache.js';
-
-// the cache closes image bitmaps, which node does not provide
-class ImageBitmapStub {
-
-	constructor() {
-
-		this.width = 1;
-		this.height = 1;
-		this.closed = false;
-
-	}
-
-	close() {
-
-		this.closed = true;
-
-	}
-
-}
-
-globalThis.ImageBitmap = globalThis.ImageBitmap || ImageBitmapStub;
 
 // GLTFLoader reads "self.URL" when loading images
 globalThis.self = globalThis.self || globalThis;
@@ -45,7 +24,7 @@ function createCache() {
 		loadAsync() {
 
 			loads ++;
-			return Promise.resolve( new ImageBitmap() );
+			return Promise.resolve( { width: 1, height: 1 } );
 
 		},
 	};
@@ -76,7 +55,7 @@ describe( 'SharedTextureCache', () => {
 
 	} );
 
-	it( 'closes the image once the last counted texture using it is disposed', async () => {
+	it( 'reports the image as unused once the last counted texture using it is released', async () => {
 
 		const { cache, manager, getLoads } = createCache();
 		const textureA = await loadTexture( manager, 'a' );
@@ -84,13 +63,10 @@ describe( 'SharedTextureCache', () => {
 		cache.lockTextures( [ textureA ] );
 		cache.lockTextures( [ textureB ] );
 
-		cache.disposeTexture( textureA );
-		expect( textureA.image.closed ).toBe( false );
+		expect( cache.releaseTexture( textureA ) ).toBe( false );
+		expect( cache.releaseTexture( textureB ) ).toBe( true );
 
-		cache.disposeTexture( textureB );
-		expect( textureA.image.closed ).toBe( true );
-
-		// the image is loaded again once it has been closed
+		// the image is loaded again once it is no longer used
 		await loadTexture( manager, 'a' );
 		expect( getLoads() ).toBe( 2 );
 
@@ -101,10 +77,17 @@ describe( 'SharedTextureCache', () => {
 		const { cache, manager } = createCache();
 		const texture = await loadTexture( manager, 'a' );
 		const clone = texture.clone();
-		cache.lockTextures( [ clone ] );
+		cache.lockTextures( [ texture, clone ] );
 
-		cache.disposeTexture( clone );
-		expect( texture.image.closed ).toBe( true );
+		expect( cache.releaseTexture( clone ) ).toBe( false );
+		expect( cache.releaseTexture( texture ) ).toBe( true );
+
+	} );
+
+	it( 'reports textures not loaded through the cache as unused', () => {
+
+		const { cache } = createCache();
+		expect( cache.releaseTexture( new Texture() ) ).toBe( true );
 
 	} );
 
