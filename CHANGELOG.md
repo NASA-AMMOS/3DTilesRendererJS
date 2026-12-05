@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Changed
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
+- TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
 
 ### Fixed
 - decodeOctNormal: Fix the encoded value range so the largest 8 bit value maps exactly to the axis aligned normal instead of 255 / 256 of it.

@@ -18,6 +18,7 @@ import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
 import { estimateBytesUsed } from '../utils/MemoryUtils.js';
+import { SharedTextureCache, SharedImageLoader, SHARED_IMAGE_REGEX } from '../utils/SharedTextureCache.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -32,6 +33,9 @@ const X_AXIS = /* @__PURE__ */ new Vector3( 1, 0, 0 );
 const Y_AXIS = /* @__PURE__ */ new Vector3( 0, 1, 0 );
 
 const tileToJSON = () => null;
+
+// images shared between the tiles of all renderers
+const SHARED_TEXTURE_CACHE = /* @__PURE__ */ new SharedTextureCache();
 
 function updateFrustumCulled( object, toInitialValue ) {
 
@@ -144,6 +148,10 @@ export class TilesRenderer extends TilesRendererBase {
 		 * @default new LoadingManager()
 		 */
 		this.manager = new LoadingManager();
+
+		// load images through the shared texture cache
+		this._sharedImageLoader = new SharedImageLoader( this.manager, SHARED_TEXTURE_CACHE );
+		this.manager.addHandler( SHARED_IMAGE_REGEX, this._sharedImageLoader );
 
 		// saved for event dispatcher functions
 		this._listeners = {};
@@ -655,9 +663,32 @@ export class TilesRenderer extends TilesRendererBase {
 
 	async parseTile( buffer, tile, extension, url, abortSignal ) {
 
+		// shared images are not closed while tiles are parsing since they may hold clones that are not locked yet
+		SHARED_TEXTURE_CACHE.beginParse();
+		try {
+
+			await this._parseTile( buffer, tile, extension, url, abortSignal );
+
+		} finally {
+
+			SHARED_TEXTURE_CACHE.endParse();
+
+		}
+
+	}
+
+	async _parseTile( buffer, tile, extension, url, abortSignal ) {
+
 		const engineData = tile.engineData;
 		const workingPath = LoaderUtils.getWorkingPath( url );
 		const fetchOptions = this.fetchOptions;
+		const crossOrigin = fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous';
+
+		// configured on every parse, which assumes "fetchOptions" does not change while tiles are loading, as
+		// with pre-registered loaders like the glTF one below
+		const loader = this._sharedImageLoader;
+		loader.setRequestHeader( fetchOptions.headers || {} );
+		loader.setCrossOrigin( crossOrigin );
 
 		const manager = this.manager;
 		let promise = null;
@@ -727,11 +758,7 @@ export class TilesRenderer extends TilesRendererBase {
 				const loader = manager.getHandler( 'path.gltf' ) || manager.getHandler( 'path.glb' ) || new GLTFLoader( manager );
 				loader.setWithCredentials( fetchOptions.credentials === 'include' );
 				loader.setRequestHeader( fetchOptions.headers || {} );
-				if ( fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ) {
-
-					loader.setCrossOrigin( 'use-credentials' );
-
-				}
+				loader.setCrossOrigin( crossOrigin );
 
 				// assume any pre-registered loader has paths configured as the user desires, but if we're making
 				// a new loader, use the working path during parse to support relative uris on other hosts
@@ -863,7 +890,29 @@ export class TilesRenderer extends TilesRendererBase {
 
 			}
 
+			// metadata extension textures are disposed with the tile textures rather than by their own "dispose"
+			// functions, which would close shared images. Their arrays have empty slots for unused textures.
+			const { meshFeatures, structuralMetadata } = c.userData;
+			if ( meshFeatures ) {
+
+				textures.push( ...meshFeatures.textures.filter( t => t ) );
+
+			}
+
+			if ( structuralMetadata ) {
+
+				textures.push( ...structuralMetadata.textures.filter( t => t ) );
+
+			}
+
 		} );
+
+		// lock the shared images used by the tile until its textures are disposed
+		for ( let i = 0, l = textures.length; i < l; i ++ ) {
+
+			SHARED_TEXTURE_CACHE.lockTexture( textures[ i ] );
+
+		}
 
 		// exit early if a new request has already started
 		if ( abortSignal.aborted ) {
@@ -875,7 +924,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 				const texture = textures[ i ];
 
-				if ( texture.image instanceof ImageBitmap ) {
+				if ( SHARED_TEXTURE_CACHE.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
 
 					texture.image.close();
 
@@ -911,25 +960,6 @@ export class TilesRenderer extends TilesRendererBase {
 			const textures = engineData.textures;
 			const parent = engineData.scene.parent;
 
-			// dispose of any textures required by the mesh features extension
-			// TODO: these are being discarded here to remove the image bitmaps -
-			// can this be handled in another way? Or more generically?
-			engineData.scene.traverse( child => {
-
-				if ( child.userData.meshFeatures ) {
-
-					child.userData.meshFeatures.dispose();
-
-				}
-
-				if ( child.userData.structuralMetadata ) {
-
-					child.userData.structuralMetadata.dispose();
-
-				}
-
-			} );
-
 			for ( let i = 0, l = geometry.length; i < l; i ++ ) {
 
 				geometry[ i ].dispose();
@@ -946,7 +976,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 				const texture = textures[ i ];
 
-				if ( texture.image instanceof ImageBitmap ) {
+				if ( SHARED_TEXTURE_CACHE.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
 
 					texture.image.close();
 
