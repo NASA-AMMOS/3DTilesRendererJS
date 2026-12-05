@@ -664,6 +664,8 @@ export class TilesRenderer extends TilesRendererBase {
 		const workingPath = LoaderUtils.getWorkingPath( url );
 		const fetchOptions = this.fetchOptions;
 
+		// the shared image loader is configured on every parse, which assumes "fetchOptions" does not change
+		// while tiles are loading. The same is true of pre-registered loaders, like the glTF one below.
 		const { loader } = this._sharedTextures;
 		loader.setRequestHeader( fetchOptions.headers || {} );
 		loader.setCrossOrigin( fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous' );
