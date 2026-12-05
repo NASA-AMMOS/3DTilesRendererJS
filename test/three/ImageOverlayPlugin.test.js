@@ -1,6 +1,7 @@
 import { BufferAttribute, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Texture } from 'three';
 import { ImageOverlayPlugin } from '../../src/plugins.js';
 import { WGS84_ELLIPSOID } from '../../src/three/renderer/math/GeoConstants.js';
+import { MemoryTracker } from '../../src/core/renderer/utilities/MemoryTracker.js';
 
 // Builds the minimal structures needed to exercise the tile splitting logic
 // without a renderer: a plugin with one stub overlay that always wants to
@@ -125,7 +126,7 @@ function createLoadingFixture() {
 
 		},
 		dispatchEvent() {},
-		recalculateBytesUsed() {},
+		memoryTracker: new MemoryTracker(),
 	} );
 
 	return { plugin, handlers };

@@ -71,7 +71,6 @@ export class TilesRenderer extends TilesRendererBase {
 		this._cameraInfo = [];
 		this._listeners = new Map();
 		this._upRotationMatrix = new Mat4();
-		this._bytesUsed = new WeakMap();
 		this._warnedBoundingVolume = false;
 		this._warnedResolution = false;
 
@@ -515,6 +514,8 @@ export class TilesRenderer extends TilesRendererBase {
 		engineData.container = result.container;
 		engineData.metadata = result;
 
+		addResources( this.memoryTracker, tile, result.container );
+
 	}
 
 	disposeTile( tile ) {
@@ -528,7 +529,6 @@ export class TilesRenderer extends TilesRendererBase {
 			engineData.scene = null;
 			engineData.container = null;
 			engineData.metadata = null;
-			this._bytesUsed.delete( tile );
 
 		}
 
@@ -552,20 +552,6 @@ export class TilesRenderer extends TilesRendererBase {
 		}
 
 		super.setTileVisible( tile, visible );
-
-	}
-
-	calculateBytesUsed( tile, scene ) {
-
-		const bytesUsed = this._bytesUsed;
-		const container = tile.engineData.container;
-		if ( ! bytesUsed.has( tile ) && scene && container ) {
-
-			bytesUsed.set( tile, estimateBytesUsed( container ) );
-
-		}
-
-		return bytesUsed.get( tile ) ?? null;
 
 	}
 
@@ -666,26 +652,32 @@ export class TilesRenderer extends TilesRendererBase {
 
 }
 
-// the GPU memory of the meshes and textures created for a model, counting shared buffers once
-function estimateBytesUsed( container ) {
+// adds the GPU buffers and textures created for a model to the memory tracker under the tile. Vertex buffers can
+// be shared between meshes and texture assets between textures, so they're keyed by the buffer and texture.
+function addResources( memoryTracker, tile, container ) {
 
 	const resource = container.resource;
 	if ( ! resource ) {
 
-		return 0;
+		return;
 
 	}
 
-	// vertex buffers can be shared between meshes, and texture assets between textures
-	const buffers = new Set();
 	for ( const render of resource.renders || [] ) {
 
 		for ( const mesh of render.resource?.meshes || [] ) {
 
 			if ( mesh ) {
 
-				buffers.add( mesh.vertexBuffer );
-				mesh.indexBuffer.forEach( indexBuffer => buffers.add( indexBuffer ) );
+				[ mesh.vertexBuffer, ...mesh.indexBuffer ].forEach( buffer => {
+
+					if ( buffer ) {
+
+						memoryTracker.add( tile, buffer, buffer.numBytes, 'geometry' );
+
+					}
+
+				} );
 
 			}
 
@@ -693,26 +685,14 @@ function estimateBytesUsed( container ) {
 
 	}
 
-	const textures = new Set();
 	for ( const texture of resource.textures || [] ) {
 
-		textures.add( texture.resource );
+		if ( texture.resource ) {
+
+			memoryTracker.add( tile, texture.resource, texture.resource.gpuSize, 'texture' );
+
+		}
 
 	}
-
-	let bytes = 0;
-	buffers.forEach( buffer => {
-
-		bytes += buffer ? buffer.numBytes : 0;
-
-	} );
-
-	textures.forEach( texture => {
-
-		bytes += texture ? texture.gpuSize : 0;
-
-	} );
-
-	return bytes;
 
 }

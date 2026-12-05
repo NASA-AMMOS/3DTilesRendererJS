@@ -8,6 +8,7 @@ export * from './loaders/CMPTLoaderBase.js';
 export * from './constants.js';
 
 export * from './utilities/LRUCache.js';
+export * from './utilities/MemoryTracker.js';
 export * from './utilities/PriorityQueue.js';
 export * from './utilities/DownloadPriorityQueue.js';
 export * from './utilities/urlExtension.js';

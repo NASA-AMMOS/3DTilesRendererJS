@@ -237,6 +237,9 @@ export class TilesRenderer extends TilesRendererBase {
 		engineData.container = result.container;
 		engineData.metadata = result.metadata || null;
 
+		// TODO: add the estimated bytes of the geometry and textures used by the renderer
+		this.memoryTracker.add( tile, tile, 1 );
+
 	}
 
 	disposeTile( tile ) {
@@ -279,13 +282,6 @@ export class TilesRenderer extends TilesRendererBase {
 		}
 
 		super.setTileVisible( tile, visible );
-
-	}
-
-	calculateBytesUsed( tile ) {
-
-		// TODO: return the estimated amount of bytes used by the renderer
-		return 1;
 
 	}
 

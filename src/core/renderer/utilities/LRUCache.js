@@ -1,4 +1,5 @@
 import { Scheduler } from './Scheduler.js';
+import { MemoryTracker } from './MemoryTracker.js';
 
 const GIGABYTE_BYTES = 2 ** 30;
 
@@ -103,12 +104,12 @@ class LRUCache {
 		this.autoMarkUnused = true;
 
 		/**
-		 * Total number of bytes tracked for the items currently in the cache. Can be used
-		 * alongside `maxBytesSize` and `isFull` to adjust settings as memory grows.
-		 * @type {number}
-		 * @readonly
+		 * Tracker holding the bytes of the resources used by the items in the cache, added with the item as the
+		 * owner. Evicting an item removes everything it holds. Other systems can add their resources to it so
+		 * they count toward the byte limits.
+		 * @type {MemoryTracker}
 		 */
-		this.cachedBytes = 0;
+		this.memoryTracker = new MemoryTracker();
 
 		// "itemSet" doubles as both the list of the full set of items currently
 		// stored in the cache (keys) as well as a map to the time the item was last
@@ -118,13 +119,24 @@ class LRUCache {
 		this.usedSet = new Set();
 		this.callbacks = new Map();
 		this.unloadingHandle = - 1;
-		this.bytesMap = new Map();
 		this.loadedSet = new Set();
 
 		this._unloadPriorityCallback = null;
 
 		const itemSet = this.itemSet;
 		this.defaultPriorityCallback = item => itemSet.get( item );
+
+	}
+
+	/**
+	 * Total number of bytes in the memory tracker, including the items in the cache and any other allocations
+	 * added to it. Can be used alongside `maxBytesSize` and `isFull` to adjust settings as memory grows.
+	 * @type {number}
+	 * @readonly
+	 */
+	get cachedBytes() {
+
+		return this.memoryTracker.total;
 
 	}
 
@@ -139,35 +151,34 @@ class LRUCache {
 	}
 
 	/**
-	 * Returns the byte size registered for the given item, or 0 if not tracked.
+	 * @deprecated Use `memoryTracker` instead.
 	 * @param {any} item
 	 * @returns {number}
 	 */
 	getMemoryUsage( item ) {
 
-		return this.bytesMap.get( item ) || 0;
+		console.warn( 'LRUCache: "getMemoryUsage" is deprecated. Use "memoryTracker" instead.' );
+
+		let bytes = 0;
+		this.memoryTracker.forEachResource( item, ( key, resourceBytes ) => bytes += resourceBytes );
+		return bytes;
 
 	}
 
 	/**
-	 * Sets the byte size for the given item, updating the total `cachedBytes` count.
+	 * @deprecated Add the item's resources to `memoryTracker` instead.
 	 * @param {any} item
 	 * @param {number} bytes
 	 */
 	setMemoryUsage( item, bytes ) {
 
-		const { bytesMap, itemSet } = this;
-		if ( ! itemSet.has( item ) ) {
+		console.warn( 'LRUCache: "setMemoryUsage" is deprecated. Add the item\'s resources to "memoryTracker" instead.' );
 
-			return;
+		if ( this.itemSet.has( item ) ) {
+
+			this.memoryTracker.add( item, item, bytes );
 
 		}
-
-		// integer sizes keep the incremental total exactly equal to the sum of the sizes
-		bytes = Math.round( bytes );
-		this.cachedBytes -= bytesMap.get( item ) || 0;
-		bytesMap.set( item, bytes );
-		this.cachedBytes += bytes;
 
 	}
 
@@ -226,14 +237,12 @@ class LRUCache {
 		const usedSet = this.usedSet;
 		const itemSet = this.itemSet;
 		const itemList = this.itemList;
-		const bytesMap = this.bytesMap;
 		const callbacks = this.callbacks;
 		const loadedSet = this.loadedSet;
 
 		if ( itemSet.has( item ) ) {
 
-			this.cachedBytes -= bytesMap.get( item ) || 0;
-			bytesMap.delete( item );
+			this.memoryTracker.remove( item );
 
 			callbacks.get( item )( item );
 
@@ -341,7 +350,7 @@ class LRUCache {
 			usedSet,
 			loadedSet,
 			callbacks,
-			bytesMap,
+			memoryTracker,
 			minBytesSize,
 			maxBytesSize,
 		} = this;
@@ -394,24 +403,25 @@ class LRUCache {
 			const maxBytesUnload = Math.max( unloadPercent * excessBytes, unloadPercent * minBytesSize );
 			const bytesToUnload = Math.min( maxBytesUnload, excessBytes );
 
+			// Items are removed from the memory tracker as they're evicted so the total stays exact, only
+			// dropping by the resources no remaining item shares.
+			const startBytes = this.cachedBytes;
 			let removedNodes = 0;
-			let removedBytes = 0;
 
 			// evict up to the max node or bytes size, keeping one more item over the max bytes limit
 			// so the "full" function behaves correctly. Both loops stop at the end of the list so an
 			// unreachable byte target can't spin forever.
 			while (
 				removedNodes < itemList.length && (
-					this.cachedBytes - removedBytes > maxBytesSize ||
+					this.cachedBytes > maxBytesSize ||
 					itemList.length - removedNodes > maxSize
 				)
 			) {
 
 				const item = itemList[ removedNodes ];
-				const bytes = bytesMap.get( item ) || 0;
 				if (
 					usedSet.has( item ) && loadedSet.has( item ) ||
-					this.cachedBytes - removedBytes - bytes < maxBytesSize &&
+					this.cachedBytes - memoryTracker.getRemovedBytes( item ) < maxBytesSize &&
 					itemList.length - removedNodes <= maxSize
 				) {
 
@@ -419,7 +429,7 @@ class LRUCache {
 
 				}
 
-				removedBytes += bytes;
+				memoryTracker.remove( item );
 				removedNodes ++;
 
 			}
@@ -428,16 +438,15 @@ class LRUCache {
 			// so we're meeting it
 			while (
 				removedNodes < itemList.length && (
-					removedBytes < bytesToUnload ||
+					startBytes - this.cachedBytes < bytesToUnload ||
 					removedNodes < nodesToUnload
 				)
 			) {
 
 				const item = itemList[ removedNodes ];
-				const bytes = bytesMap.get( item ) || 0;
 				if (
 					usedSet.has( item ) ||
-					this.cachedBytes - removedBytes - bytes < minBytesSize &&
+					this.cachedBytes - memoryTracker.getRemovedBytes( item ) < minBytesSize &&
 					removedNodes >= nodesToUnload
 				) {
 
@@ -445,18 +454,17 @@ class LRUCache {
 
 				}
 
-				removedBytes += bytes;
+				memoryTracker.remove( item );
 				removedNodes ++;
 
 			}
 
+			const removedBytes = startBytes - this.cachedBytes;
+
 			// remove the nodes
 			itemList.splice( 0, removedNodes ).forEach( item => {
 
-				this.cachedBytes -= bytesMap.get( item ) || 0;
-
 				callbacks.get( item )( item );
-				bytesMap.delete( item );
 				itemSet.delete( item );
 				callbacks.delete( item );
 				loadedSet.delete( item );

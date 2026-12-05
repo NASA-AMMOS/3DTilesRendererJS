@@ -1,3 +1,5 @@
+import { MemoryTracker } from './MemoryTracker.js';
+
 export class LRUCache {
 
 	minSize: number;
@@ -6,6 +8,8 @@ export class LRUCache {
 	maxBytesSize: number;
 	unloadPercent: number;
 	autoMarkUnused: boolean;
+	memoryTracker: MemoryTracker;
+	readonly cachedBytes: number;
 
 	unloadPriorityCallback: ( item: any ) => number;
 
@@ -16,7 +20,9 @@ export class LRUCache {
 	add( item: any, removeCb: ( item: any ) => void ): boolean;
 	remove( item: any ): boolean;
 
+	/** @deprecated Use `memoryTracker` instead. */
 	getMemoryUsage( item: any ): number;
+	/** @deprecated Add the item's resources to `memoryTracker` instead. */
 	setMemoryUsage( item: any, bytes: number ): void;
 
 	setLoaded( item: any, value: boolean ): void;

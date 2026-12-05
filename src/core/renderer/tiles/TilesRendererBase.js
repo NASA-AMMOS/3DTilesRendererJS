@@ -1,5 +1,6 @@
 import { getUrlExtension } from '../utilities/urlExtension.js';
 import { LRUCache } from '../utilities/LRUCache.js';
+import { MemoryTracker } from '../utilities/MemoryTracker.js';
 import { PriorityQueue } from '../utilities/PriorityQueue.js';
 import { DownloadPriorityQueue } from '../utilities/DownloadPriorityQueue.js';
 import { runTraversal } from './traverseFunctions.js';
@@ -335,8 +336,11 @@ const UNSUPPORTED_EXTENSIONS = [
 ];
 
 // Default shared caches and queues
+export const DEFAULT_MEMORY_TRACKER = new MemoryTracker();
+
 export const DEFAULT_LRU_CACHE = new LRUCache();
 DEFAULT_LRU_CACHE.unloadPriorityCallback = lruPriorityCallback;
+DEFAULT_LRU_CACHE.memoryTracker = DEFAULT_MEMORY_TRACKER;
 
 export const DEFAULT_DOWNLOAD_QUEUE = new DownloadPriorityQueue();
 DEFAULT_DOWNLOAD_QUEUE.maxJobsPerOrigin = 25;
@@ -390,6 +394,19 @@ export class TilesRendererBase {
 
 		const tileset = this.rootTileset;
 		return tileset ? tileset.root : null;
+
+	}
+
+	/**
+	 * Memory tracker of the `lruCache`, holding the bytes of the geometry, textures, and other resources of the
+	 * loaded tiles. Use `labels` to see the bytes per category, such as "geometry" or "texture". Resources added
+	 * with a tile as the owner are removed when the tile is evicted.
+	 * @type {MemoryTracker}
+	 * @readonly
+	 */
+	get memoryTracker() {
+
+		return this.lruCache.memoryTracker;
 
 	}
 
@@ -658,6 +675,13 @@ export class TilesRendererBase {
 				break;
 
 			}
+
+		}
+
+		// @deprecated
+		if ( plugin.calculateBytesUsed ) {
+
+			console.warn( 'TilesRenderer: Plugin "calculateBytesUsed" is deprecated. Add tile resources to "memoryTracker" instead.' );
 
 		}
 
@@ -1100,13 +1124,6 @@ export class TilesRendererBase {
 
 	}
 
-	// Overrideable
-	calculateBytesUsed( scene, tile ) {
-
-		return 0;
-
-	}
-
 	/**
 	 * Dispatches an event to all registered listeners for the given event type.
 	 * @param {{ type: string }} e
@@ -1176,6 +1193,8 @@ export class TilesRendererBase {
 			} );
 
 		}
+
+		this.memoryTracker.remove( tile );
 
 	}
 
@@ -1490,43 +1509,58 @@ export class TilesRendererBase {
 
 	}
 
-	// returns the total bytes used for by the given tile as reported by all plugins
+	// @deprecated
 	getBytesUsed( tile ) {
 
+		console.warn( 'TilesRenderer: "getBytesUsed" is deprecated. Use "memoryTracker" instead.' );
+
 		let bytes = 0;
+		this.memoryTracker.forEachResource( tile, ( key, resourceBytes ) => bytes += resourceBytes );
+		return bytes;
+
+	}
+
+	// @deprecated
+	recalculateBytesUsed( tile = null ) {
+
+		console.warn( 'TilesRenderer: "recalculateBytesUsed" is deprecated. Add tile resources to "memoryTracker" instead.' );
+
+		if ( tile === null ) {
+
+			this.lruCache.itemSet.forEach( ( time, item ) => this._addPluginBytes( item ) );
+
+		} else {
+
+			this._addPluginBytes( tile );
+
+		}
+
+	}
+
+	// adds the bytes reported by plugins implementing the deprecated "calculateBytesUsed" function
+	_addPluginBytes( tile ) {
+
+		const { lruCache, processedTiles } = this;
+		if ( ! lruCache.has( tile ) || ! processedTiles.has( tile ) ) {
+
+			return;
+
+		}
+
+		let bytes = null;
 		this.invokeAllPlugins( plugin => {
 
 			if ( plugin.calculateBytesUsed ) {
 
-				bytes += plugin.calculateBytesUsed( tile, tile.engineData.scene ) || 0;
+				bytes = ( bytes || 0 ) + ( plugin.calculateBytesUsed( tile, tile.engineData.scene ) || 0 );
 
 			}
 
 		} );
 
-		return bytes;
+		if ( bytes !== null ) {
 
-	}
-
-	// force a recalculation of the tile or all tiles if no tile is provided
-	recalculateBytesUsed( tile = null ) {
-
-		const { lruCache, processedTiles } = this;
-		if ( tile === null ) {
-
-			lruCache.itemSet.forEach( item => {
-
-				if ( processedTiles.has( item ) ) {
-
-					lruCache.setMemoryUsage( item, this.getBytesUsed( item ) );
-
-				}
-
-			} );
-
-		} else {
-
-			lruCache.setMemoryUsage( tile, this.getBytesUsed( tile ) );
+			lruCache.memoryTracker.add( tile, tile, bytes, 'other' );
 
 		}
 
@@ -1717,7 +1751,6 @@ export class TilesRendererBase {
 
 		}
 
-		lruCache.setMemoryUsage( tile, this.getBytesUsed( tile ) );
 		this.cachedSinceLoadComplete.add( tile );
 		stats.inCacheSinceLoad ++;
 		stats.inCache ++;
@@ -1830,20 +1863,18 @@ export class TilesRendererBase {
 				loadingTiles.delete( tile );
 				lruCache.setLoaded( tile, true );
 
-				// If the memory of the item hasn't been registered yet then that means the memory usage hasn't
-				// been accounted for by the cache yet so we need to check if it fits or if we should remove it.
-				const bytesUsed = this.getBytesUsed( tile );
-				if ( lruCache.getMemoryUsage( tile ) === 0 && bytesUsed > 0 && lruCache.isFull() ) {
+				// The tile resources were added to the memory tracker while parsing. If the cache was already full
+				// without them then discard the tile - it will be loaded again later from the disk cache if needed.
+				this._addPluginBytes( tile );
 
-					// And if the cache is full due to newly loaded memory then lets discard this tile - it will
-					// be loaded again later from the disk cache if needed.
+				const { memoryTracker, itemSet, maxSize, maxBytesSize } = lruCache;
+				const tileBytes = memoryTracker.getRemovedBytes( tile );
+				if ( tileBytes > 0 && ( itemSet.size >= maxSize || memoryTracker.total - tileBytes >= maxBytesSize ) ) {
+
 					lruCache.remove( tile );
 					return;
 
 				}
-
-				// update memory
-				lruCache.setMemoryUsage( tile, bytesUsed );
 
 				// dispatch an event indicating that this model has completed and that a new
 				// call to "update" is needed.

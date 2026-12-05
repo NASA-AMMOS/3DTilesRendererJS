@@ -116,7 +116,6 @@ export class ImageOverlayPlugin {
 		this._onTileDownloadStart = null;
 		this._onTileVisibilityChange = null;
 		this._virtualChildResetId = 0;
-		this._bytesUsed = new WeakMap();
 
 		overlays.forEach( overlay => {
 
@@ -208,7 +207,6 @@ export class ImageOverlayPlugin {
 				} );
 
 				this.resetVirtualChildren( ! this.enableTileSplitting );
-				tiles.recalculateBytesUsed();
 
 				tiles.dispatchEvent( { type: 'needs-render' } );
 
@@ -341,41 +339,6 @@ export class ImageOverlayPlugin {
 			return item.tile === tile;
 
 		} );
-
-	}
-
-	calculateBytesUsed( tile ) {
-
-		const { overlayInfo } = this;
-		const bytesUsed = this._bytesUsed;
-
-		let bytes = null;
-		overlayInfo.forEach( ( { tileInfo }, overlay ) => {
-
-			if ( tileInfo.has( tile ) ) {
-
-				const { target } = tileInfo.get( tile );
-				bytes = bytes || 0;
-				bytes += MemoryUtils.getTextureByteLength( target );
-
-			}
-
-		} );
-
-		if ( bytes !== null ) {
-
-			bytesUsed.set( tile, bytes );
-			return bytes;
-
-		} else if ( bytesUsed.has( tile ) ) {
-
-			return bytesUsed.get( tile );
-
-		} else {
-
-			return 0;
-
-		}
 
 	}
 
@@ -898,6 +861,7 @@ export class ImageOverlayPlugin {
 				const {
 					meshInfo,
 					range,
+					target,
 				} = tileInfo.get( tile );
 
 				// release the ranges
@@ -910,6 +874,12 @@ export class ImageOverlayPlugin {
 					}
 
 					overlay.releaseTexture( range );
+
+				}
+
+				if ( target ) {
+
+					tiles.memoryTracker.remove( tile, target );
 
 				}
 
@@ -1225,6 +1195,13 @@ export class ImageOverlayPlugin {
 
 			} );
 
+		// add the overlay texture to the tile memory, counting textures shared between tiles once
+		if ( info.target && ! tileController.signal.aborted ) {
+
+			tiles.memoryTracker.add( tile, info.target, MemoryUtils.getTextureByteLength( info.target ), 'overlay' );
+
+		}
+
 	}
 
 	/**
@@ -1293,9 +1270,6 @@ export class ImageOverlayPlugin {
 
 		const { overlayInfo, overlays, tileControllers, tileScenes, meshParams } = this;
 		const tileController = tileControllers.get( tile );
-
-		// by this point all targets should be present and we can force the memory to update
-		this.tiles.recalculateBytesUsed( tile );
 
 		// if the tile has been disposed before this function is called then exit early
 		if ( ! tileController || tileController.signal.aborted ) {
