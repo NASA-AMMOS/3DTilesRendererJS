@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - ProjectionScheme: Added support for EPSG:8857, equal earth projection.
 - TilesRenderer: Add "stats.refused", the number of tiles the last update could not queue for loading because the cache was full.
 - TilesRenderer: Add "raycast" plugin hook so plugins can add hits for objects they render outside of the tile scenes.
+- MVTAnnotationsPlugin: Point annotations settle onto the tops of buildings, and buildings are included when raycasting the tiles.
 
 ### Fixed
 - ImageOverlayPlugin: Fix overlays added without an explicit order being assigned an order of NaN.

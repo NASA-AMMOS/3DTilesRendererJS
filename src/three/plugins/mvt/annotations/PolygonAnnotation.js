@@ -126,6 +126,9 @@ export class PolygonAnnotation {
 		this.lon = 0;
 		this.frame = new Matrix4();
 
+		// cartographic bounds of the exterior ring as [ minLon, minLat, maxLon, maxLat ]
+		this.bounds = [ 0, 0, 0, 0 ];
+
 		// height of the lowest exterior vertex above the frame, found during settling, and the
 		// height the renderer placed the polygon at once shared with the pieces it joins
 		this.baseHeight = 0;
@@ -142,7 +145,13 @@ export class PolygonAnnotation {
 	// whether the cartographic point lies inside the exterior ring and outside the holes
 	containsPoint( lat, lon ) {
 
-		const { rings } = this;
+		const { rings, bounds } = this;
+		if ( lon < bounds[ 0 ] || lat < bounds[ 1 ] || lon > bounds[ 2 ] || lat > bounds[ 3 ] ) {
+
+			return false;
+
+		}
+
 		for ( let i = 0, l = rings.length; i < l; i ++ ) {
 
 			if ( ringContains( rings[ i ], lat, lon ) !== ( i === 0 ) ) {
@@ -289,15 +298,23 @@ export function parsePolygonFeature( feature, layerName, level, tileBounds, tili
 	for ( let i = start, l = target.length; i < l; i ++ ) {
 
 		const annotation = target[ i ];
-		const { rings, frame } = annotation;
+		const { rings, frame, bounds } = annotation;
 		const { lat, lon } = rings[ 0 ];
 
 		let centerLat = 0;
 		let centerLon = 0;
+		bounds[ 0 ] = Infinity;
+		bounds[ 1 ] = Infinity;
+		bounds[ 2 ] = - Infinity;
+		bounds[ 3 ] = - Infinity;
 		for ( let j = 0, n = lat.length; j < n; j ++ ) {
 
 			centerLat += lat[ j ] / n;
 			centerLon += lon[ j ] / n;
+			bounds[ 0 ] = Math.min( bounds[ 0 ], lon[ j ] );
+			bounds[ 1 ] = Math.min( bounds[ 1 ], lat[ j ] );
+			bounds[ 2 ] = Math.max( bounds[ 2 ], lon[ j ] );
+			bounds[ 3 ] = Math.max( bounds[ 3 ], lat[ j ] );
 
 		}
 

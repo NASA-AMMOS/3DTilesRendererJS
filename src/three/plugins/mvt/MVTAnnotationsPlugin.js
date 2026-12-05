@@ -705,6 +705,11 @@ export class MVTAnnotationsPlugin {
 			hierarchy.update();
 			processTileQueue.update();
 
+			// place the buildings before settling since points settle onto their placed heights
+			this.buildings.update( this._polygonsAdded, this._polygonsRemoved );
+			this._polygonsAdded.length = 0;
+			this._polygonsRemoved.length = 0;
+
 			// point annotations
 			pointManager.update();
 			pointManager.added.forEach( item => {
@@ -781,9 +786,6 @@ export class MVTAnnotationsPlugin {
 			const removed = splitAnnotations( occupancy.removed );
 			this.driver.onPointsUpdate( added.points, removed.points );
 			this.driver.onLabelsUpdate( added.labels, removed.labels );
-			this.buildings.update( this._polygonsAdded, this._polygonsRemoved );
-			this._polygonsAdded.length = 0;
-			this._polygonsRemoved.length = 0;
 
 			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
 
@@ -1147,7 +1149,7 @@ export class MVTAnnotationsPlugin {
 	// register the processed annotations of a displayed vector tile
 	_showVectorTile( key, x, y, level ) {
 
-		const { driver, vectorTileInfo, anchorManager, pointManager, settlingManager, _tileContent, _measureChar } = this;
+		const { driver, vectorTileInfo, anchorManager, pointManager, _tileContent, _measureChar } = this;
 		const info = _tileContent.get( key );
 		if ( ! info || ! info.annotations || vectorTileInfo.has( key ) ) {
 
@@ -1191,10 +1193,9 @@ export class MVTAnnotationsPlugin {
 		const bounds = this.overlay.tiling.getTileBounds( x, y, level, false, false );
 		vectorTileInfo.set( key, { annotations, polygons, bounds } );
 
-		// points settle onto the buildings, so they resettle when the buildings change
 		if ( polygons.length > 0 ) {
 
-			pointManager.points.forEach( point => settlingManager.register( point ) );
+			this._resettlePoints( bounds );
 
 		}
 
@@ -1202,14 +1203,14 @@ export class MVTAnnotationsPlugin {
 
 	_hideVectorTile( key ) {
 
-		const { vectorTileInfo, anchorManager, pointManager, settlingManager } = this;
+		const { vectorTileInfo, anchorManager, pointManager } = this;
 		if ( ! vectorTileInfo.has( key ) ) {
 
 			return;
 
 		}
 
-		const { annotations, polygons } = vectorTileInfo.get( key );
+		const { annotations, polygons, bounds } = vectorTileInfo.get( key );
 		vectorTileInfo.delete( key );
 
 		const lines = [];
@@ -1235,9 +1236,28 @@ export class MVTAnnotationsPlugin {
 
 		if ( polygons.length > 0 ) {
 
-			pointManager.points.forEach( point => settlingManager.register( point ) );
+			this._resettlePoints( bounds );
 
 		}
+
+	}
+
+	// points settle onto the buildings below them, so the points over a tile settle again when its
+	// buildings are shown or hidden
+	_resettlePoints( bounds ) {
+
+		const { pointManager, settlingManager } = this;
+		const [ minLon, minLat, maxLon, maxLat ] = bounds;
+		pointManager.points.forEach( point => {
+
+			const { lat, lon } = point;
+			if ( lon >= minLon && lon <= maxLon && lat >= minLat && lat <= maxLat ) {
+
+				settlingManager.register( point );
+
+			}
+
+		} );
 
 	}
 
