@@ -43,7 +43,7 @@ export const OBJECT_FRAME = 2;
 
 /**
  * Represents a triaxial ellipsoid defined by three semi-axis radii. Used to model planet-scale
- * surfaces such as the Earth (see {@link WGS84_ELLIPSOID}). All geographic coordinates use
+ * surfaces such as the Earth (see `WGS84_ELLIPSOID`). All geographic coordinates use
  * latitude and longitude in radians.
  * @param {number} [x=1] Semi-axis radius along the X axis.
  * @param {number} [y=1] Semi-axis radius along the Y axis.

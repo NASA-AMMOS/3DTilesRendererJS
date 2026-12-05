@@ -2015,7 +2015,7 @@ texture covering it. The height scale is applied so the result matches the displ
 
 _extends [`TerrainRGBMeshPlugin`](#terrainrgbmeshplugin)_
 
-[TerrainRGBMeshPlugin](TerrainRGBMeshPlugin) for the Terrarium encoding.
+[TerrainRGBMeshPlugin](#terrainrgbmeshplugin) for the Terrarium encoding.
 
 
 ## TileCompressionPlugin

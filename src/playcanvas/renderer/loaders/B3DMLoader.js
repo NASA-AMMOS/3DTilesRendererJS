@@ -4,7 +4,7 @@ import { GLTFLoader } from './GLTFLoader.js';
 
 /**
  * PlayCanvas loader for B3DM (Batched 3D Model) tile content. Parses the B3DM header and tables
- * and loads the embedded GLB with {@link GLTFLoader}.
+ * and loads the embedded GLB with [GLTFLoader](#gltfloader).
  * @extends B3DMLoaderBase
  */
 export class B3DMLoader extends B3DMLoaderBase {

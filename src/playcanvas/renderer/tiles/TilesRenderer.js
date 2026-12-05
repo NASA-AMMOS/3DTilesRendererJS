@@ -50,7 +50,7 @@ export class TilesRenderer extends TilesRendererBase {
 
 		/**
 		 * Cameras used to calculate the screen space error and visibility of tiles. Use
-		 * {@link TilesRenderer#setCamera} and {@link TilesRenderer#deleteCamera} to change it.
+		 * [TilesRenderer#setCamera](#setcamera) and [TilesRenderer#deleteCamera](#deletecamera) to change it.
 		 * @type {Array<CameraComponent>}
 		 */
 		this.cameras = [];
@@ -154,7 +154,7 @@ export class TilesRenderer extends TilesRendererBase {
 	}
 
 	/**
-	 * Alias of {@link TilesRenderer#addEventListener}, matching the PlayCanvas event API.
+	 * Alias of [TilesRenderer#addEventListener](#addeventlistener), matching the PlayCanvas event API.
 	 * @param {string} type
 	 * @param {Function} listener
 	 * @returns {this}
@@ -167,7 +167,7 @@ export class TilesRenderer extends TilesRendererBase {
 	}
 
 	/**
-	 * Alias of {@link TilesRenderer#removeEventListener}, matching the PlayCanvas event API.
+	 * Alias of [TilesRenderer#removeEventListener](#removeeventlistener), matching the PlayCanvas event API.
 	 * @param {string} type
 	 * @param {Function} listener
 	 * @returns {this}

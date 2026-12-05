@@ -6,7 +6,7 @@
 _extends [`B3DMLoaderBase`](../../core/renderer/API.md#b3dmloaderbase)_
 
 PlayCanvas loader for B3DM (Batched 3D Model) tile content. Parses the B3DM header and tables
-and loads the embedded GLB with [GLTFLoader](GLTFLoader).
+and loads the embedded GLB with [GLTFLoader](#gltfloader).
 
 
 ### .app
@@ -241,7 +241,7 @@ cameras: Array<CameraComponent>
 ```
 
 Cameras used to calculate the screen space error and visibility of tiles. Use
-[TilesRenderer#setCamera](TilesRenderer#setCamera) and [TilesRenderer#deleteCamera](TilesRenderer#deleteCamera) to change it.
+[TilesRenderer#setCamera](#setcamera) and [TilesRenderer#deleteCamera](#deletecamera) to change it.
 
 
 ### .assetOptions
@@ -307,7 +307,7 @@ dispatchEvent( event: Object ): void
 on( type: string, listener: function ): this
 ```
 
-Alias of [TilesRenderer#addEventListener](TilesRenderer#addEventListener), matching the PlayCanvas event API.
+Alias of [TilesRenderer#addEventListener](#addeventlistener), matching the PlayCanvas event API.
 
 
 ### .off
@@ -316,7 +316,7 @@ Alias of [TilesRenderer#addEventListener](TilesRenderer#addEventListener), match
 off( type: string, listener: function ): this
 ```
 
-Alias of [TilesRenderer#removeEventListener](TilesRenderer#removeEventListener), matching the PlayCanvas event API.
+Alias of [TilesRenderer#removeEventListener](#removeeventlistener), matching the PlayCanvas event API.
 
 
 ### .hasCamera
