@@ -220,7 +220,7 @@ sub-tile scenes added as children, and the individual sub-tile results.
 ## Ellipsoid
 
 Represents a triaxial ellipsoid defined by three semi-axis radii. Used to model planet-scale
-surfaces such as the Earth (see [WGS84_ELLIPSOID](WGS84_ELLIPSOID)). All geographic coordinates use
+surfaces such as the Earth (see `WGS84_ELLIPSOID`). All geographic coordinates use
 latitude and longitude in radians.
 
 
