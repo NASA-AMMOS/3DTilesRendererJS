@@ -546,6 +546,11 @@ export class MVTAnnotationsPlugin {
 
 		this.toggleTileQueue = new DeadlineTaskQueue();
 
+		/**
+		 * Extruded buildings generated from the polygon features the driver includes.
+		 * @type {MVTBuildings}
+		 * @readonly
+		 */
 		this.buildings = new MVTBuildings( {
 			getHeight: ( layer, properties ) => this.driver.getBuildingHeight( layer, properties ),
 			getMinHeight: ( layer, properties ) => this.driver.getBuildingMinHeight( layer, properties ),
