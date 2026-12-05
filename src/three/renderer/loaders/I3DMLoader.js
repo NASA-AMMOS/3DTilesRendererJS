@@ -3,7 +3,6 @@
 import { I3DMLoaderBase } from '3d-tiles-renderer/core';
 import { DefaultLoadingManager, Matrix4, InstancedMesh, Vector3, Quaternion } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { withLoaderManager } from '../utils/TileLoadingManager.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 
 const tempFwd = /* @__PURE__ */ new Vector3();
@@ -119,8 +118,7 @@ export class I3DMLoader extends I3DMLoaderBase {
 
 					const adjustmentTransform = this.adjustmentTransform;
 
-					// parse with this loader's manager, which a pre-registered glTF loader may not be created with
-					withLoaderManager( loader, manager, () => loader.parse( gltfBuffer, workingPath, model => {
+					loader.parse( gltfBuffer, workingPath, model => {
 
 						const INSTANCES_LENGTH = featureTable.getData( 'INSTANCES_LENGTH' );
 						let POSITION = featureTable.getData( 'POSITION', INSTANCES_LENGTH, 'FLOAT', 'VEC3' );
@@ -323,7 +321,7 @@ export class I3DMLoader extends I3DMLoaderBase {
 
 						resolve( model );
 
-					}, reject ) );
+					}, reject );
 
 				} );
 
