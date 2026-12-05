@@ -363,45 +363,30 @@ export class MVTBuildings {
 
 		}
 
-		// union the pieces sharing a boundary vertex
-		const groups = [];
+		// merge the pieces sharing a boundary vertex into groups
+		const groups = new Set();
 		const groupByKey = new Map();
 		pieces.forEach( item => {
 
-			let group = null;
+			const group = new Set( [ item ] );
 			for ( const key of item.boundaryKeys ) {
 
 				const other = groupByKey.get( key );
 				if ( other && other !== group ) {
 
-					if ( group === null ) {
-
-						group = other;
-
-					} else {
-
-						other.forEach( member => group.add( member ) );
-						groups[ groups.indexOf( other ) ] = group;
-
-					}
+					other.forEach( member => group.add( member ) );
+					groups.delete( other );
 
 				}
 
 			}
 
-			if ( group === null ) {
-
-				group = new Set();
-				groups.push( group );
-
-			}
-
-			group.add( item );
-			item.boundaryKeys.forEach( key => groupByKey.set( key, group ) );
+			groups.add( group );
+			group.forEach( member => member.boundaryKeys.forEach( key => groupByKey.set( key, group ) ) );
 
 		} );
 
-		for ( const group of new Set( groups ) ) {
+		for ( const group of groups ) {
 
 			let baseHeight = Infinity;
 			group.forEach( item => baseHeight = Math.min( baseHeight, item.baseHeight ) );
