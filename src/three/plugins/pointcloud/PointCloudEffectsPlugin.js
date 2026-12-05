@@ -65,7 +65,11 @@ class RenderHook extends Mesh {
  * Points of implicit ADD octree tilesets can also be sized by the deepest active tile at their
  * position rather than by the tile they came from, as potree does, so a parent tile's points do
  * not stay large over its loaded children. The root tile's geometric error is taken as its point
- * spacing, halving per level, and its bounding volume must be a box.
+ * spacing, halving per level, and its bounding volume must be a box. Geometric error is not
+ * defined as a point spacing the way it is for potree nodes, so the points of a 3D Tiles octree
+ * will not necessarily fill the gaps between them; `pointScale` adjusts for it. Subclasses can
+ * extend the sizing to other octrees by overriding `getAdaptiveSizeRoot` and
+ * `getAdaptiveSizeOctant`.
  *
  * All the options below can be adjusted after construction.
  * @param {Object} [options]
@@ -237,11 +241,14 @@ export class PointCloudEffectsPlugin {
 		this._adaptivePointSize = adaptivePointSize;
 		this._pointScale = pointScale;
 
-		// Active node hierarchy per octree root, read by the materials' lod walk, and the settings
-		// of the implicit tile materials so adaptive sizing can be switched off again. Rebuilt after
-		// any frame that changes the active tile set.
-		this._activeNodes = new Map();
-		this._octreeMaterials = new WeakMap();
+		// The active nodes texture of each octree, keyed by the octree's root, with the loaded tiles
+		// using it so it is released with the last of them. Rebuilt after any frame that changes
+		// the active tile set.
+		this._activeNodesTextures = new Map();
+
+		// The octree root of each adaptively sized material, and its own size settings so adaptive
+		// sizing can be switched off again.
+		this._adaptiveMaterials = new WeakMap();
 		this._activeSetDirty = false;
 		this._onUpdateAfter = () => {
 
@@ -274,13 +281,21 @@ export class PointCloudEffectsPlugin {
 		tiles.group.add( this._edlHook );
 		tiles.addEventListener( 'update-after', this._onUpdateAfter );
 
+		// process the tiles loaded before the plugin was added
+		tiles.forEachLoadedModel( ( scene, tile ) => {
+
+			this.processTileModel( scene, tile );
+
+		} );
+		this._activeSetDirty = true;
+
 	}
 
 	dispose() {
 
 		this.tiles.removeEventListener( 'update-after', this._onUpdateAfter );
-		this._activeNodes.forEach( nodes => nodes.dispose() );
-		this._activeNodes.clear();
+		this._activeNodesTextures.forEach( ( { texture } ) => texture.dispose() );
+		this._activeNodesTextures.clear();
 
 		this._edlHook.removeFromParent();
 		this._edlHook.dispose();
@@ -296,19 +311,76 @@ export class PointCloudEffectsPlugin {
 
 	}
 
-	disposeTile() {
+	disposeTile( tile ) {
 
 		this._activeSetDirty = true;
+
+		// release the octree's texture with its last loaded tile
+		const root = this.getAdaptiveSizeRoot( tile );
+		const info = this._activeNodesTextures.get( root );
+		if ( info && info.tiles.delete( tile ) && info.tiles.size === 0 ) {
+
+			info.texture.dispose();
+			this._activeNodesTextures.delete( root );
+
+		}
+
+	}
+
+	/**
+	 * Returns the root of the octree a tile is sized against when `adaptivePointSize` is enabled,
+	 * or null if the tile is not part of one. By default the root of an implicit ADD octree with a
+	 * box bounding volume. The root's bounding box is the octree's extent and its geometric error
+	 * the point spacing at the top level.
+	 * @param {Object} tile
+	 * @returns {Object|null}
+	 */
+	getAdaptiveSizeRoot( tile ) {
+
+		const data = tile.implicitTilingData;
+		if ( ! data ) {
+
+			return null;
+
+		}
+
+		const { root } = data;
+		if ( root.refine !== 'ADD' || root.implicitTiling.subdivisionScheme !== 'OCTREE' || ! root.boundingVolume.box ) {
+
+			return null;
+
+		}
+
+		return root;
+
+	}
+
+	/**
+	 * Returns the octant path of a tile in its octree, one digit per level from the top with the
+	 * octant as `4·x + 2·y + z`, or null if the tile is not a node of it.
+	 * @param {Object} tile
+	 * @returns {string|null}
+	 */
+	getAdaptiveSizeOctant( tile ) {
+
+		const data = tile.implicitTilingData;
+		return data ? octantPathFromImplicitTile( data.level, data.x, data.y, data.z ) : null;
 
 	}
 
 	processTileModel( scene, tile ) {
 
-		// the scene is not parented yet, so its world matrices are relative to the tiles group
-		const node = this._getOctreeNode( tile );
-		if ( node ) {
+		const root = this.getAdaptiveSizeRoot( tile );
+		const octant = root !== null ? this.getAdaptiveSizeOctant( tile ) : null;
+
+		// only tiles loaded before the plugin was added are already in the tiles group
+		const inTilesGroup = scene.parent !== null;
+		if ( root !== null ) {
 
 			scene.updateMatrixWorld( true );
+
+			const info = this._getActiveNodesTextureInfo( root );
+			info.tiles.add( tile );
 
 		}
 
@@ -339,10 +411,9 @@ export class PointCloudEffectsPlugin {
 
 			}
 
-			// materials that already carry a hierarchy were set up by their loader
-			if ( node && child.material.activeNodes === null ) {
+			if ( root !== null ) {
 
-				this._initOctreeMaterial( child, node );
+				this._initAdaptiveMaterial( child, root, octant, inTilesGroup );
 
 			}
 
@@ -418,45 +489,22 @@ export class PointCloudEffectsPlugin {
 
 	}
 
-	// Returns the octree a tile belongs to and its octant path in it, or null if the tile is not
-	// part of an implicit ADD octree with a box bounding volume.
-	_getOctreeNode( tile ) {
+	_getActiveNodesTextureInfo( root ) {
 
-		const data = tile.implicitTilingData;
-		if ( ! data ) {
+		if ( ! this._activeNodesTextures.has( root ) ) {
 
-			return null;
+			this._activeNodesTextures.set( root, { texture: new ActiveNodesTexture(), tiles: new Set() } );
 
 		}
 
-		const { root } = data;
-		if ( root.refine !== 'ADD' || root.implicitTiling.subdivisionScheme !== 'OCTREE' || ! root.boundingVolume.box ) {
-
-			return null;
-
-		}
-
-		return { root, path: octantPathFromImplicitTile( data.level, data.x, data.y, data.z ) };
-
-	}
-
-	_getActiveNodes( root ) {
-
-		if ( ! this._activeNodes.has( root ) ) {
-
-			this._activeNodes.set( root, new ActiveNodesTexture() );
-
-		}
-
-		return this._activeNodes.get( root );
+		return this._activeNodesTextures.get( root );
 
 	}
 
 	// Point the lod walk at the root box of the tile's octree. The box is mapped to a unit cube so
 	// the walk halves every axis per level whatever the box proportions.
-	_initOctreeMaterial( points, node ) {
+	_initAdaptiveMaterial( points, root, octant, inTilesGroup ) {
 
-		const { root, path } = node;
 		const { material } = points;
 		const [ cx, cy, cz, xx, xy, xz, yx, yy, yz, zx, zy, zz ] = root.boundingVolume.box;
 		_matrix.set(
@@ -466,91 +514,82 @@ export class PointCloudEffectsPlugin {
 			0, 0, 0, 1,
 		).premultiply( root.engineData.transform ).invert();
 
+		// the world matrices include the tiles group transform once the scene is added to it
+		if ( inTilesGroup ) {
+
+			_matrix.multiply( this.tiles.group.matrixWorldInverse );
+
+		}
+
 		const { uniforms } = material;
 		uniforms.uNodeTransform.value.multiplyMatrices( _matrix, points.matrixWorld );
 		uniforms.uNodeSize.value = 1;
-		uniforms.uTileId.value = idFromOctantPath( path );
+		uniforms.uTileId.value = idFromOctantPath( octant );
 
-		this._octreeMaterials.set( material, {
+		this._adaptiveMaterials.set( material, {
 			root,
-			size: material.size,
-			sizeAttenuation: material.sizeAttenuation,
+			originalSize: material.size,
+			originalSizeAttenuation: material.sizeAttenuation,
 		} );
 
 	}
 
-	// Encode the active tiles of every octree into its hierarchy texture
+	// Encode the active tiles of every octree into its texture. Each tree is walked from its root,
+	// stopping at inactive tiles: with additive refinement the tiles above an active one are active
+	// too. Tiles without content are walked through but not encoded, so the points around them keep
+	// their parent's size.
 	_updateActiveNodes() {
 
-		const { tiles } = this;
-		const pathsByRoot = new Map();
-		this._activeNodes.forEach( ( nodes, root ) => pathsByRoot.set( root, [] ) );
-		tiles.activeTiles.forEach( tile => {
+		const { activeTiles } = this.tiles;
+		const paths = [];
+		const collect = tile => {
 
-			const node = this._getOctreeNode( tile );
-			if ( node ) {
+			if ( ! tile.traversal.active ) {
 
-				if ( ! pathsByRoot.has( node.root ) ) {
-
-					pathsByRoot.set( node.root, [] );
-
-				}
-
-				pathsByRoot.get( node.root ).push( node.path );
+				return;
 
 			}
 
-		} );
+			if ( activeTiles.has( tile ) ) {
 
-		const replaced = new Set();
-		pathsByRoot.forEach( ( paths, root ) => {
+				const octant = this.getAdaptiveSizeOctant( tile );
+				if ( octant !== null ) {
 
-			if ( this._getActiveNodes( root ).update( paths ) ) {
-
-				replaced.add( root );
-
-			}
-
-		} );
-
-		// a texture too small for the active set is replaced, so swap it on the materials using it
-		if ( replaced.size !== 0 ) {
-
-			tiles.forEachLoadedModel( ( scene, tile ) => {
-
-				const node = this._getOctreeNode( tile );
-				if ( ! node || ! replaced.has( node.root ) ) {
-
-					return;
+					paths.push( octant );
 
 				}
 
-				const { texture } = this._activeNodes.get( node.root );
-				scene.traverse( child => {
+			}
 
-					if ( child.material && child.material.isPointCloudMaterial && child.material.activeNodes !== null ) {
+			const { children } = tile;
+			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
-						child.material.activeNodes = texture;
+				collect( children[ i ] );
 
-					}
+			}
 
-				} );
+		};
 
-			} );
+		this._activeNodesTextures.forEach( ( { texture }, root ) => {
 
-		}
+			paths.length = 0;
+			collect( root );
+			texture.update( paths );
+
+		} );
 
 	}
 
 	_applyToMaterial( material ) {
 
-		const octree = this._octreeMaterials.get( material );
-		if ( octree ) {
+		const adaptive = this._adaptiveMaterials.get( material );
+		if ( adaptive ) {
 
 			const { adaptivePointSize } = this;
-			const sizeAttenuation = adaptivePointSize || octree.sizeAttenuation;
-			material.activeNodes = adaptivePointSize ? this._getActiveNodes( octree.root ).texture : null;
-			material.size = adaptivePointSize ? octree.root.geometricError * SPACING_COVERAGE_FACTOR * this.pointScale : octree.size;
+			const { root, originalSize, originalSizeAttenuation } = adaptive;
+			const sizeAttenuation = adaptivePointSize || originalSizeAttenuation;
+			material.activeNodes = adaptivePointSize ? this._getActiveNodesTextureInfo( root ).texture : null;
+			material.size = adaptivePointSize ? root.geometricError * SPACING_COVERAGE_FACTOR * this.pointScale : originalSize;
 			if ( material.sizeAttenuation !== sizeAttenuation ) {
 
 				material.sizeAttenuation = sizeAttenuation;

@@ -2,7 +2,7 @@ import { Points } from 'three';
 import { PotreeLoader, getChildBounds } from './PotreeLoader.js';
 import { PointCloudMaterial } from '../pointcloud/PointCloudMaterial.js';
 import { PointCloudEffectsPlugin } from '../pointcloud/PointCloudEffectsPlugin.js';
-import { SPACING_COVERAGE_FACTOR, idFromOctantPath } from '../pointcloud/ActiveNodesTexture.js';
+import { SPACING_COVERAGE_FACTOR } from '../pointcloud/ActiveNodesTexture.js';
 
 // Node key from a tile content uri, e.g. ".../r012.potree" -> "r012"
 function keyFromUri( uri ) {
@@ -38,23 +38,23 @@ function boxToMinMax( box ) {
 /**
  * Plugin that adds support for Potree point cloud datasets (v1.x and v2.0).
  *
- * Builds a synthetic additive-refinement tileset and streams point cloud nodes on demand. Each
- * point is sized by the deepest active node at its position, resolved in the vertex shader
- * against a texture encoding the active node hierarchy.
+ * Builds a synthetic additive-refinement tileset and streams point cloud nodes on demand. By
+ * default each point is sized by the deepest active node at its position, resolved in the vertex
+ * shader against a texture encoding the active node hierarchy.
  *
- * Extends PointCloudEffectsPlugin, so the point shape, size clamping, eye dome lighting and
- * debug color options are available here too.
+ * Extends PointCloudEffectsPlugin, so the point shape, size clamping, eye dome lighting, adaptive
+ * point size and debug color options are available here too.
  *
  * @param {Object} [options] PointCloudEffectsPlugin options plus the ones below.
  * @param {string|null} [options.url=null] Url of the dataset metadata file, `cloud.js` for v1 or `metadata.json` for v2. Falls back to `tiles.rootURL`.
- * @param {number} [options.pointScale=1] Multiplier on the point size. Can be adjusted after construction.
+ * @param {boolean} [options.adaptivePointSize=true] Size each point by the deepest active node at its position. When disabled each node's points are sized by its own point spacing.
  * @param {boolean} [options.useRecommendedSettings=true] Whether to set the renderer error target to a value suited to point spacing based geometric error.
  */
 export class PotreePlugin extends PointCloudEffectsPlugin {
 
 	constructor( options = {} ) {
 
-		super( options );
+		super( { adaptivePointSize: true, ...options } );
 
 		const {
 			url = null,
@@ -158,19 +158,11 @@ export class PotreePlugin extends PointCloudEffectsPlugin {
 		const [ tileMin, tileMax ] = boxToMinMax( tile.boundingVolume.box );
 		const { geometry, center } = this.loader.parsePointData( buffer, key, tileMin, tileMax );
 
-		const { spacing, boundingBox } = this.loader.metadata;
+		// the node's own point spacing, used when adaptive point size is disabled
 		const material = new PointCloudMaterial( {
 			vertexColors: Boolean( geometry.attributes.color ),
-			size: spacing * SPACING_COVERAGE_FACTOR * this.pointScale,
+			size: tile.geometricError * SPACING_COVERAGE_FACTOR * this.pointScale,
 		} );
-		material.activeNodes = this._getActiveNodes( this ).texture;
-		material.uniforms.uTileId.value = idFromOctantPath( key.slice( 1 ) );
-		material.uniforms.uNodeSize.value = boundingBox.max[ 0 ] - boundingBox.min[ 0 ];
-		material.uniforms.uNodeTransform.value.makeTranslation(
-			center.x - boundingBox.min[ 0 ],
-			center.y - boundingBox.min[ 1 ],
-			center.z - boundingBox.min[ 2 ],
-		);
 
 		// offset the points by the node center so vertex positions stay near the origin
 		const points = new Points( geometry, material );
@@ -228,31 +220,16 @@ export class PotreePlugin extends PointCloudEffectsPlugin {
 
 	}
 
-	// Every potree tile is a node of the one octree, keyed by its content uri
-	_getOctreeNode( tile ) {
+	// Every potree tile is a node of the one octree, whose root is the tile set root
+	getAdaptiveSizeRoot( tile ) {
 
-		return tile.content ? { root: this, path: keyFromUri( tile.content.uri ).slice( 1 ) } : null;
+		return tile.content && /\.potree$/.test( tile.content.uri ) ? this.tiles.root : null;
 
 	}
 
-	// Push the current point scale onto the loaded materials
-	_updateMaterials() {
+	getAdaptiveSizeOctant( tile ) {
 
-		super._updateMaterials();
-
-		// the loader has no metadata until the root tile set has loaded
-		const { metadata } = this.loader ?? {};
-		if ( ! metadata ) {
-
-			return;
-
-		}
-
-		this.tiles.forEachLoadedModel( scene => {
-
-			scene.material.size = metadata.spacing * SPACING_COVERAGE_FACTOR * this.pointScale;
-
-		} );
+		return tile.content ? keyFromUri( tile.content.uri ).slice( 1 ) : null;
 
 	}
 

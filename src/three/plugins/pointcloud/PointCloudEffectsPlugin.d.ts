@@ -20,4 +20,7 @@ export class PointCloudEffectsPlugin {
 		pointScale?: number,
 	} );
 
+	getAdaptiveSizeRoot( tile: object ): object | null;
+	getAdaptiveSizeOctant( tile: object ): string | null;
+
 }

@@ -40,7 +40,7 @@ describe( 'ActiveNodesTexture', () => {
 		nodes.update( [ '', '2', '0', '23' ] );
 
 		// sorted as "", "0", "2", "23", in a 2x2 texture
-		const { data, width } = nodes.texture.image;
+		const { data, width } = nodes.image;
 		expect( width ).toBe( 2 );
 		expect( Array.from( data ) ).toEqual( [
 			0b101, 0, 1, 100,
@@ -56,7 +56,7 @@ describe( 'ActiveNodesTexture', () => {
 		const nodes = new ActiveNodesTexture();
 		nodes.update( [ '71' ] );
 
-		const { data } = nodes.texture.image;
+		const { data } = nodes.image;
 		expect( Array.from( data.slice( 0, 12 ) ) ).toEqual( [
 			1 << 7, 0, 1, 100,
 			1 << 1, 0, 1, 100,
@@ -65,12 +65,18 @@ describe( 'ActiveNodesTexture', () => {
 
 	} );
 
-	it( 'reports when the texture is replaced by a larger one.', () => {
+	it( 'grows in place when the nodes no longer fit.', () => {
 
 		const nodes = new ActiveNodesTexture();
-		expect( nodes.update( [] ) ).toBe( false );
-		expect( nodes.update( [ '0', '1', '2' ] ) ).toBe( true );
-		expect( nodes.update( [ '0' ] ) ).toBe( false );
+		nodes.update( [] );
+		expect( nodes.image.width ).toBe( 1 );
+
+		nodes.update( [ '0', '1', '2' ] );
+		expect( nodes.image.width ).toBe( 2 );
+		expect( nodes.image.height ).toBe( 2 );
+
+		nodes.update( [ '0' ] );
+		expect( nodes.image.width ).toBe( 2 );
 
 	} );
 

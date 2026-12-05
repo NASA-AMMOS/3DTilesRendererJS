@@ -34,35 +34,23 @@ export function octantPathFromImplicitTile( level, x, y, z ) {
 
 }
 
-// The node hierarchy is stored in an integer texture so the shader reads the mask and offset
-// bytes directly rather than converting them back from normalized floats. Nodes fill it in
-// row major order, and it is square so it stays well clear of the platform size limit.
-function createNodesTexture( size ) {
-
-	const texture = new DataTexture(
-		new Uint8Array( size * size * 4 ),
-		size,
-		size,
-		RGBAIntegerFormat,
-		UnsignedByteType,
-	);
-	texture.internalFormat = 'RGBA8UI';
-	texture.minFilter = NearestFilter;
-	texture.magFilter = NearestFilter;
-	return texture;
-
-}
-
 /**
  * The active node hierarchy of an octree read by PointCloudMaterial's lod walk: per texel the
- * active-children octant mask (r) and the offset to the first child texel (g, b).
+ * active-children octant mask (r) and the offset to the first child texel (g, b). The hierarchy
+ * is stored in an integer texture so the shader reads the mask and offset bytes directly rather
+ * than converting them back from normalized floats. Nodes fill it in row major order, and it is
+ * square so it stays well clear of the platform size limit.
  * @private
  */
-export class ActiveNodesTexture {
+export class ActiveNodesTexture extends DataTexture {
 
 	constructor() {
 
-		this.texture = createNodesTexture( 1 );
+		super( new Uint8Array( 4 ), 1, 1, RGBAIntegerFormat, UnsignedByteType );
+		this.internalFormat = 'RGBA8UI';
+		this.minFilter = NearestFilter;
+		this.magFilter = NearestFilter;
+		this.needsUpdate = true;
 
 	}
 
@@ -71,7 +59,6 @@ export class ActiveNodesTexture {
 	 * consecutive and in octant order, as the shader's walk expects. Missing ancestors are added so
 	 * the set is always a connected tree.
 	 * @param {Iterable<string>} paths
-	 * @returns {boolean} Whether the texture was replaced by a larger one.
 	 */
 	update( paths ) {
 
@@ -93,20 +80,17 @@ export class ActiveNodesTexture {
 
 		} );
 
-		// grow the texture when the nodes no longer fit
-		let replaced = false;
-		let texture = this.texture;
+		// grow the texture in place when the nodes no longer fit. Its gpu storage is allocated
+		// once at upload, so it is released to be allocated again at the new size.
 		const size = Math.ceil( Math.sqrt( list.length ) );
-		if ( size > texture.image.width ) {
+		if ( size > this.image.width ) {
 
-			texture.dispose();
-			texture = createNodesTexture( size );
-			this.texture = texture;
-			replaced = true;
+			this.image = { data: new Uint8Array( size * size * 4 ), width: size, height: size };
+			this.dispose();
 
 		}
 
-		const data = texture.image.data;
+		const { data } = this.image;
 		data.fill( 0 );
 
 		const indexByPath = new Map();
@@ -142,14 +126,7 @@ export class ActiveNodesTexture {
 
 		}
 
-		texture.needsUpdate = true;
-		return replaced;
-
-	}
-
-	dispose() {
-
-		this.texture.dispose();
+		this.needsUpdate = true;
 
 	}
 
