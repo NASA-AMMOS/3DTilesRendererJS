@@ -48,6 +48,7 @@ export class TilesRendererBase<TEventMap extends TilesRendererBaseEventMap = Til
 	fetchOptions : RequestInit;
 
 	lruCache : LRUCache;
+	readonly memoryTracker : MemoryTracker;
 	parseQueue : PriorityQueue;
 	downloadQueue : DownloadPriorityQueue;
 	processNodeQueue: PriorityQueue;

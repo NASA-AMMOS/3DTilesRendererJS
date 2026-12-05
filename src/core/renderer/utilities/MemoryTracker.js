@@ -1,56 +1,174 @@
 /**
- * Tracks the bytes allocated by any system, such as the tiles in an LRU cache, images shared between tiles, or
- * image overlay tiles, so memory limits account for all of it together. Each allocation is set under a key and
- * deleted when it is freed.
+ * Tracks the bytes of resources allocated by any system, such as the geometry and textures of tiles in an LRU
+ * cache or image overlay tiles, so memory limits account for all of it together. Each resource is added under
+ * the owners holding it, such as the tiles using it, and counted once in the total until no owner holds it.
  */
 export class MemoryTracker {
 
 	constructor() {
 
 		/**
-		 * Total number of bytes allocated.
+		 * Total number of bytes of the resources held by any owner.
 		 * @type {number}
 		 * @readonly
 		 */
 		this.total = 0;
 
-		this.allocations = new Map();
+		/**
+		 * Total number of bytes per resource label, such as "geometry" or "texture".
+		 * @type {Object<string, number>}
+		 * @readonly
+		 */
+		this.labels = {};
+
+		// resource key -> { bytes, count, label } where "count" is the number of owners holding it
+		this.resources = new Map();
+
+		// owner -> set of held resource keys
+		this.owners = new Map();
 
 	}
 
 	/**
-	 * Returns the bytes allocated under the given key, or 0 if there are none.
-	 * @param {any} key
-	 * @returns {number}
-	 */
-	get( key ) {
-
-		return this.allocations.get( key ) || 0;
-
-	}
-
-	/**
-	 * Sets the bytes allocated under the given key, replacing any previous amount.
+	 * Adds the resource under the given owner, updating its size and label if it is already tracked.
+	 * @param {any} owner
 	 * @param {any} key
 	 * @param {number} bytes
+	 * @param {string} [label='other'] Category the bytes are totaled under in `labels`.
 	 */
-	set( key, bytes ) {
+	add( owner, key, bytes, label = 'other' ) {
+
+		const { resources, owners } = this;
 
 		// integer sizes keep the incremental total exactly equal to the sum of the sizes
 		bytes = Math.round( bytes );
-		this.total += bytes - this.get( key );
-		this.allocations.set( key, bytes );
+
+		let resource = resources.get( key );
+		if ( resource ) {
+
+			this._addBytes( resource.label, - resource.bytes );
+
+		} else {
+
+			resource = { bytes: 0, count: 0, label };
+			resources.set( key, resource );
+
+		}
+
+		resource.bytes = bytes;
+		resource.label = label;
+		this._addBytes( label, bytes );
+
+		let held = owners.get( owner );
+		if ( ! held ) {
+
+			held = new Set();
+			owners.set( owner, held );
+
+		}
+
+		if ( ! held.has( key ) ) {
+
+			held.add( key );
+			resource.count ++;
+
+		}
 
 	}
 
 	/**
-	 * Removes the bytes allocated under the given key.
-	 * @param {any} key
+	 * Removes the given resource from the owner, or every resource it holds if no key is given. Resources no
+	 * longer held by any owner are removed from the total.
+	 * @param {any} owner
+	 * @param {any} [key=null]
 	 */
-	delete( key ) {
+	remove( owner, key = null ) {
 
-		this.total -= this.get( key );
-		this.allocations.delete( key );
+		const { resources, owners } = this;
+		const held = owners.get( owner );
+		if ( ! held ) {
+
+			return;
+
+		}
+
+		const keys = key === null ? [ ...held ] : [ key ];
+		for ( const key of keys ) {
+
+			if ( ! held.delete( key ) ) {
+
+				continue;
+
+			}
+
+			const resource = resources.get( key );
+			resource.count --;
+			if ( resource.count === 0 ) {
+
+				this._addBytes( resource.label, - resource.bytes );
+				resources.delete( key );
+
+			}
+
+		}
+
+		if ( held.size === 0 ) {
+
+			owners.delete( owner );
+
+		}
+
+	}
+
+	/**
+	 * Returns the bytes that removing the owner would free, which excludes resources other owners hold.
+	 * @param {any} owner
+	 * @returns {number}
+	 */
+	getRemovedBytes( owner ) {
+
+		let bytes = 0;
+		this.forEachResource( owner, ( key, resourceBytes, count ) => {
+
+			if ( count === 1 ) {
+
+				bytes += resourceBytes;
+
+			}
+
+		} );
+
+		return bytes;
+
+	}
+
+	/**
+	 * Calls the callback with the key, bytes, number of owners, and label of each resource the owner holds.
+	 * @param {any} owner
+	 * @param {function(any,number,number,string):void} callback
+	 */
+	forEachResource( owner, callback ) {
+
+		const { resources, owners } = this;
+		const held = owners.get( owner );
+		if ( held ) {
+
+			for ( const key of held ) {
+
+				const { bytes, count, label } = resources.get( key );
+				callback( key, bytes, count, label );
+
+			}
+
+		}
+
+	}
+
+	_addBytes( label, bytes ) {
+
+		const { labels } = this;
+		labels[ label ] = ( labels[ label ] || 0 ) + bytes;
+		this.total += bytes;
 
 	}
 

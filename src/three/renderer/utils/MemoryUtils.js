@@ -74,9 +74,8 @@ export function getTextureByteLength( tex ) {
 
 }
 
-// Returns the estimated number of bytes used by the object. Textures sharing an image source are counted
-// once and those with a source in "excludedSources" are skipped.
-export function estimateBytesUsed( object, excludedSources = null ) {
+// Returns the estimated number of bytes used by the object
+export function estimateBytesUsed( object ) {
 
 	const dedupeSet = new Set();
 
@@ -98,14 +97,10 @@ export function estimateBytesUsed( object, excludedSources = null ) {
 			for ( const key in material ) {
 
 				const value = material[ key ];
-				if (
-					value && value.isTexture &&
-					! dedupeSet.has( value.source ) &&
-					! ( excludedSources && excludedSources.has( value.source ) )
-				) {
+				if ( value && value.isTexture && ! dedupeSet.has( value ) ) {
 
 					totalBytes += getTextureByteLength( value );
-					dedupeSet.add( value.source );
+					dedupeSet.add( value );
 
 				}
 

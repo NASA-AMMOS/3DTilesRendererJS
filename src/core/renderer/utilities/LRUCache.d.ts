@@ -20,7 +20,9 @@ export class LRUCache {
 	add( item: any, removeCb: ( item: any ) => void ): boolean;
 	remove( item: any ): boolean;
 
+	/** @deprecated Use `memoryTracker` instead. */
 	getMemoryUsage( item: any ): number;
+	/** @deprecated Add the item's resources to `memoryTracker` instead. */
 	setMemoryUsage( item: any, bytes: number ): void;
 
 	setLoaded( item: any, value: boolean ): void;

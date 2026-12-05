@@ -125,8 +125,11 @@ describe( 'LRUCache', () => {
 		for ( let i = 0; i < 10; i ++ ) {
 
 			const item = { priority: 1 };
-			cache.add( item, () => {} );
-			cache.setMemoryUsage( item, 4 );
+			if ( cache.add( item, () => {} ) ) {
+
+				cache.memoryTracker.add( item, item, 4 );
+
+			}
 
 		}
 
@@ -151,7 +154,7 @@ describe( 'LRUCache', () => {
 		for ( let i = 0; i < 10; i ++ ) {
 
 			cache.add( items[ i ], () => {} );
-			cache.setMemoryUsage( items[ i ], 1 );
+			cache.memoryTracker.add( items[ i ], items[ i ], 1 );
 
 		}
 
@@ -164,7 +167,7 @@ describe( 'LRUCache', () => {
 
 		for ( let i = 0; i < 10; i ++ ) {
 
-			cache.setMemoryUsage( items[ i ], 4 );
+			cache.memoryTracker.add( items[ i ], items[ i ], 4 );
 
 		}
 
@@ -183,15 +186,15 @@ describe( 'LRUCache', () => {
 		cache.maxBytesSize = 25;
 
 		const allocation = {};
-		cache.memoryTracker.set( allocation, 17 );
+		cache.memoryTracker.add( allocation, allocation, 17 );
 
 		const item = { priority: 1 };
 		cache.add( item, () => {} );
-		cache.setMemoryUsage( item, 8 );
+		cache.memoryTracker.add( item, item, 8 );
 		expect( cache.cachedBytes ).toEqual( 25 );
 		expect( cache.isFull() ).toBe( true );
 
-		cache.memoryTracker.delete( allocation );
+		cache.memoryTracker.remove( allocation );
 		expect( cache.cachedBytes ).toEqual( 8 );
 		expect( cache.isFull() ).toBe( false );
 
@@ -211,17 +214,46 @@ describe( 'LRUCache', () => {
 
 			const item = { priority: 1 };
 			cache.add( item, () => {} );
-			cache.setMemoryUsage( item, 2 );
+			cache.memoryTracker.add( item, item, 2 );
 
 		}
 
-		cache.memoryTracker.set( {}, 6 );
+		cache.memoryTracker.add( {}, 'allocation', 6 );
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
 
 		// other allocations are freed by their owner so only items are removed to reach the min bytes size
 		expect( cache.itemList ).toHaveLength( 2 );
 		expect( cache.cachedBytes ).toEqual( 10 );
+
+	} );
+
+	it( 'should only free resources shared between items once no item holds them.', () => {
+
+		const cache = new LRUCache();
+		cache.minBytesSize = 0;
+		cache.unloadPercent = 1;
+
+		const shared = {};
+		const items = [ {}, {}, {} ];
+		items.forEach( item => {
+
+			cache.add( item, () => {} );
+			cache.memoryTracker.add( item, item, 1 );
+			cache.memoryTracker.add( item, shared, 10 );
+
+		} );
+
+		expect( cache.cachedBytes ).toEqual( 13 );
+
+		cache.markUnused( items[ 0 ] );
+		cache.markUnused( items[ 1 ] );
+		cache.unloadUnusedContent();
+		expect( cache.itemList ).toEqual( [ items[ 2 ] ] );
+		expect( cache.cachedBytes ).toEqual( 11 );
+
+		cache.remove( items[ 2 ] );
+		expect( cache.cachedBytes ).toEqual( 0 );
 
 	} );
 
@@ -244,7 +276,7 @@ describe( 'LRUCache', () => {
 		expect( cache.isFull() ).toEqual( false );
 
 		// update all items to have a memory quantity that's over the cache limit and update the items
-		cache.itemList.forEach( item => cache.setMemoryUsage( item, 1 ) );
+		cache.itemList.forEach( item => cache.memoryTracker.add( item, item, 1 ) );
 
 		expect( cache.isFull() ).toEqual( true );
 		expect( cache.itemList ).toHaveLength( 10 );
@@ -263,12 +295,12 @@ describe( 'LRUCache', () => {
 
 		for ( let round = 0; round < 60; round ++ ) {
 
-			items.forEach( item => cache.setMemoryUsage( item, 1e7 + 0.1 + ( ( round * 104729 + item.i * 1299709 ) % 1000 ) / 3 ) );
+			items.forEach( item => cache.memoryTracker.add( item, item, 1e7 + 0.1 + ( ( round * 104729 + item.i * 1299709 ) % 1000 ) / 3 ) );
 
 		}
 
 		let sum = 0;
-		items.forEach( item => sum += cache.getMemoryUsage( item ) );
+		items.forEach( item => sum += cache.memoryTracker.getRemovedBytes( item ) );
 
 		expect( Number.isInteger( cache.cachedBytes ) ).toEqual( true );
 		expect( cache.cachedBytes ).toEqual( sum );
@@ -288,12 +320,12 @@ describe( 'LRUCache', () => {
 
 			const item = {};
 			cache.add( item, () => {} );
-			cache.setMemoryUsage( item, 1e7 );
+			cache.memoryTracker.add( item, item, 1e7 );
 
 		}
 
 		// another allocation keeps the total above the summed sizes so the byte target can never be met
-		cache.memoryTracker.set( {}, 1 );
+		cache.memoryTracker.add( {}, 'allocation', 1 );
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
 
@@ -322,7 +354,7 @@ describe( 'LRUCache', () => {
 		// update all items to have a memory quantity that's over the cache limit and update the items
 		cache.itemList.forEach( item => {
 
-			cache.setMemoryUsage( item, 1 );
+			cache.memoryTracker.add( item, item, 1 );
 			cache.setLoaded( item, true );
 
 		} );

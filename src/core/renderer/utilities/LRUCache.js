@@ -104,8 +104,9 @@ class LRUCache {
 		this.autoMarkUnused = true;
 
 		/**
-		 * Tracker holding the bytes of the items in the cache. Other systems, such as caches of data shared
-		 * between items, can add their allocations to it so they count toward the byte limits.
+		 * Tracker holding the bytes of the resources used by the items in the cache, added with the item as the
+		 * owner. Evicting an item removes everything it holds. Other systems can add their resources to it so
+		 * they count toward the byte limits.
 		 * @type {MemoryTracker}
 		 */
 		this.memoryTracker = new MemoryTracker();
@@ -150,26 +151,32 @@ class LRUCache {
 	}
 
 	/**
-	 * Returns the byte size registered for the given item, or 0 if not tracked.
+	 * @deprecated Use `memoryTracker` instead.
 	 * @param {any} item
 	 * @returns {number}
 	 */
 	getMemoryUsage( item ) {
 
-		return this.memoryTracker.get( item );
+		console.warn( 'LRUCache: "getMemoryUsage" is deprecated. Use "memoryTracker" instead.' );
+
+		let bytes = 0;
+		this.memoryTracker.forEachResource( item, ( key, resourceBytes ) => bytes += resourceBytes );
+		return bytes;
 
 	}
 
 	/**
-	 * Sets the byte size for the given item in the memory tracker.
+	 * @deprecated Add the item's resources to `memoryTracker` instead.
 	 * @param {any} item
 	 * @param {number} bytes
 	 */
 	setMemoryUsage( item, bytes ) {
 
+		console.warn( 'LRUCache: "setMemoryUsage" is deprecated. Add the item\'s resources to "memoryTracker" instead.' );
+
 		if ( this.itemSet.has( item ) ) {
 
-			this.memoryTracker.set( item, bytes );
+			this.memoryTracker.add( item, item, bytes );
 
 		}
 
@@ -235,7 +242,7 @@ class LRUCache {
 
 		if ( itemSet.has( item ) ) {
 
-			this.memoryTracker.delete( item );
+			this.memoryTracker.remove( item );
 
 			callbacks.get( item )( item );
 
@@ -396,24 +403,25 @@ class LRUCache {
 			const maxBytesUnload = Math.max( unloadPercent * excessBytes, unloadPercent * minBytesSize );
 			const bytesToUnload = Math.min( maxBytesUnload, excessBytes );
 
+			// Items are removed from the memory tracker as they're evicted so the total stays exact, only
+			// dropping by the resources no remaining item shares.
+			const startBytes = this.cachedBytes;
 			let removedNodes = 0;
-			let removedBytes = 0;
 
 			// evict up to the max node or bytes size, keeping one more item over the max bytes limit
 			// so the "full" function behaves correctly. Both loops stop at the end of the list so an
 			// unreachable byte target can't spin forever.
 			while (
 				removedNodes < itemList.length && (
-					this.cachedBytes - removedBytes > maxBytesSize ||
+					this.cachedBytes > maxBytesSize ||
 					itemList.length - removedNodes > maxSize
 				)
 			) {
 
 				const item = itemList[ removedNodes ];
-				const bytes = memoryTracker.get( item );
 				if (
 					usedSet.has( item ) && loadedSet.has( item ) ||
-					this.cachedBytes - removedBytes - bytes < maxBytesSize &&
+					this.cachedBytes - memoryTracker.getRemovedBytes( item ) < maxBytesSize &&
 					itemList.length - removedNodes <= maxSize
 				) {
 
@@ -421,7 +429,7 @@ class LRUCache {
 
 				}
 
-				removedBytes += bytes;
+				memoryTracker.remove( item );
 				removedNodes ++;
 
 			}
@@ -430,16 +438,15 @@ class LRUCache {
 			// so we're meeting it
 			while (
 				removedNodes < itemList.length && (
-					removedBytes < bytesToUnload ||
+					startBytes - this.cachedBytes < bytesToUnload ||
 					removedNodes < nodesToUnload
 				)
 			) {
 
 				const item = itemList[ removedNodes ];
-				const bytes = memoryTracker.get( item );
 				if (
 					usedSet.has( item ) ||
-					this.cachedBytes - removedBytes - bytes < minBytesSize &&
+					this.cachedBytes - memoryTracker.getRemovedBytes( item ) < minBytesSize &&
 					removedNodes >= nodesToUnload
 				) {
 
@@ -447,15 +454,15 @@ class LRUCache {
 
 				}
 
-				removedBytes += bytes;
+				memoryTracker.remove( item );
 				removedNodes ++;
 
 			}
 
+			const removedBytes = startBytes - this.cachedBytes;
+
 			// remove the nodes
 			itemList.splice( 0, removedNodes ).forEach( item => {
-
-				memoryTracker.delete( item );
 
 				callbacks.get( item )( item );
 				itemSet.delete( item );

@@ -1,7 +1,6 @@
 import { LoadingManager, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { SharedTextureCache, SharedImageLoader, SHARED_IMAGE_REGEX } from '../../src/three/renderer/utils/SharedTextureCache.js';
-import { MemoryTracker } from '../../src/core/renderer/utilities/MemoryTracker.js';
 
 // node does not provide image bitmaps
 class ImageBitmapStub {
@@ -87,7 +86,6 @@ describe( 'SharedTextureCache', () => {
 	beforeEach( () => {
 
 		cache = new SharedTextureCache();
-		cache.memoryTracker = new MemoryTracker();
 		manager = createManager( cache );
 
 	} );
@@ -123,12 +121,10 @@ describe( 'SharedTextureCache', () => {
 		cache.releaseTexture( textureA );
 		await waitForDisposal();
 		expect( textureA.image.closed ).toBe( false );
-		expect( cache.memoryTracker.total ).toBeGreaterThan( 0 );
 
 		cache.releaseTexture( textureB );
 		await waitForDisposal();
 		expect( textureA.image.closed ).toBe( true );
-		expect( cache.memoryTracker.total ).toBe( 0 );
 
 	} );
 

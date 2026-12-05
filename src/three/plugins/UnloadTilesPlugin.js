@@ -112,10 +112,22 @@ export class UnloadTilesPlugin {
 
 			if ( visible ) {
 
-				// if the tile is visible then do not trigger disposal - for the tile to have at least 1 byte of
-				// memory usage to ensure the lru cache will always remove the item to reduce memory pressure
+				// if the tile is visible then do not trigger disposal. Copy the resources the tile holds so resources
+				// shared between tiles are counted once, or 1 byte if it has none to ensure the lru cache will always
+				// remove the item to reduce memory pressure.
 				lruCache.add( tile, unloadCallback );
-				lruCache.setMemoryUsage( tile, tiles.calculateBytesUsed( tile, scene ) || 1 );
+				tiles.memoryTracker.forEachResource( tile, ( key, bytes, count, label ) => {
+
+					lruCache.memoryTracker.add( tile, key, bytes, label );
+
+				} );
+
+				if ( ! lruCache.memoryTracker.owners.has( tile ) ) {
+
+					lruCache.memoryTracker.add( tile, tile, 1 );
+
+				}
+
 				// A hidden tile retained by the byte budget may already be in the cache.
 				// Protect it again when visible because "add" does not update existing items.
 				lruCache.markUsed( tile );

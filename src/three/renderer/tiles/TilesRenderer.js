@@ -17,7 +17,8 @@ import {
 import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
-import { estimateBytesUsed } from '../utils/MemoryUtils.js';
+import { getTextureByteLength } from '../utils/MemoryUtils.js';
+import { estimateBytesUsed } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SharedTextureCache, SharedImageLoader, SHARED_IMAGE_REGEX } from '../utils/SharedTextureCache.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -137,7 +138,6 @@ export class TilesRenderer extends TilesRendererBase {
 		this.cameraMap = new Map();
 		this.cameraInfo = [];
 		this._upRotationMatrix = new Matrix4();
-		this._bytesUsed = new WeakMap();
 
 		// flag indicating whether frustum culling should be disabled
 		this._autoDisableRendererCulling = true;
@@ -938,6 +938,20 @@ export class TilesRenderer extends TilesRendererBase {
 
 		}
 
+		// add the tile resources to the memory tracker, counting geometry and images shared with other tiles once
+		const { memoryTracker } = this;
+		for ( let i = 0, l = geometry.length; i < l; i ++ ) {
+
+			memoryTracker.add( tile, geometry[ i ], estimateBytesUsed( geometry[ i ] ), 'geometry' );
+
+		}
+
+		for ( let i = 0, l = textures.length; i < l; i ++ ) {
+
+			memoryTracker.add( tile, textures[ i ].source, getTextureByteLength( textures[ i ] ), 'texture' );
+
+		}
+
 		engineData.materials = materials;
 		engineData.geometry = geometry;
 		engineData.textures = textures;
@@ -1056,20 +1070,6 @@ export class TilesRenderer extends TilesRendererBase {
 		}
 
 		super.setTileVisible( tile, visible );
-
-	}
-
-	calculateBytesUsed( tile, scene ) {
-
-		const bytesUsed = this._bytesUsed;
-		if ( ! bytesUsed.has( tile ) && scene ) {
-
-			// shared images are added to the memory tracker once by the shared texture cache
-			bytesUsed.set( tile, estimateBytesUsed( scene, SHARED_TEXTURE_CACHE.sources ) );
-
-		}
-
-		return bytesUsed.get( tile ) ?? null;
 
 	}
 
