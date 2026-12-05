@@ -454,6 +454,7 @@ export class TilesRendererBase {
 		this.isLoading = false;
 
 		this.processedTiles = new WeakSet();
+		this._warnedFeatures = new Set();
 
 		/**
 		 * Set of all tiles that are currently visible.
@@ -1308,6 +1309,49 @@ export class TilesRendererBase {
 
 		} );
 
+		// 3D Tiles 1.1 tile features that are not supported
+		if ( tile.implicitTiling && ! this.getPluginByName( 'IMPLICIT_TILING_PLUGIN' ) ) {
+
+			this._warnUnsupportedFeature( 'tile.implicitTiling', ' without the ImplicitTilingPlugin' );
+
+		}
+
+		if ( tile.contents ) {
+
+			this._warnUnsupportedFeature( 'tile.contents' );
+
+		}
+
+		if ( tile.metadata ) {
+
+			this._warnUnsupportedFeature( 'tile.metadata' );
+
+		}
+
+		if ( tile.content?.metadata ) {
+
+			this._warnUnsupportedFeature( 'content.metadata' );
+
+		}
+
+		if ( tile.content?.group !== undefined ) {
+
+			this._warnUnsupportedFeature( 'content.group' );
+
+		}
+
+	}
+
+	// logs a warning the first time an unsupported 3D Tiles 1.1 feature is encountered
+	_warnUnsupportedFeature( feature, details = '' ) {
+
+		if ( ! this._warnedFeatures.has( feature ) ) {
+
+			this._warnedFeatures.add( feature );
+			console.warn( `TilesRenderer: The 3D Tiles 1.1 feature "${ feature }" is not supported${ details }.` );
+
+		}
+
 	}
 
 	setTileActive( tile, active ) {
@@ -1496,15 +1540,21 @@ export class TilesRendererBase {
 	preprocessTileset( json, url, parent = null ) {
 
 		const version = json.asset.version;
-		const [ major, minor ] = version.split( '.' ).map( v => parseInt( v ) );
+		const [ major ] = version.split( '.' ).map( v => parseInt( v ) );
 		console.assert(
 			major <= 1,
 			'TilesRenderer: asset.version is expected to be a 1.x or a compatible version.',
 		);
 
-		if ( major === 1 && minor > 0 ) {
+		// 3D Tiles 1.1 tileset features that are not supported
+		const tilesetFeatures = [ 'schema', 'schemaUri', 'metadata', 'groups', 'statistics' ];
+		for ( let i = 0, l = tilesetFeatures.length; i < l; i ++ ) {
 
-			console.warn( 'TilesRenderer: tiles versions at 1.1 or higher have limited support. Some new extensions and features may not be supported.' );
+			if ( tilesetFeatures[ i ] in json ) {
+
+				this._warnUnsupportedFeature( `tileset.${ tilesetFeatures[ i ] }` );
+
+			}
 
 		}
 
