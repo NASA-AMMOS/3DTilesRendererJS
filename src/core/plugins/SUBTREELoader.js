@@ -177,6 +177,11 @@ export class SUBTREELoader extends LoaderBase {
 		 const subtreeMetadata = subtreeJson.subtreeMetadata;
 		 subtree._metadata = subtreeMetadata;
 		*/
+		if ( subtreeJson.propertyTables || subtreeJson.subtreeMetadata ) {
+
+			console.warn( 'ImplicitTilingPlugin: Subtree metadata is not supported.' );
+
+		}
 
 		/*
 			Tile availability indicates which tiles exist within the subtree
