@@ -1311,31 +1311,31 @@ export class TilesRendererBase {
 		// 3D Tiles 1.1 tile features that are not supported
 		if ( tile.implicitTiling && ! this.getPluginByName( 'IMPLICIT_TILING_PLUGIN' ) ) {
 
-			console.warn( 'TilesRenderer: Implicit tiling ("implicitTiling") requires the ImplicitTilingPlugin. The tile will not be expanded.' );
+			console.warn( 'TilesRenderer: Implicit tiling requires the ImplicitTilingPlugin.' );
 
 		}
 
 		if ( tile.contents ) {
 
-			console.warn( 'TilesRenderer: Multiple tile contents ("contents") are not supported. The tile contents will not be loaded.' );
+			console.warn( 'TilesRenderer: Multiple tile contents are not supported.' );
 
 		}
 
 		if ( tile.metadata ) {
 
-			console.warn( 'TilesRenderer: Tile metadata ("metadata") is not supported and will be ignored.' );
+			console.warn( 'TilesRenderer: Tile metadata is not supported.' );
 
 		}
 
 		if ( tile.content?.metadata ) {
 
-			console.warn( 'TilesRenderer: Content metadata ("content.metadata") is not supported and will be ignored.' );
+			console.warn( 'TilesRenderer: Content metadata is not supported.' );
 
 		}
 
 		if ( tile.content?.group !== undefined ) {
 
-			console.warn( 'TilesRenderer: Content groups ("content.group") are not supported and will be ignored.' );
+			console.warn( 'TilesRenderer: Content groups are not supported.' );
 
 		}
 
@@ -1536,25 +1536,25 @@ export class TilesRendererBase {
 		// 3D Tiles 1.1 tileset features that are not supported
 		if ( json.schema || json.schemaUri ) {
 
-			console.warn( 'TilesRenderer: Metadata schemas ("schema", "schemaUri") are not supported and will be ignored.' );
+			console.warn( 'TilesRenderer: Metadata schemas are not supported.' );
 
 		}
 
 		if ( json.metadata ) {
 
-			console.warn( 'TilesRenderer: Tileset metadata ("metadata") is not supported and will be ignored.' );
+			console.warn( 'TilesRenderer: Tileset metadata is not supported.' );
 
 		}
 
 		if ( json.groups ) {
 
-			console.warn( 'TilesRenderer: Metadata groups ("groups") are not supported and will be ignored.' );
+			console.warn( 'TilesRenderer: Metadata groups are not supported.' );
 
 		}
 
 		if ( json.statistics ) {
 
-			console.warn( 'TilesRenderer: Metadata statistics ("statistics") are not supported and will be ignored.' );
+			console.warn( 'TilesRenderer: Metadata statistics are not supported.' );
 
 		}
 
