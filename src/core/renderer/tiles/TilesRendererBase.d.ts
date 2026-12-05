@@ -1,9 +1,11 @@
 import { LRUCache } from '../utilities/LRUCache.js';
+import { MemoryTracker } from '../utilities/MemoryTracker.js';
 import { PriorityQueue } from '../utilities/PriorityQueue.js';
 import { DownloadPriorityQueue } from '../utilities/DownloadPriorityQueue.js';
 import { Tile } from './Tile.js';
 import { Tileset } from './Tileset.js';
 
+export const DEFAULT_MEMORY_TRACKER : MemoryTracker;
 export const DEFAULT_LRU_CACHE : LRUCache;
 export const DEFAULT_DOWNLOAD_QUEUE : DownloadPriorityQueue;
 export const DEFAULT_PARSE_QUEUE : PriorityQueue;

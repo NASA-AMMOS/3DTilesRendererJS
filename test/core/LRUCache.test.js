@@ -177,17 +177,13 @@ describe( 'LRUCache', () => {
 
 	} );
 
-	it( 'should count shared bytes toward the byte limits once per owner.', () => {
+	it( 'should count other allocations in the memory tracker toward the byte limits.', () => {
 
 		const cache = new LRUCache();
 		cache.maxBytesSize = 25;
 
-		const ownerA = {};
-		const ownerB = {};
-		cache.setSharedMemoryUsage( ownerA, 10 );
-		cache.setSharedMemoryUsage( ownerB, 5 );
-		cache.setSharedMemoryUsage( ownerA, 12 );
-		expect( cache.cachedBytes ).toEqual( 17 );
+		const allocation = {};
+		cache.memoryTracker.set( allocation, 17 );
 
 		const item = { priority: 1 };
 		cache.add( item, () => {} );
@@ -195,13 +191,16 @@ describe( 'LRUCache', () => {
 		expect( cache.cachedBytes ).toEqual( 25 );
 		expect( cache.isFull() ).toBe( true );
 
-		cache.setSharedMemoryUsage( ownerB, 0 );
-		expect( cache.cachedBytes ).toEqual( 20 );
+		cache.memoryTracker.delete( allocation );
+		expect( cache.cachedBytes ).toEqual( 8 );
 		expect( cache.isFull() ).toBe( false );
+
+		cache.remove( item );
+		expect( cache.cachedBytes ).toEqual( 0 );
 
 	} );
 
-	it( 'should unload items when shared bytes exceed the byte limits.', () => {
+	it( 'should unload items when other allocations exceed the byte limits.', () => {
 
 		const cache = new LRUCache();
 		cache.minBytesSize = 10;
@@ -216,11 +215,11 @@ describe( 'LRUCache', () => {
 
 		}
 
-		cache.setSharedMemoryUsage( {}, 6 );
+		cache.memoryTracker.set( {}, 6 );
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
 
-		// the shared bytes are freed by their owner so only items are removed to reach the min bytes size
+		// other allocations are freed by their owner so only items are removed to reach the min bytes size
 		expect( cache.itemList ).toHaveLength( 2 );
 		expect( cache.cachedBytes ).toEqual( 10 );
 
@@ -269,7 +268,7 @@ describe( 'LRUCache', () => {
 		}
 
 		let sum = 0;
-		cache.bytesMap.forEach( bytes => sum += bytes );
+		items.forEach( item => sum += cache.getMemoryUsage( item ) );
 
 		expect( Number.isInteger( cache.cachedBytes ) ).toEqual( true );
 		expect( cache.cachedBytes ).toEqual( sum );
@@ -293,8 +292,8 @@ describe( 'LRUCache', () => {
 
 		}
 
-		// shared bytes keep the total above the summed sizes so the byte target can never be met
-		cache.setSharedMemoryUsage( {}, 1 );
+		// another allocation keeps the total above the summed sizes so the byte target can never be met
+		cache.memoryTracker.set( {}, 1 );
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
 

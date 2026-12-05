@@ -1,4 +1,5 @@
 import { Scheduler } from './Scheduler.js';
+import { MemoryTracker } from './MemoryTracker.js';
 
 const GIGABYTE_BYTES = 2 ** 30;
 
@@ -102,9 +103,12 @@ class LRUCache {
 		 */
 		this.autoMarkUnused = true;
 
-		this._itemBytes = 0;
-		this._sharedBytes = new Map();
-		this._sharedBytesTotal = 0;
+		/**
+		 * Tracker holding the bytes of the items in the cache. Other systems, such as caches of data shared
+		 * between items, can add their allocations to it so they count toward the byte limits.
+		 * @type {MemoryTracker}
+		 */
+		this.memoryTracker = new MemoryTracker();
 
 		// "itemSet" doubles as both the list of the full set of items currently
 		// stored in the cache (keys) as well as a map to the time the item was last
@@ -114,7 +118,6 @@ class LRUCache {
 		this.usedSet = new Set();
 		this.callbacks = new Map();
 		this.unloadingHandle = - 1;
-		this.bytesMap = new Map();
 		this.loadedSet = new Set();
 
 		this._unloadPriorityCallback = null;
@@ -125,14 +128,14 @@ class LRUCache {
 	}
 
 	/**
-	 * Total number of bytes tracked for the items currently in the cache, plus the shared bytes set with
-	 * `setSharedMemoryUsage`. Can be used alongside `maxBytesSize` and `isFull` to adjust settings as memory grows.
+	 * Total number of bytes in the memory tracker, including the items in the cache and any other allocations
+	 * added to it. Can be used alongside `maxBytesSize` and `isFull` to adjust settings as memory grows.
 	 * @type {number}
 	 * @readonly
 	 */
 	get cachedBytes() {
 
-		return this._itemBytes + this._sharedBytesTotal;
+		return this.memoryTracker.total;
 
 	}
 
@@ -153,52 +156,20 @@ class LRUCache {
 	 */
 	getMemoryUsage( item ) {
 
-		return this.bytesMap.get( item ) || 0;
+		return this.memoryTracker.get( item );
 
 	}
 
 	/**
-	 * Sets the byte size for the given item, updating the total `cachedBytes` count.
+	 * Sets the byte size for the given item in the memory tracker.
 	 * @param {any} item
 	 * @param {number} bytes
 	 */
 	setMemoryUsage( item, bytes ) {
 
-		const { bytesMap, itemSet } = this;
-		if ( ! itemSet.has( item ) ) {
+		if ( this.itemSet.has( item ) ) {
 
-			return;
-
-		}
-
-		// integer sizes keep the incremental total exactly equal to the sum of the sizes
-		bytes = Math.round( bytes );
-		this._itemBytes -= bytesMap.get( item ) || 0;
-		bytesMap.set( item, bytes );
-		this._itemBytes += bytes;
-
-	}
-
-	/**
-	 * Sets the byte size of data shared between items, such as a texture used by multiple tiles, which counts
-	 * toward the byte limits once. The data is expected to be freed by its owner once no item uses it.
-	 * @param {any} owner - Separates the shared data of each user of the cache
-	 * @param {number} bytes
-	 */
-	setSharedMemoryUsage( owner, bytes ) {
-
-		const { _sharedBytes } = this;
-		bytes = Math.round( bytes );
-		this._sharedBytesTotal -= _sharedBytes.get( owner ) || 0;
-		this._sharedBytesTotal += bytes;
-
-		if ( bytes === 0 ) {
-
-			_sharedBytes.delete( owner );
-
-		} else {
-
-			_sharedBytes.set( owner, bytes );
+			this.memoryTracker.set( item, bytes );
 
 		}
 
@@ -259,14 +230,12 @@ class LRUCache {
 		const usedSet = this.usedSet;
 		const itemSet = this.itemSet;
 		const itemList = this.itemList;
-		const bytesMap = this.bytesMap;
 		const callbacks = this.callbacks;
 		const loadedSet = this.loadedSet;
 
 		if ( itemSet.has( item ) ) {
 
-			this._itemBytes -= bytesMap.get( item ) || 0;
-			bytesMap.delete( item );
+			this.memoryTracker.delete( item );
 
 			callbacks.get( item )( item );
 
@@ -374,7 +343,7 @@ class LRUCache {
 			usedSet,
 			loadedSet,
 			callbacks,
-			bytesMap,
+			memoryTracker,
 			minBytesSize,
 			maxBytesSize,
 		} = this;
@@ -441,7 +410,7 @@ class LRUCache {
 			) {
 
 				const item = itemList[ removedNodes ];
-				const bytes = bytesMap.get( item ) || 0;
+				const bytes = memoryTracker.get( item );
 				if (
 					usedSet.has( item ) && loadedSet.has( item ) ||
 					this.cachedBytes - removedBytes - bytes < maxBytesSize &&
@@ -467,7 +436,7 @@ class LRUCache {
 			) {
 
 				const item = itemList[ removedNodes ];
-				const bytes = bytesMap.get( item ) || 0;
+				const bytes = memoryTracker.get( item );
 				if (
 					usedSet.has( item ) ||
 					this.cachedBytes - removedBytes - bytes < minBytesSize &&
@@ -486,10 +455,9 @@ class LRUCache {
 			// remove the nodes
 			itemList.splice( 0, removedNodes ).forEach( item => {
 
-				this._itemBytes -= bytesMap.get( item ) || 0;
+				memoryTracker.delete( item );
 
 				callbacks.get( item )( item );
-				bytesMap.delete( item );
 				itemSet.delete( item );
 				callbacks.delete( item );
 				loadedSet.delete( item );

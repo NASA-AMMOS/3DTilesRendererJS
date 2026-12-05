@@ -7,7 +7,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## Unreleased
 ### Added
 - TilesFadePlugin: Add a PlayCanvas tile fade plugin, available from "3d-tiles-renderer/playcanvas/plugins".
-- LRUCache: Add "setSharedMemoryUsage" for data shared between items, which counts toward the byte limits once.
+- MemoryTracker: Add a tracker for the bytes allocated by any system, with a "DEFAULT_MEMORY_TRACKER" used by the default LRU cache.
+- LRUCache: Add "memoryTracker", which holds the item bytes and any other allocations that count toward the byte limits.
 
 ### Changed
 - TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.

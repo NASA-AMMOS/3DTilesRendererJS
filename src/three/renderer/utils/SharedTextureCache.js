@@ -1,4 +1,5 @@
 import { ImageBitmapLoader, Loader, Texture, TextureLoader } from 'three';
+import { DEFAULT_MEMORY_TRACKER } from '3d-tiles-renderer/core';
 import { getTextureByteLength } from './MemoryUtils.js';
 
 // image urls handled by the cache, excluding embedded data and blob uris
@@ -86,7 +87,7 @@ export class SharedTextureCache {
 		this.sources = new WeakMap();
 		this.activeParses = 0;
 		this.unused = new Set();
-		this.cachedBytes = 0;
+		this.memoryTracker = DEFAULT_MEMORY_TRACKER;
 
 	}
 
@@ -112,15 +113,13 @@ export class SharedTextureCache {
 		let entry = this.cache.get( url );
 		if ( ! entry ) {
 
-			entry = { url, count: 0, bytes: 0, promise: null };
+			entry = { url, count: 0, promise: null };
 			entry.promise = loader.loadAsync( url ).then( result => {
 
 				// ImageBitmapLoader returns the image itself rather than a texture
 				const texture = result.isTexture ? result : new Texture( result );
 				this.sources.set( texture.source, entry );
-
-				entry.bytes = getTextureByteLength( texture );
-				this.cachedBytes += entry.bytes;
+				this.memoryTracker.set( entry, getTextureByteLength( texture ) );
 				return texture;
 
 			} );
@@ -203,7 +202,7 @@ export class SharedTextureCache {
 			entry.promise
 				.then( texture => {
 
-					this.cachedBytes -= entry.bytes;
+					this.memoryTracker.delete( entry );
 					if ( texture.image instanceof ImageBitmap ) {
 
 						texture.image.close();

@@ -588,10 +588,6 @@ export class TilesRenderer extends TilesRendererBase {
 
 	update() {
 
-		// the shared texture cache is used by all renderers so it is counted under its own key rather than as
-		// shared data of this renderer, which would count it once per renderer
-		this.lruCache.setSharedMemoryUsage( SHARED_TEXTURE_CACHE, SHARED_TEXTURE_CACHE.cachedBytes );
-
 		super.update();
 
 		// check for cameras _after_ base update so we can enable pre-loading the root tileset
@@ -1068,7 +1064,7 @@ export class TilesRenderer extends TilesRendererBase {
 		const bytesUsed = this._bytesUsed;
 		if ( ! bytesUsed.has( tile ) && scene ) {
 
-			// shared images are counted once as shared memory in "update"
+			// shared images are added to the memory tracker once by the shared texture cache
 			bytesUsed.set( tile, estimateBytesUsed( scene, SHARED_TEXTURE_CACHE.sources ) );
 
 		}
