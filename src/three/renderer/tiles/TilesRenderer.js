@@ -44,21 +44,6 @@ function updateFrustumCulled( object, toInitialValue ) {
 
 }
 
-// pushes the textures from a texture array that may have empty indices
-function pushTextures( source, target ) {
-
-	for ( let i = 0, l = source.length; i < l; i ++ ) {
-
-		if ( source[ i ] ) {
-
-			target.push( source[ i ] );
-
-		}
-
-	}
-
-}
-
 /**
  * Three.js implementation of a 3D Tiles renderer. Extends `TilesRendererBase` with
  * camera management, three.js scene integration, and GPU-accelerated tile loading.
@@ -902,17 +887,18 @@ export class TilesRenderer extends TilesRendererBase {
 
 			}
 
-			// textures loaded by the mesh features and structural metadata extensions
+			// textures loaded by the mesh features and structural metadata extensions, which leave empty slots
+			// for the textures they do not use
 			const { meshFeatures, structuralMetadata } = c.userData;
 			if ( meshFeatures ) {
 
-				pushTextures( meshFeatures.textures, textures );
+				textures.push( ...meshFeatures.textures.filter( t => t ) );
 
 			}
 
 			if ( structuralMetadata ) {
 
-				pushTextures( structuralMetadata.textures, textures );
+				textures.push( ...structuralMetadata.textures.filter( t => t ) );
 
 			}
 
