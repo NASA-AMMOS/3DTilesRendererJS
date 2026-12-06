@@ -1,6 +1,22 @@
-import { initializeFromClass, isMatrixType, isVectorType } from '../utilities/ClassPropertyHelpers.js';
+import { initializeFromClass, isMatrixType, isVectorType, typeToComponentCount } from '../utilities/ClassPropertyHelpers.js';
 import { ClassProperty } from './ClassProperty.js';
 import { PropertySetAccessor } from './PropertySetAccessor.js';
+
+// returns the raw attribute value without the normalization applied by three.js for normalized attributes
+function getRawComponent( attribute, index, component ) {
+
+	if ( attribute.isInterleavedBufferAttribute ) {
+
+		const { data, offset } = attribute;
+		return data.array[ index * data.stride + offset + component ];
+
+	} else {
+
+		return attribute.array[ index * attribute.itemSize + component ];
+
+	}
+
+}
 
 class PropertyAttributeClassProperty extends ClassProperty {
 
@@ -42,16 +58,8 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 	getPropertyValue( name, id, geometry, target = null ) {
 
-		// NOTE: arrays are not supported via attribute accessors
-		if ( id >= this.count ) {
-
-			throw new Error( 'PropertyAttributeAccessor: Requested index is outside the range of the buffer.' );
-
-		}
-
 		// use a default of the texture accessor definition does not include the value
 		const property = this.properties[ name ];
-		const type = property.type;
 		if ( ! property ) {
 
 			throw new Error( 'PropertyAttributeAccessor: Requested class property does not exist.' );
@@ -62,27 +70,39 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 		}
 
+		// NOTE: arrays are not supported via attribute accessors
+		const type = property.type;
+		const attribute = geometry.getAttribute( property.attribute.toLowerCase() );
+		if ( id >= attribute.count ) {
+
+			throw new Error( 'PropertyAttributeAccessor: Requested index is outside the range of the buffer.' );
+
+		}
+
 		// initialize the array
 		target = property.shapeToProperty( target );
 
-		// Read the data values from the attribute
-		const attribute = geometry.getAttribute( property.attribute.toLowerCase() );
+		// Read the raw data values from the attribute, which are normalized based on the class property
 		if ( isMatrixType( type ) ) {
 
 			const elements = target.elements;
-			for ( let i = 0, l = elements.length; i < l; i < l ) {
+			for ( let i = 0, l = elements.length; i < l; i ++ ) {
 
-				elements[ i ] = attribute.getComponent( id, i );
+				elements[ i ] = getRawComponent( attribute, id, i );
 
 			}
 
 		} else if ( isVectorType( type ) ) {
 
-			target.fromBufferAttribute( attribute, id );
+			for ( let i = 0, l = typeToComponentCount( type ); i < l; i ++ ) {
+
+				target.setComponent( i, getRawComponent( attribute, id, i ) );
+
+			}
 
 		} else if ( type === 'SCALAR' || type === 'ENUM' ) {
 
-			target = attribute.getX( id );
+			target = getRawComponent( attribute, id, 0 );
 
 		} else {
 
