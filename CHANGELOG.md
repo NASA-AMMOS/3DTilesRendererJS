@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - StructuralMetadata: Fix normalized INT16 values, matrix property textures reading the wrong number of components, property textures without a "texCoord" failing to read, default values for properties missing from a property texture, "includesData" returning false for falsy values, and "getPropertyTableData" reading before rejecting mixed scalar and array inputs.
 - GLTFStructuralMetadataExtension: Fix relative "schemaUri" values failing to load when the glTF has no base path, and credentials not being sent for "use-credentials".
 - MeshFeatures: Fix feature ID textures returning incorrect ids when feature ids read different numbers of channels.
+- StructuralMetadata: Fix unknown enum values throwing instead of returning an empty string.
 
 ## [0.5.4] - 2026.11.03
 ### Added

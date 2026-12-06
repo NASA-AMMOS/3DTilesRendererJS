@@ -115,7 +115,7 @@ export class ClassProperty {
 		function getEnumName( index ) {
 
 			const match = enumSet.values.find( e => e.value === index );
-			if ( match === null ) {
+			if ( ! match ) {
 
 				// the default "default enum" value is an empty string when we can't find a match
 				// in a case where enums are defined correctly we should never get here.
