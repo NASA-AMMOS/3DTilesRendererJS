@@ -114,7 +114,8 @@ export class ClassProperty {
 
 		function getEnumName( index ) {
 
-			const match = enumSet.values.find( e => e.value === index );
+			// 64 bit enum values are read as BigInts
+			const match = enumSet.values.find( e => e.value === Number( index ) );
 			if ( ! match ) {
 
 				// the default "default enum" value is an empty string when we can't find a match

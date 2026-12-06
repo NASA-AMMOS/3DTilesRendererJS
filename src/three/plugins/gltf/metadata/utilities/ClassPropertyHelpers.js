@@ -35,6 +35,13 @@ export function isFloatComponentType( type ) {
 
 }
 
+// check if the class property component type is read as a BigInt
+export function isBigIntComponentType( type ) {
+
+	return type === 'INT64' || type === 'UINT64';
+
+}
+
 // check if the class property type is a vector type
 export function isVectorType( type ) {
 
@@ -74,7 +81,7 @@ export function getTypeInstance( property ) {
 	const { type, componentType } = property;
 	switch ( type ) {
 
-		case 'SCALAR': return componentType === 'INT64' ? 0n : 0;
+		case 'SCALAR': return isBigIntComponentType( componentType ) ? 0n : 0;
 		case 'VEC2': return new Vector2();
 		case 'VEC3': return new Vector3();
 		case 'VEC4': return new Vector4();
@@ -182,13 +189,16 @@ export function resolveDefaultElement( property, target = null, defaultValue = p
 
 	const type = property.type;
 
+	// 64 bit integers are read as BigInts unless normalized
+	const isBigInt = isBigIntComponentType( property.componentType ) && ! property.normalized;
+
 	target = target || getTypeInstance( property );
 
 	if ( defaultValue === null ) {
 
 		switch ( type ) {
 
-			case 'SCALAR': return 0;
+			case 'SCALAR': return isBigInt ? 0n : 0;
 			case 'VEC2': return target.set( 0, 0 );
 			case 'VEC3': return target.set( 0, 0, 0 );
 			case 'VEC4': return target.set( 0, 0, 0, 0 );
@@ -212,6 +222,10 @@ export function resolveDefaultElement( property, target = null, defaultValue = p
 		} else if ( isVectorType( type ) ) {
 
 			return target.fromArray( defaultValue );
+
+		} else if ( type === 'SCALAR' && isBigInt ) {
+
+			return BigInt( defaultValue );
 
 		} else {
 
@@ -291,6 +305,11 @@ export function isNoData( property, target ) {
 			}
 
 			return true;
+
+		} else if ( typeof value === 'bigint' ) {
+
+			// 64 bit integer "no data" values are stored as numbers in json
+			return BigInt( noData ) === value;
 
 		} else {
 

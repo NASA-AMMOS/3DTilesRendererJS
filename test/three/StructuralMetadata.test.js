@@ -1,4 +1,20 @@
-import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
+import {
+	BufferAttribute,
+	BufferGeometry,
+	ClampToEdgeWrapping,
+	FileLoader,
+	Group,
+	InterleavedBuffer,
+	InterleavedBufferAttribute,
+	MirroredRepeatWrapping,
+	Object3D,
+	RepeatWrapping,
+	Vector2,
+	Vector3,
+} from 'three';
+import { GLTFStructuralMetadataExtension } from '../../src/three/plugins/gltf/GLTFStructuralMetadataExtension.js';
+import { GLTFMeshFeaturesExtension } from '../../src/three/plugins/gltf/GLTFMeshFeaturesExtension.js';
+import { getTexelIndices } from '../../src/three/plugins/gltf/metadata/utilities/TexCoordUtilities.js';
 import { StructuralMetadata } from '../../src/three/plugins/gltf/metadata/classes/StructuralMetadata.js';
 import { MeshFeatures } from '../../src/three/plugins/gltf/metadata/classes/MeshFeatures.js';
 import { PropertySetAccessor } from '../../src/three/plugins/gltf/metadata/classes/PropertySetAccessor.js';
@@ -157,6 +173,98 @@ describe( 'StructuralMetadata', () => {
 
 		} );
 
+		it( 'should normalize the values of normalized attributes once.', () => {
+
+			const geometry = new BufferGeometry();
+			geometry.setAttribute( '_value', new BufferAttribute( new Uint8Array( [ 255 ] ), 1, true ) );
+
+			const interleaved = new InterleavedBuffer( new Uint8Array( [ 0, 0, 255, 0 ] ), 4 );
+			geometry.setAttribute( '_vector', new InterleavedBufferAttribute( interleaved, 2, 1, true ) );
+
+			const definition = {
+				schema: {
+					classes: {
+						test: {
+							properties: {
+								value: { type: 'SCALAR', componentType: 'UINT8', normalized: true },
+								vector: { type: 'VEC2', componentType: 'UINT8', normalized: true },
+							},
+						},
+					},
+				},
+				propertyAttributes: [ { class: 'test', properties: { value: { attribute: '_VALUE' }, vector: { attribute: '_VECTOR' } } } ],
+			};
+
+			const metadata = new StructuralMetadata( definition, [], [], { propertyAttributes: [ 0 ] }, { geometry } );
+			const data = metadata.getPropertyAttributeData( 0 )[ 0 ];
+			expect( data.value ).toBe( 1 );
+			expect( data.vector ).toEqual( new Vector2( 0, 1 ) );
+
+		} );
+
+	} );
+
+	describe( '64 bit integers', () => {
+
+		it( 'should resolve "no data" and default values as BigInts.', () => {
+
+			const metadata = createTableMetadata(
+				{ value: { type: 'SCALAR', componentType: 'INT64', noData: 5, default: 7 } },
+				{ value: new BigInt64Array( [ 5n, 3n ] ) },
+			);
+
+			expect( metadata.getPropertyTableData( 0, 0 ).value ).toBe( 7n );
+			expect( metadata.getPropertyTableData( 0, 1 ).value ).toBe( 3n );
+
+		} );
+
+		it( 'should read enums with 64 bit values.', () => {
+
+			const metadata = createTableMetadata(
+				{ kind: { type: 'ENUM', enumType: 'kind' } },
+				{ kind: new BigInt64Array( [ 0n, 1n ] ) },
+				{ kind: { valueType: 'INT64', values: [ { name: 'A', value: 0 }, { name: 'B', value: 1 } ] } },
+			);
+
+			expect( metadata.getPropertyTableData( 0, 1 ).kind ).toBe( 'B' );
+
+		} );
+
+		it( 'should read variable length arrays and strings with 64 bit offsets.', () => {
+
+			const definition = {
+				schema: {
+					classes: {
+						test: {
+							properties: {
+								list: { type: 'SCALAR', componentType: 'UINT8', array: true },
+								name: { type: 'STRING' },
+							},
+						},
+					},
+				},
+				propertyTables: [ {
+					class: 'test',
+					count: 2,
+					properties: {
+						list: { values: 0, arrayOffsets: 1, arrayOffsetType: 'UINT64' },
+						name: { values: 2, stringOffsets: 3, stringOffsetType: 'UINT64' },
+					},
+				} ],
+			};
+
+			const buffers = [
+				new Uint8Array( [ 1, 2, 3 ] ).buffer,
+				new BigUint64Array( [ 0n, 1n, 3n ] ).buffer,
+				new TextEncoder().encode( 'ab' ).buffer,
+				new BigUint64Array( [ 0n, 1n, 2n ] ).buffer,
+			];
+
+			const metadata = new StructuralMetadata( definition, [], buffers );
+			expect( metadata.getPropertyTableData( 0, 1 ) ).toEqual( { list: [ 2, 3 ], name: 'b' } );
+
+		} );
+
 	} );
 
 	describe( 'textures', () => {
@@ -216,6 +324,65 @@ describe( 'StructuralMetadata', () => {
 			} );
 
 			expect( features.getFeatures( 0, new Vector3( 1, 0, 0 ) ) ).toEqual( [ 65535, 3 ] );
+
+		} );
+
+		it( 'should pick texels based on the texture wrap mode.', () => {
+
+			const image = { width: 4, height: 4 };
+			const target = new Vector2();
+			getTexelIndices( new Vector2( 1.25, - 0.25 ), { image, wrapS: RepeatWrapping, wrapT: RepeatWrapping }, target );
+			expect( target ).toEqual( new Vector2( 1, 3 ) );
+
+			getTexelIndices( new Vector2( 1, 1.25 ), { image, wrapS: ClampToEdgeWrapping, wrapT: MirroredRepeatWrapping }, target );
+			expect( target ).toEqual( new Vector2( 3, 3 ) );
+
+		} );
+
+	} );
+
+	describe( 'glTF extensions', () => {
+
+		afterEach( () => {
+
+			vi.restoreAllMocks();
+
+		} );
+
+		// returns a parser for a glTF with the given root extensions and a node without a mesh
+		function createParser( extensions ) {
+
+			const node = new Object3D();
+			const scene = new Group();
+			scene.add( node );
+
+			const parser = {
+				json: { extensionsUsed: Object.keys( extensions ), extensions },
+				options: { path: '', requestHeader: {} },
+				associations: new Map( [[ node, { nodes: 0 } ]] ),
+			};
+
+			return { parser, scene };
+
+		}
+
+		it( 'should load a relative schema uri for glTF files without meshes.', async () => {
+
+			const schema = { classes: {} };
+			const loadAsync = vi.spyOn( FileLoader.prototype, 'loadAsync' ).mockImplementation( () => Promise.resolve( schema ) );
+
+			const { parser, scene } = createParser( { EXT_structural_metadata: { schemaUri: 'schema.json' } } );
+			await new GLTFStructuralMetadataExtension( parser ).afterRoot( { scene, parser } );
+
+			expect( loadAsync ).toHaveBeenCalledWith( 'schema.json' );
+			expect( scene.userData.structuralMetadata.schema ).toBe( schema );
+
+		} );
+
+		it( 'should load mesh features for glTF files without meshes.', async () => {
+
+			const { parser, scene } = createParser( { EXT_mesh_features: {} } );
+			await expect( new GLTFMeshFeaturesExtension( parser ).afterRoot( { scene, parser } ) ).resolves.toBeUndefined();
 
 		} );
 

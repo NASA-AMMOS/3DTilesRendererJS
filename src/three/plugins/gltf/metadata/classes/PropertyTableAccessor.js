@@ -33,7 +33,7 @@ class PropertyTableClassProperty extends ClassProperty {
 			const { arrayOffsets, arrayOffsetType } = this;
 			const bufferCons = getArrayConstructorFromComponentType( arrayOffsetType );
 			const arr = new bufferCons( buffers[ arrayOffsets ] );
-			count = arr[ id + 1 ] - arr[ id ];
+			count = Number( arr[ id + 1 ] - arr[ id ] );
 
 		}
 
@@ -51,7 +51,7 @@ class PropertyTableClassProperty extends ClassProperty {
 			const { arrayOffsets, arrayOffsetType } = this;
 			const bufferCons = getArrayConstructorFromComponentType( arrayOffsetType );
 			const arr = new bufferCons( buffers[ arrayOffsets ] );
-			indexOffset = arr[ indexOffset ];
+			indexOffset = Number( arr[ indexOffset ] );
 
 		} else if ( this.array ) {
 
@@ -126,8 +126,8 @@ export class PropertyTableAccessor extends PropertySetAccessor {
 				const { stringOffsets, stringOffsetType } = property;
 				const bufferCons = getArrayConstructorFromComponentType( stringOffsetType );
 				const stringOffsetBuffer = new bufferCons( buffers[ stringOffsets ] );
-				stringLength = stringOffsetBuffer[ stringIndex + 1 ] - stringOffsetBuffer[ stringIndex ];
-				stringIndex = stringOffsetBuffer[ stringIndex ];
+				stringLength = Number( stringOffsetBuffer[ stringIndex + 1 ] - stringOffsetBuffer[ stringIndex ] );
+				stringIndex = Number( stringOffsetBuffer[ stringIndex ] );
 
 			}
 

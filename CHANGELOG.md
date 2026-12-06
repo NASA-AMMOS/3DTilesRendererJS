@@ -20,7 +20,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Fix tile transforms with shear being drawn without it. Tile scenes now have "matrixAutoUpdate" disabled, so call "updateMatrix" after changing a tile scene's position, quaternion, or scale.
 - ImageOverlayPlugin: Fix errors and black tiles when an overlay is added or removed while tiles are loading.
 - StructuralMetadata: Fix incorrect values for normalized INT16 properties, per component offsets and scales, "noData" values on normalized or scaled properties, array "noData" and default values, vector and matrix default values, and unknown enum values.
-- StructuralMetadata: Fix matrix property attributes never returning, property textures without a "texCoord" failing to read, and default values for properties missing from a property texture.
+- StructuralMetadata: Fix matrix property attributes never returning, normalized property attributes being normalized twice, property textures without a "texCoord" failing to read, and default values for properties missing from a property texture.
+- StructuralMetadata: Fix 64 bit integer "no data" values, default values, enums, and array and string offsets.
+- StructuralMetadata, MeshFeatures: Fix the texture wrap mode being ignored when reading property and feature ID textures.
+- GLTFStructuralMetadataExtension: Fix relative "schemaUri" values failing to load when the glTF has no base path, and credentials not being sent for "use-credentials".
+- GLTFStructuralMetadataExtension, GLTFMeshFeaturesExtension: Fix errors for glTF files without meshes.
 - MeshFeatures: Fix feature ID textures returning incorrect ids when feature ids read different numbers of channels.
 
 ## [0.5.4] - 2026.11.03
