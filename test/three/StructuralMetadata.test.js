@@ -26,6 +26,19 @@ describe( 'StructuralMetadata', () => {
 
 	} );
 
+	it( 'should return an empty string for unknown enum values.', () => {
+
+		const metadata = createTableMetadata(
+			{ kind: { type: 'ENUM', enumType: 'kind' } },
+			{ kind: new Uint8Array( [ 0, 5 ] ) },
+			{ kind: { valueType: 'UINT8', values: [ { name: 'A', value: 0 } ] } },
+		);
+
+		expect( metadata.getPropertyTableData( 0, 0 ).kind ).toBe( 'A' );
+		expect( metadata.getPropertyTableData( 0, 1 ).kind ).toBe( '' );
+
+	} );
+
 	it( 'should include data for falsy property values.', () => {
 
 		const classes = { test: { properties: { value: { type: 'SCALAR', componentType: 'UINT8' } } } };
