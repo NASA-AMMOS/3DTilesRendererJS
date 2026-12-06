@@ -127,7 +127,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 			const property = properties[ name ];
 			const texture = textures[ property.index ];
 			getTexCoord( geometry, property.texCoord, barycoord, indices, _uv );
-			getTexelIndices( _uv, texture.image.width, texture.image.height, _srcPixel );
+			getTexelIndices( _uv, texture, _srcPixel );
 			_dstPixel.set( i, 0 );
 
 			TextureReadUtility.renderPixelToTarget( texture, _srcPixel, _dstPixel );
