@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - PNTSLoader: Fix oct encoded point normals being read from the "NORMAL" feature table semantic instead of "NORMAL_OCT16P", which left tiles that use the encoded form without normals.
 - StructuralMetadata, MeshFeatures: Fix the texture wrap mode being ignored when reading property and feature ID textures.
 - PlayCanvas TilesRenderer: Fix errors logged for tiles that finish loading after the application is destroyed.
+- StructuralMetadata: Fix "noData" values never matching normalized or scaled properties, "noData" and default values of array properties being applied per element, and vector and matrix default values returning undefined.
 - WMSCapabilitiesLoader: Fix bounding boxes parsed as NaN for WMS 1.1.1, EPSG:4326 bounds in latitude, longitude order, and incorrect EPSG:3857 bounds.
 - StructuralMetadata: Fix matrix property attributes never returning, the property attribute range check never running, and normalized property attributes being normalized twice.
 - GeoJSONImageSource: Fix errors thrown for features with a null "geometry" or "properties".

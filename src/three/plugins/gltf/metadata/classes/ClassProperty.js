@@ -4,7 +4,7 @@ import {
 	getField,
 	isNumericType,
 	resolveDefaultElement,
-	resolveNoData,
+	isNoData,
 	resolveDefault,
 } from '../utilities/ClassPropertyHelpers.js';
 
@@ -80,10 +80,10 @@ export class ClassProperty {
 
 	}
 
-	// converts any instances of no data to the default value
-	resolveNoData( target ) {
+	// returns whether the given raw value is the "no data" value
+	isNoData( target ) {
 
-		return resolveNoData( this, target );
+		return isNoData( this, target );
 
 	}
 

@@ -206,14 +206,19 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 
 				}
 
-				// scale the numeric values
-				target[ i ] = property.adjustValueScaleOffset( target[ i ] );
-
 				// convert to enum strings - no data enum values are stored as strings
 				target[ i ] = property.resolveEnumsToStrings( target[ i ] );
 
-				// resolve to default values
-				target[ i ] = property.resolveNoData( target[ i ] );
+				// resolve no data values to the default, which is not scaled, or scale the numeric values
+				if ( property.isNoData( target[ i ] ) ) {
+
+					target[ i ] = property.resolveDefault( target[ i ] );
+
+				} else {
+
+					target[ i ] = property.adjustValueScaleOffset( target[ i ] );
+
+				}
 
 			}
 
