@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - StructuralMetadata, MeshFeatures: Fix the texture wrap mode being ignored when reading property and feature ID textures.
 - PlayCanvas TilesRenderer: Fix errors logged for tiles that finish loading after the application is destroyed.
 - WMSCapabilitiesLoader: Fix bounding boxes parsed as NaN for WMS 1.1.1, EPSG:4326 bounds in latitude, longitude order, and incorrect EPSG:3857 bounds.
+- StructuralMetadata: Fix matrix property attributes never returning, the property attribute range check never running, and normalized property attributes being normalized twice.
 - GeoJSONImageSource: Fix errors thrown for features with a null "geometry" or "properties".
 - TilesRenderer: Fix tile transforms with shear being drawn without it. Tile scenes now have "matrixAutoUpdate" disabled, so call "updateMatrix" after changing a tile scene's position, quaternion, or scale.
 - ImageOverlayPlugin: Fix errors and black tiles when an overlay is added or removed while tiles are loading.
