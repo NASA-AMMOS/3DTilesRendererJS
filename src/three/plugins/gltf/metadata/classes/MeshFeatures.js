@@ -210,6 +210,7 @@ export class MeshFeatures {
 					// TODO: do we need to handle big-endian here?
 					const { channels } = featureId.texture;
 					const data = channels.map( c => buffer[ 4 * i + c ] );
+					readBuffer[ 0 ] = 0;
 					new Uint8Array( readBuffer.buffer ).set( data );
 
 					const value = readBuffer[ 0 ];

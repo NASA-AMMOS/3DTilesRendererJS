@@ -1,4 +1,4 @@
-import { FileLoader } from 'three';
+import { FileLoader, LoaderUtils } from 'three';
 import { StructuralMetadata } from './metadata/classes/StructuralMetadata.js';
 
 const EXT_NAME = 'EXT_structural_metadata';
@@ -100,9 +100,10 @@ export class GLTFStructuralMetadataExtension {
 			// TODO: cache the loaded schema so we can share it and dispose of it when the
 			// extension is no longer available
 			const { manager, path, requestHeader, crossOrigin } = parser.options;
-			const finalUrl = new URL( rootExtension.schemaUri, path ).toString();
+			const finalUrl = LoaderUtils.resolveURL( rootExtension.schemaUri, path );
 			const fileLoader = new FileLoader( manager );
 			fileLoader.setCrossOrigin( crossOrigin );
+			fileLoader.setWithCredentials( crossOrigin === 'use-credentials' );
 			fileLoader.setResponseType( 'json' );
 			fileLoader.setRequestHeader( requestHeader );
 
@@ -132,7 +133,7 @@ export class GLTFStructuralMetadataExtension {
 
 				// check if this object has extension references and use a child-specific version of the extension
 				const { meshes, primitives } = parser.associations.get( child );
-				const primitive = parser.json.meshes[ meshes ]?.primitives[ primitives ];
+				const primitive = parser.json.meshes?.[ meshes ]?.primitives[ primitives ];
 				if ( primitive && primitive.extensions && primitive.extensions[ EXT_NAME ] ) {
 
 					const extension = primitive.extensions[ EXT_NAME ];

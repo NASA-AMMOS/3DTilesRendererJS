@@ -305,7 +305,7 @@ export function normalizeValue( componentType, v ) {
 	switch ( componentType ) {
 
 		case 'INT8': return Math.max( v / 127.0, - 1.0 );
-		case 'INT16': return Math.max( v, 32767.0, - 1.0 );
+		case 'INT16': return Math.max( v / 32767.0, - 1.0 );
 		case 'INT32': return Math.max( v / 2147483647.0, - 1.0 );
 		case 'INT64': return Math.max( Number( v ) / 9223372036854775807.0, - 1.0 ); // eslint-disable-line no-loss-of-precision
 
