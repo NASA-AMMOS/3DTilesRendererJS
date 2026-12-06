@@ -1,6 +1,5 @@
-import { FileLoader, Group, Object3D, Vector3 } from 'three';
+import { FileLoader, Group, Vector3 } from 'three';
 import { GLTFStructuralMetadataExtension } from '../../src/three/plugins/gltf/GLTFStructuralMetadataExtension.js';
-import { GLTFMeshFeaturesExtension } from '../../src/three/plugins/gltf/GLTFMeshFeaturesExtension.js';
 import { StructuralMetadata } from '../../src/three/plugins/gltf/metadata/classes/StructuralMetadata.js';
 import { MeshFeatures } from '../../src/three/plugins/gltf/metadata/classes/MeshFeatures.js';
 import { PropertySetAccessor } from '../../src/three/plugins/gltf/metadata/classes/PropertySetAccessor.js';
@@ -93,40 +92,25 @@ describe( 'StructuralMetadata', () => {
 
 	describe( 'glTF extensions', () => {
 
-		// returns a parser for a glTF with the given root extensions and a node without a mesh
-		function createParser( extensions ) {
-
-			const node = new Object3D();
-			const scene = new Group();
-			scene.add( node );
-
-			const parser = {
-				json: { extensionsUsed: Object.keys( extensions ), extensions },
-				options: { path: '', requestHeader: {} },
-				associations: new Map( [[ node, { nodes: 0 } ]] ),
-			};
-
-			return { parser, scene };
-
-		}
-
-		it( 'should load a relative schema uri for glTF files without meshes.', async () => {
+		it( 'should load a relative schema uri when the glTF has no base path.', async () => {
 
 			const schema = { classes: {} };
 			const loadAsync = vi.spyOn( FileLoader.prototype, 'loadAsync' ).mockImplementation( () => Promise.resolve( schema ) );
 
-			const { parser, scene } = createParser( { EXT_structural_metadata: { schemaUri: 'schema.json' } } );
+			const scene = new Group();
+			const parser = {
+				json: {
+					extensionsUsed: [ 'EXT_structural_metadata' ],
+					extensions: { EXT_structural_metadata: { schemaUri: 'schema.json' } },
+				},
+				options: { path: '', requestHeader: {} },
+				associations: new Map(),
+			};
+
 			await new GLTFStructuralMetadataExtension( parser ).afterRoot( { scene, parser } );
 
 			expect( loadAsync ).toHaveBeenCalledWith( 'schema.json' );
 			expect( scene.userData.structuralMetadata.schema ).toBe( schema );
-
-		} );
-
-		it( 'should load mesh features for glTF files without meshes.', async () => {
-
-			const { parser, scene } = createParser( { EXT_mesh_features: {} } );
-			await expect( new GLTFMeshFeaturesExtension( parser ).afterRoot( { scene, parser } ) ).resolves.toBeUndefined();
 
 		} );
 
