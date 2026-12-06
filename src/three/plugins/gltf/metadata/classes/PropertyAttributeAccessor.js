@@ -91,14 +91,19 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 		}
 
-		// scale the numeric values
-		target = property.adjustValueScaleOffset( target );
-
 		// convert to enum strings - no data enum values are stored as strings
 		target = property.resolveEnumsToStrings( target );
 
-		// resolve to default values
-		target = property.resolveNoData( target );
+		// resolve no data values to the default, which is not scaled, or scale the numeric values
+		if ( property.isNoData( target ) ) {
+
+			target = property.resolveDefault( target );
+
+		} else {
+
+			target = property.adjustValueScaleOffset( target );
+
+		}
 
 		return target;
 

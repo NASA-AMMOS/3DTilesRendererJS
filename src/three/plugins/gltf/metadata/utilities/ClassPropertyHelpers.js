@@ -150,11 +150,13 @@ export function resolveDefault( property, target = null ) {
 	const array = property.array;
 	if ( array ) {
 
+		// the default value of an array property is the full array of values
+		const defaultValue = property.default;
 		target = target && Array.isArray( target ) ? target : [];
-		target.length = property.count;
+		target.length = defaultValue !== null ? defaultValue.length : property.count;
 		for ( let i = 0, l = target.length; i < l; i ++ ) {
 
-			target[ i ] = resolveDefaultElement( property, target[ i ] );
+			target[ i ] = resolveDefaultElement( property, target[ i ], defaultValue !== null ? defaultValue[ i ] : null );
 
 		}
 
@@ -169,9 +171,8 @@ export function resolveDefault( property, target = null ) {
 }
 
 // gets the default value of the given type
-export function resolveDefaultElement( property, target = null ) {
+export function resolveDefaultElement( property, target = null, defaultValue = property.default ) {
 
-	const defaultValue = property.default;
 	const type = property.type;
 
 	target = target || getTypeInstance( property );
@@ -199,11 +200,11 @@ export function resolveDefaultElement( property, target = null ) {
 
 		if ( isMatrixType( type ) ) {
 
-			target.fromArray( defaultValue );
+			return target.fromArray( defaultValue );
 
 		} else if ( isVectorType( type ) ) {
 
-			target.fromArray( defaultValue );
+			return target.fromArray( defaultValue );
 
 		} else {
 
@@ -215,49 +216,45 @@ export function resolveDefaultElement( property, target = null ) {
 
 }
 
-// check for of instances of "no data" in the given target value and adjust them to the
-// default value.
-export function resolveNoData( property, target ) {
+// checks if the given raw value is equal to the "no data" value, which is the full array of
+// values for array properties
+export function isNoData( property, target ) {
 
-	if ( property.noData === null ) {
+	const { noData, type } = property;
+	if ( noData === null ) {
 
-		return target;
+		return false;
 
 	}
 
-	const noData = property.noData;
-	const type = property.type;
-	if ( Array.isArray( target ) ) {
+	if ( property.array ) {
+
+		if ( target.length !== noData.length ) {
+
+			return false;
+
+		}
 
 		for ( let i = 0, l = target.length; i < l; i ++ ) {
 
-			target[ i ] = performResolution( target[ i ] );
+			if ( ! isNoDataEqual( target[ i ], noData[ i ] ) ) {
+
+				return false;
+
+			}
 
 		}
+
+		return true;
 
 	} else {
 
-		target = performResolution( target );
-
-	}
-
-	return target;
-
-	// replace the value with a default if no data is encountered
-	function performResolution( target ) {
-
-		if ( isNoDataEqual( target ) ) {
-
-			target = resolveDefaultElement( property, target );
-
-		}
-
-		return target;
+		return isNoDataEqual( target, noData );
 
 	}
 
 	// checks if the given value is equal to the no data value
-	function isNoDataEqual( value ) {
+	function isNoDataEqual( value, noData ) {
 
 		if ( isMatrixType( type ) ) {
 
