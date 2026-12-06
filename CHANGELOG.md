@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - WMSCapabilitiesLoader: Fix bounding boxes parsed as NaN for WMS 1.1.1, EPSG:4326 bounds in latitude, longitude order, and incorrect EPSG:3857 bounds.
 - GeoJSONImageSource: Fix errors thrown for features with a null "geometry" or "properties".
 - TilesRenderer: Fix tile transforms with shear being drawn without it. Tile scenes now have "matrixAutoUpdate" disabled, so call "updateMatrix" after changing a tile scene's position, quaternion, or scale.
+- StructuralMetadata: Fix unknown enum values throwing, and 64 bit integer "no data" values, default values, enums, and array and string offsets.
 - ImageOverlayPlugin: Fix errors and black tiles when an overlay is added or removed while tiles are loading.
 
 ## [0.5.4] - 2026.11.03
