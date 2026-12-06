@@ -14,6 +14,13 @@ export function getField( object, key, def ) {
 
 }
 
+// returns the element at the given index if the value is an array, such as a per component offset
+function getElement( value, index ) {
+
+	return Array.isArray( value ) ? value[ index ] : value;
+
+}
+
 // checks the structural metadata type
 export function isNumericType( type ) {
 
@@ -330,35 +337,36 @@ export function adjustValueScaleOffset( property, target ) {
 		normalized,
 	} = property;
 
+	// offset and scale are arrays with a value per array element and per vector or matrix component
 	if ( Array.isArray( target ) ) {
 
 		for ( let i = 0, l = target.length; i < l; i ++ ) {
 
-			target[ i ] = adjustFromType( target[ i ] );
+			target[ i ] = adjustFromType( target[ i ], getElement( offset, i ), getElement( scale, i ) );
 
 		}
 
 	} else {
 
-		target = adjustFromType( target );
+		target = adjustFromType( target, offset, scale );
 
 	}
 
 	return target;
 
-	function adjustFromType( value ) {
+	function adjustFromType( value, offset, scale ) {
 
 		if ( isMatrixType( type ) ) {
 
-			value = adjustMatrix( value );
+			value = adjustMatrix( value, offset, scale );
 
 		} else if ( isVectorType( type ) ) {
 
-			value = adjustVector( value );
+			value = adjustVector( value, offset, scale );
 
 		} else {
 
-			value = adjustScalar( value );
+			value = adjustScalar( value, offset, scale );
 
 		}
 
@@ -366,22 +374,24 @@ export function adjustValueScaleOffset( property, target ) {
 
 	}
 
-	function adjustVector( value ) {
+	function adjustVector( value, offset, scale ) {
 
-		value.x = adjustScalar( value.x );
-		value.y = adjustScalar( value.y );
-		if ( 'z' in value ) value.z = adjustScalar( value.z );
-		if ( 'w' in value ) value.w = adjustScalar( value.w );
+		for ( let i = 0, l = typeToComponentCount( type ); i < l; i ++ ) {
+
+			value.setComponent( i, adjustScalar( value.getComponent( i ), getElement( offset, i ), getElement( scale, i ) ) );
+
+		}
+
 		return value;
 
 	}
 
-	function adjustMatrix( value ) {
+	function adjustMatrix( value, offset, scale ) {
 
 		const elements = value.elements;
 		for ( let i = 0, l = elements.length; i < l; i ++ ) {
 
-			elements[ i ] = adjustScalar( elements[ i ] );
+			elements[ i ] = adjustScalar( elements[ i ], getElement( offset, i ), getElement( scale, i ) );
 
 		}
 
@@ -389,7 +399,7 @@ export function adjustValueScaleOffset( property, target ) {
 
 	}
 
-	function adjustScalar( value ) {
+	function adjustScalar( value, offset, scale ) {
 
 		if ( normalized ) {
 
