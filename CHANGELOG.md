@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
 
 ### Fixed
+- StructuralMetadata: Fix the types of result targets, which were typed as textures, and add the single property table types.
 - decodeOctNormal: Fix the encoded value range so the largest 8 bit value maps exactly to the axis aligned normal instead of 255 / 256 of it.
 - PNTSLoader: Fix oct encoded point normals being read from the "NORMAL" feature table semantic instead of "NORMAL_OCT16P", which left tiles that use the encoded form without normals.
 - PlayCanvas TilesRenderer: Fix errors logged for tiles that finish loading after the application is destroyed.

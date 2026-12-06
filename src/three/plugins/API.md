@@ -1897,7 +1897,7 @@ async getPropertyTextureDataAsync(
 	triangle: number,
 	barycoord: Vector3,
 	target = []: Array
-): Array
+): Promise<Array>
 ```
 
 Returns the same data as `getPropertyTextureData` but performs texture reads
