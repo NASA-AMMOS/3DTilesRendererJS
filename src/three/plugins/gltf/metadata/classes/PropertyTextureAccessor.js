@@ -24,7 +24,7 @@ class PropertyTextureClassProperty extends ClassProperty {
 
 		this.channels = getField( textureProperty, 'channels', [ 0 ] );
 		this.index = getField( textureProperty, 'index', null );
-		this.texCoord = getField( textureProperty, 'texCoord', null );
+		this.texCoord = getField( textureProperty, 'texCoord', 0 );
 		this.valueLength = Math.max( typeToComponentCount( this.type ), 1 );
 
 	}

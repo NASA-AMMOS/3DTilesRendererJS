@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { StructuralMetadata } from '../../src/three/plugins/gltf/metadata/classes/StructuralMetadata.js';
 import { MeshFeatures } from '../../src/three/plugins/gltf/metadata/classes/MeshFeatures.js';
+import { PropertySetAccessor } from '../../src/three/plugins/gltf/metadata/classes/PropertySetAccessor.js';
 import { TextureReadUtility } from '../../src/three/plugins/gltf/metadata/utilities/TextureReadUtility.js';
 
 // creates structural metadata with a two row property table of the given class properties, where
@@ -126,6 +127,18 @@ describe( 'StructuralMetadata', () => {
 
 	} );
 
+	describe( 'property sets', () => {
+
+		it( 'should include data for falsy property values.', () => {
+
+			const classes = { test: { properties: { value: { type: 'SCALAR', componentType: 'UINT8' } } } };
+			const accessor = new PropertySetAccessor( { class: 'test', properties: { value: 0 } }, classes );
+			expect( accessor.includesData( 'value' ) ).toBe( true );
+
+		} );
+
+	} );
+
 	describe( 'property attributes', () => {
 
 		it( 'should read matrix values and throw for ids outside of the attribute.', () => {
@@ -172,6 +185,21 @@ describe( 'StructuralMetadata', () => {
 
 			const metadata = new StructuralMetadata( definition, [], [], { propertyTextures: [ 0 ] }, { geometry: createGeometry() } );
 			expect( metadata.getPropertyTextureData( 0, new Vector3( 1, 0, 0 ) )[ 0 ].vector ).toEqual( new Vector3( 1, 2, 3 ) );
+
+		} );
+
+		it( 'should read property textures that use the default texture coordinate set.', () => {
+
+			vi.spyOn( TextureReadUtility, 'readData' ).mockImplementation( buffer => buffer.set( [ 7, 0, 0, 0 ] ) );
+
+			const definition = {
+				schema: { classes: { test: { properties: { value: { type: 'SCALAR', componentType: 'UINT8' } } } } },
+				propertyTextures: [ { class: 'test', properties: { value: { index: 0 } } } ],
+			};
+
+			const texture = { image: { width: 1, height: 1 } };
+			const metadata = new StructuralMetadata( definition, [ texture ], [], { propertyTextures: [ 0 ] }, { geometry: createGeometry() } );
+			expect( metadata.getPropertyTextureData( 0, new Vector3( 1, 0, 0 ) )[ 0 ].value ).toBe( 7 );
 
 		} );
 
