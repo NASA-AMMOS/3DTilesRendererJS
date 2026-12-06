@@ -42,16 +42,8 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 	getPropertyValue( name, id, geometry, target = null ) {
 
-		// NOTE: arrays are not supported via attribute accessors
-		if ( id >= this.count ) {
-
-			throw new Error( 'PropertyAttributeAccessor: Requested index is outside the range of the buffer.' );
-
-		}
-
 		// use a default of the texture accessor definition does not include the value
 		const property = this.properties[ name ];
-		const type = property.type;
 		if ( ! property ) {
 
 			throw new Error( 'PropertyAttributeAccessor: Requested class property does not exist.' );
@@ -62,15 +54,23 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 		}
 
+		// NOTE: arrays are not supported via attribute accessors
+		const type = property.type;
+		const attribute = geometry.getAttribute( property.attribute.toLowerCase() );
+		if ( id >= attribute.count ) {
+
+			throw new Error( 'PropertyAttributeAccessor: Requested index is outside the range of the buffer.' );
+
+		}
+
 		// initialize the array
 		target = property.shapeToProperty( target );
 
 		// Read the data values from the attribute
-		const attribute = geometry.getAttribute( property.attribute.toLowerCase() );
 		if ( isMatrixType( type ) ) {
 
 			const elements = target.elements;
-			for ( let i = 0, l = elements.length; i < l; i < l ) {
+			for ( let i = 0, l = elements.length; i < l; i ++ ) {
 
 				elements[ i ] = attribute.getComponent( id, i );
 
@@ -91,14 +91,19 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 		}
 
-		// scale the numeric values
-		target = property.adjustValueScaleOffset( target );
-
 		// convert to enum strings - no data enum values are stored as strings
 		target = property.resolveEnumsToStrings( target );
 
-		// resolve to default values
-		target = property.resolveNoData( target );
+		// resolve no data values to the default, which is not scaled, or scale the numeric values
+		if ( property.isNoData( target ) ) {
+
+			target = property.resolveDefault( target );
+
+		} else {
+
+			target = property.adjustValueScaleOffset( target );
+
+		}
 
 		return target;
 
