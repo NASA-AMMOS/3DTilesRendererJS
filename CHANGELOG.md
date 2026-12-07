@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - GLTFStructuralMetadataExtension: Fix relative "schemaUri" values failing to load when the glTF has no base path, and credentials not being sent for "use-credentials".
 - MeshFeatures: Fix feature ID textures returning incorrect ids when feature ids read different numbers of channels.
 - StructuralMetadata: Fix unknown enum values throwing instead of returning an empty string.
+- EnvironmentControls, GlobeControls: Fix the camera jittering and drifting off target when zooming slowly, caused by floating point error in the camera rotation growing each frame.
 
 ## [0.5.4] - 2026.11.03
 ### Added
