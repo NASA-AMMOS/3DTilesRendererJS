@@ -2,6 +2,7 @@ import { getUrlExtension } from '../utilities/urlExtension.js';
 import { LRUCache } from '../utilities/LRUCache.js';
 import { PriorityQueue } from '../utilities/PriorityQueue.js';
 import { DownloadPriorityQueue } from '../utilities/DownloadPriorityQueue.js';
+import { ResourceTrackerBase } from '../utilities/ResourceTrackerBase.js';
 import { runTraversal } from './traverseFunctions.js';
 import { UNLOADED, QUEUED, LOADING, PARSING, LOADED, FAILED } from '../constants.js';
 import { throttle } from '../utilities/throttle.js';
@@ -485,6 +486,13 @@ export class TilesRendererBase {
 		 * @type {LRUCache}
 		 */
 		this.lruCache = DEFAULT_LRU_CACHE;
+
+		/**
+		 * Tracks the resources held by each tile, like geometry and textures, which are disposed when the tile
+		 * is disposed. Plugins can track additional resources against a tile.
+		 * @type {ResourceTrackerBase}
+		 */
+		this.resourceTracker = new ResourceTrackerBase();
 
 		this.downloadQueue = DEFAULT_DOWNLOAD_QUEUE;
 
@@ -1101,9 +1109,9 @@ export class TilesRendererBase {
 	}
 
 	// Overrideable
-	calculateBytesUsed( scene, tile ) {
+	calculateBytesUsed( tile, scene ) {
 
-		return 0;
+		return this.resourceTracker.getBytes( tile );
 
 	}
 
@@ -1176,6 +1184,8 @@ export class TilesRendererBase {
 			} );
 
 		}
+
+		this.resourceTracker.releaseAll( tile );
 
 	}
 

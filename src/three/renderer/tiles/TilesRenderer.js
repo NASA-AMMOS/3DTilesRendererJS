@@ -17,7 +17,7 @@ import {
 import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
-import { estimateBytesUsed } from '../utils/MemoryUtils.js';
+import { ResourceTracker } from '../utils/ResourceTracker.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -133,7 +133,7 @@ export class TilesRenderer extends TilesRendererBase {
 		this.cameraMap = new Map();
 		this.cameraInfo = [];
 		this._upRotationMatrix = new Matrix4();
-		this._bytesUsed = new WeakMap();
+		this.resourceTracker = new ResourceTracker();
 
 		// flag indicating whether frustum culling should be disabled
 		this._autoDisableRendererCulling = true;
@@ -644,9 +644,6 @@ export class TilesRenderer extends TilesRendererBase {
 		tile.engineData.transform = transform;
 		tile.engineData.transformInverse = transformInverse;
 		tile.engineData.boundingVolume = boundingVolume;
-		tile.engineData.geometry = null;
-		tile.engineData.materials = null;
-		tile.engineData.textures = null;
 
 		// Set "toJSON" to return "null" to avoid cyclic references
 		tile.toJSON = tileToJSON;
@@ -833,33 +830,46 @@ export class TilesRenderer extends TilesRendererBase {
 		} );
 		updateFrustumCulled( scene, ! this.autoDisableRendererCulling );
 
-		// collect all original geometries, materials, etc to be disposed of later
-		const materials = [];
-		const geometry = [];
-		const textures = [];
+		// track all original geometries, materials, etc to be disposed of with the tile. If a new request has
+		// already started then track them with a temporary owner so releasing them doesn't affect the new request.
+		const { resourceTracker } = this;
+		const owner = abortSignal.aborted ? {} : tile;
 		scene.traverse( c => {
 
 			if ( c.geometry ) {
 
-				geometry.push( c.geometry );
+				resourceTracker.track( owner, c.geometry );
 
 			}
 
 			if ( c.material ) {
 
 				const material = c.material;
-				materials.push( c.material );
+				resourceTracker.track( owner, material );
 
 				for ( const key in material ) {
 
 					const value = material[ key ];
 					if ( value && value.isTexture ) {
 
-						textures.push( value );
+						resourceTracker.track( owner, value );
 
 					}
 
 				}
+
+			}
+
+			const { meshFeatures, structuralMetadata } = c.userData;
+			if ( meshFeatures ) {
+
+				resourceTracker.track( owner, meshFeatures );
+
+			}
+
+			if ( structuralMetadata ) {
+
+				resourceTracker.track( owner, structuralMetadata );
 
 			}
 
@@ -868,30 +878,11 @@ export class TilesRenderer extends TilesRendererBase {
 		// exit early if a new request has already started
 		if ( abortSignal.aborted ) {
 
-			// dispose of any image bitmaps that have been opened.
-			// TODO: share this code with the "disposeTile" code below, possibly allow for the tiles
-			// renderer base to trigger a disposal of unneeded data
-			for ( let i = 0, l = textures.length; i < l; i ++ ) {
-
-				const texture = textures[ i ];
-
-				if ( texture.image instanceof ImageBitmap ) {
-
-					texture.image.close();
-
-				}
-
-				texture.dispose();
-
-			}
-
+			resourceTracker.releaseAll( owner );
 			return;
 
 		}
 
-		engineData.materials = materials;
-		engineData.geometry = geometry;
-		engineData.textures = textures;
 		engineData.scene = scene;
 		engineData.metadata = metadata;
 
@@ -906,56 +897,7 @@ export class TilesRenderer extends TilesRendererBase {
 		const engineData = tile.engineData;
 		if ( engineData.scene ) {
 
-			const materials = engineData.materials;
-			const geometry = engineData.geometry;
-			const textures = engineData.textures;
 			const parent = engineData.scene.parent;
-
-			// dispose of any textures required by the mesh features extension
-			// TODO: these are being discarded here to remove the image bitmaps -
-			// can this be handled in another way? Or more generically?
-			engineData.scene.traverse( child => {
-
-				if ( child.userData.meshFeatures ) {
-
-					child.userData.meshFeatures.dispose();
-
-				}
-
-				if ( child.userData.structuralMetadata ) {
-
-					child.userData.structuralMetadata.dispose();
-
-				}
-
-			} );
-
-			for ( let i = 0, l = geometry.length; i < l; i ++ ) {
-
-				geometry[ i ].dispose();
-
-			}
-
-			for ( let i = 0, l = materials.length; i < l; i ++ ) {
-
-				materials[ i ].dispose();
-
-			}
-
-			for ( let i = 0, l = textures.length; i < l; i ++ ) {
-
-				const texture = textures[ i ];
-
-				if ( texture.image instanceof ImageBitmap ) {
-
-					texture.image.close();
-
-				}
-
-				texture.dispose();
-
-			}
-
 			if ( parent ) {
 
 				parent.remove( engineData.scene );
@@ -963,9 +905,6 @@ export class TilesRenderer extends TilesRendererBase {
 			}
 
 			engineData.scene = null;
-			engineData.materials = null;
-			engineData.textures = null;
-			engineData.geometry = null;
 			engineData.metadata = null;
 
 		}
@@ -1026,19 +965,6 @@ export class TilesRenderer extends TilesRendererBase {
 		}
 
 		super.setTileVisible( tile, visible );
-
-	}
-
-	calculateBytesUsed( tile, scene ) {
-
-		const bytesUsed = this._bytesUsed;
-		if ( ! bytesUsed.has( tile ) && scene ) {
-
-			bytesUsed.set( tile, estimateBytesUsed( scene ) );
-
-		}
-
-		return bytesUsed.get( tile ) ?? null;
 
 	}
 

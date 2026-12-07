@@ -76,6 +76,7 @@ export class BatchedTilesPlugin {
 		this.arrayTarget = null;
 		this.tiles = null;
 		this._tileToInstanceId = new Map();
+		this._bytesUsed = new Map();
 
 	}
 
@@ -205,6 +206,13 @@ export class BatchedTilesPlugin {
 	disposeTile( tile ) {
 
 		this.removeSceneFromBatchedMesh( tile );
+		this._bytesUsed.delete( tile );
+
+	}
+
+	calculateBytesUsed( tile ) {
+
+		return this._bytesUsed.get( tile ) || 0;
 
 	}
 
@@ -397,24 +405,14 @@ export class BatchedTilesPlugin {
 			} );
 
 
-			// discard all data if the option is set
-			// TODO: this would be best done in a more general way
+			// discard all data if the option is set, keeping the original memory size as an estimate of
+			// the batched copy
 			if ( this.discardOriginalContent ) {
 
-				tile.engineData.textures.forEach( tex => {
-
-					if ( tex.image instanceof ImageBitmap ) {
-
-						tex.image.close();
-
-					}
-
-				} );
-
+				const { resourceTracker } = this.tiles;
+				this._bytesUsed.set( tile, resourceTracker.getBytes( tile ) );
+				resourceTracker.releaseAll( tile );
 				tile.engineData.scene = null;
-				tile.engineData.materials = [];
-				tile.engineData.geometries = [];
-				tile.engineData.textures = [];
 
 			}
 

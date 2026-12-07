@@ -1,6 +1,7 @@
 import { LRUCache } from '../utilities/LRUCache.js';
 import { PriorityQueue } from '../utilities/PriorityQueue.js';
 import { DownloadPriorityQueue } from '../utilities/DownloadPriorityQueue.js';
+import { ResourceTrackerBase } from '../utilities/ResourceTrackerBase.js';
 import { Tile } from './Tile.js';
 import { Tileset } from './Tileset.js';
 
@@ -46,6 +47,7 @@ export class TilesRendererBase<TEventMap extends TilesRendererBaseEventMap = Til
 	fetchOptions : RequestInit;
 
 	lruCache : LRUCache;
+	resourceTracker : ResourceTrackerBase;
 	parseQueue : PriorityQueue;
 	downloadQueue : DownloadPriorityQueue;
 	processNodeQueue: PriorityQueue;
