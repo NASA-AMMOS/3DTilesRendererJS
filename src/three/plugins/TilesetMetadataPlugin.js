@@ -8,7 +8,8 @@ import {
 
 /**
  * Plugin that reads the 3D Tiles 1.1 metadata stored in tileset JSON: tileset, tile, content and
- * group metadata conforming to the tileset's metadata schema. Values are resolved against the
+ * group metadata conforming to the tileset's metadata schema. Group metadata is returned merged
+ * with the content metadata by `getContentMetadata`. Values are resolved against the
  * schema class definitions, applying "noData", "default", "normalized", "offset", and "scale".
  * Vectors and matrices are returned as three.js vectors and matrices, and enums as their names.
  * Missing values without a "default" resolve to the type's zero value, like the glTF metadata
@@ -34,7 +35,7 @@ export class TilesetMetadataPlugin {
 		this.name = 'TILESET_METADATA_PLUGIN';
 		this.tiles = null;
 
-		// tileset root tile -> { tileset, schema, classes }
+		// tileset root tile -> { tileset, classes }
 		this._tilesets = new Map();
 		this._onLoadTileset = ( { tileset, url } ) => this._registerTileset( tileset, url );
 
@@ -63,7 +64,7 @@ export class TilesetMetadataPlugin {
 	getTilesetMetadata( tile = null, target = {} ) {
 
 		const info = this._getTilesetInfo( tile || this.tiles.root );
-		return this._readEntity( info, info?.tileset.metadata, target );
+		return this._readEntities( info, [ info?.tileset.metadata ], target );
 
 	}
 
@@ -75,51 +76,25 @@ export class TilesetMetadataPlugin {
 	 */
 	getTileMetadata( tile, target = {} ) {
 
-		return this._readEntity( this._getTilesetInfo( tile ), tile.metadata, target );
+		return this._readEntities( this._getTilesetInfo( tile ), [ tile.metadata ], target );
 
 	}
 
 	/**
-	 * Returns the metadata of the tile content at the given index, or `null` if there is none. The index
-	 * selects an entry of `tile.contents` for tiles with multiple contents and is 0 for `tile.content`.
+	 * Returns the metadata of the tile's content merged on top of the metadata of the group the content
+	 * belongs to, or `null` if there is neither.
+	 * @warn Group values are shadowed by content values for properties with the same name.
 	 * @param {Tile} tile
-	 * @param {number} [index=0]
 	 * @param {Object} [target={}] - Object to store the property values in.
 	 * @returns {Object|null}
 	 */
-	getContentMetadata( tile, index = 0, target = {} ) {
-
-		const content = getContent( tile, index );
-		return this._readEntity( this._getTilesetInfo( tile ), content?.metadata, target );
-
-	}
-
-	/**
-	 * Returns the metadata of the group that the tile content at the given index belongs to, or `null` if
-	 * there is none.
-	 * @param {Tile} tile
-	 * @param {number} [index=0]
-	 * @param {Object} [target={}] - Object to store the property values in.
-	 * @returns {Object|null}
-	 */
-	getGroupMetadata( tile, index = 0, target = {} ) {
+	getContentMetadata( tile, target = {} ) {
 
 		const info = this._getTilesetInfo( tile );
-		const group = getContent( tile, index )?.group;
+		const content = tile.content;
 		const groups = info?.tileset.groups;
-		return this._readEntity( info, groups && group !== undefined ? groups[ group ] : null, target );
-
-	}
-
-	/**
-	 * Returns the metadata schema of the tileset that the given tile belongs to, or `null` if there is none
-	 * or it has not loaded yet.
-	 * @param {Tile|null} [tile=null] - Defaults to the root tile of the root tileset.
-	 * @returns {Object|null}
-	 */
-	getSchema( tile = null ) {
-
-		return this._getTilesetInfo( tile || this.tiles.root )?.schema || null;
+		const group = groups && content?.group !== undefined ? groups[ content.group ] : null;
+		return this._readEntities( info, [ group, content?.metadata ], target );
 
 	}
 
@@ -145,7 +120,6 @@ export class TilesetMetadataPlugin {
 
 		const info = {
 			tileset,
-			schema: null,
 			classes: null,
 		};
 		this._tilesets.set( tileset.root, info );
@@ -208,40 +182,51 @@ export class TilesetMetadataPlugin {
 
 	}
 
-	_readEntity( info, entity, target ) {
+	// reads the given metadata entities into the target, returning null if none have a known class.
+	// Properties of later entities take precedence over properties of earlier ones with the same name.
+	_readEntities( info, entities, target ) {
 
-		const classProperties = info?.classes?.[ entity?.class ];
-		if ( ! classProperties ) {
+		const properties = {};
+		const values = {};
+		let found = false;
+		for ( const entity of entities ) {
+
+			const classProperties = info?.classes?.[ entity?.class ];
+			if ( ! classProperties ) {
+
+				continue;
+
+			}
+
+			found = true;
+
+			const entityValues = entity.properties || {};
+			for ( const name in classProperties ) {
+
+				properties[ name ] = classProperties[ name ];
+				values[ name ] = entityValues[ name ];
+
+			}
+
+		}
+
+		if ( ! found ) {
 
 			return null;
 
 		}
 
-		initializeFromClass( classProperties, target );
+		initializeFromClass( properties, target );
 
-		const values = entity.properties || {};
-		for ( const name in classProperties ) {
+		for ( const name in properties ) {
 
-			target[ name ] = readValue( classProperties[ name ], values[ name ], target[ name ] );
+			target[ name ] = readValue( properties[ name ], values[ name ], target[ name ] );
 
 		}
 
 		return target;
 
 	}
-
-}
-
-// returns the content at the given index, supporting both "content" and "contents"
-function getContent( tile, index ) {
-
-	if ( tile.contents ) {
-
-		return tile.contents[ index ] || null;
-
-	}
-
-	return index === 0 ? tile.content || null : null;
 
 }
 
@@ -265,7 +250,6 @@ function setSchema( info, schema ) {
 
 	}
 
-	info.schema = schema;
 	info.classes = classes;
 
 }

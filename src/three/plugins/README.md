@@ -89,7 +89,7 @@ tilesRenderer.registerPlugin( new CesiumIonAuthPlugin( {
 
 ## Tileset Metadata Plugin
 
-Reads the 3D Tiles 1.1 metadata stored in the tileset JSON (tileset, tile, content, and group metadata) and resolves the values against the tileset's metadata schema, applying "noData", "default", "normalized", "offset", and "scale":
+Reads the 3D Tiles 1.1 metadata stored in the tileset JSON (tileset, tile, content, and group metadata) and resolves the values against the tileset's metadata schema, applying "noData", "default", "normalized", "offset", and "scale". Content metadata is returned merged on top of the metadata of the content's group:
 
 ```js
 const metadata = new TilesetMetadataPlugin();

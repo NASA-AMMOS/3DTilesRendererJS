@@ -203,14 +203,52 @@ describe( 'TilesetMetadataPlugin', () => {
 		expect( metadata.getTileMetadata( single ) ).toEqual( { population: 18 } );
 		expect( metadata.getTileMetadata( multiple ) ).toBe( null );
 
-		expect( metadata.getContentMetadata( single ) ).toEqual( { vertices: 1032 } );
-		expect( metadata.getContentMetadata( multiple, 1 ) ).toEqual( { vertices: 2048 } );
-		expect( metadata.getContentMetadata( multiple, 2 ) ).toBe( null );
-		expect( metadata.getGroupMetadata( single ) ).toEqual( { color: new Vector3( 64, 255, 64 ) } );
-		expect( metadata.getGroupMetadata( multiple, 0 ) ).toEqual( { color: new Vector3( 64, 64, 255 ) } );
+		// content metadata is merged on top of the group metadata
+		expect( metadata.getContentMetadata( single ) ).toEqual( { color: new Vector3( 64, 255, 64 ), vertices: 1032 } );
+		expect( metadata.getContentMetadata( tiles.root ) ).toBe( null );
 
-		expect( metadata.getSchema().id ).toBe( 'granularities' );
+		// multiple contents are not supported yet
+		expect( metadata.getContentMetadata( multiple ) ).toBe( null );
+
 		expect( metadata.getStatistics() ).toEqual( { classes: { tile: { count: 2 } } } );
+
+	} );
+
+	it( 'should shadow group values with content values of the same name.', async () => {
+
+		const schema = {
+			classes: {
+				group: { properties: { name: { type: 'STRING' }, layer: { type: 'SCALAR', componentType: 'UINT8' } } },
+				content: { properties: { name: { type: 'STRING' }, vertices: { type: 'SCALAR', componentType: 'UINT32' } } },
+			},
+		};
+		const groups = [ { class: 'group', properties: { name: 'group', layer: 2 } } ];
+		const root = {
+			boundingVolume: { box: BOX },
+			geometricError: 5,
+			children: [
+				{
+					boundingVolume: { box: BOX },
+					geometricError: 0,
+					content: { uri: 'a.glb', group: 0, metadata: { class: 'content', properties: { name: 'content', vertices: 12 } } },
+				},
+				{
+					boundingVolume: { box: BOX },
+					geometricError: 0,
+					content: { uri: 'b.glb', group: 0 },
+				},
+			],
+		};
+
+		const metadata = new TilesetMetadataPlugin();
+		const tiles = await loadTileset( { 'tileset.json': createTileset( { schema, groups }, undefined, root ) }, [ metadata ] );
+		preprocessAll( tiles );
+
+		const [ withMetadata, groupOnly ] = tiles.root.children;
+		expect( metadata.getContentMetadata( withMetadata ) ).toEqual( { name: 'content', layer: 2, vertices: 12 } );
+
+		// content with a group and no metadata of its own
+		expect( metadata.getContentMetadata( groupOnly ) ).toEqual( { name: 'group', layer: 2 } );
 
 	} );
 
@@ -284,11 +322,11 @@ describe( 'TilesetMetadataPlugin', () => {
 		await loadTileset(
 			{ 'tileset.json': tileset, 'schemas/full.json': FULL_SCHEMA },
 			[ metadata ],
-			() => Boolean( metadata.getSchema() ),
+			() => metadata.getTilesetMetadata() !== null,
 		);
 
-		expect( metadata.getSchema().id ).toBe( 'full' );
 		expect( metadata.getTilesetMetadata().flag ).toBe( true );
+		expect( metadata.getTilesetMetadata().name ).toBe( 'unnamed' );
 
 	} );
 
@@ -315,7 +353,6 @@ describe( 'TilesetMetadataPlugin', () => {
 		const externalRoot = tiles.root.children[ 0 ];
 		expect( metadata.getTileMetadata( externalRoot ) ).toEqual( { floors: 4 } );
 		expect( metadata.getTilesetMetadata( externalRoot ) ).toEqual( { floors: 3 } );
-		expect( metadata.getSchema( externalRoot ).id ).toBe( 'external' );
 		expect( metadata.getTilesetMetadata() ).toEqual( { author: 'Someone' } );
 
 	} );
@@ -325,8 +362,13 @@ describe( 'TilesetMetadataPlugin', () => {
 		const tiles = await loadTileset( { 'tileset.json': GRANULARITIES_TILESET }, [] );
 		preprocessAll( tiles );
 
+		// one warning for the tileset and one per tile with metadata
 		const messages = warn.mock.calls.map( args => args[ 0 ] );
-		expect( messages.filter( m => /requires? the TilesetMetadataPlugin/.test( m ) ) ).toHaveLength( 8 );
+		expect( messages.filter( m => /TilesetMetadataPlugin/.test( m ) ) ).toEqual( [
+			'TilesRenderer: Tileset metadata requires the TilesetMetadataPlugin.',
+			'TilesRenderer: Tile metadata requires the TilesetMetadataPlugin.',
+			'TilesRenderer: Tile metadata requires the TilesetMetadataPlugin.',
+		] );
 
 		warn.mockClear();
 		const withPlugin = await loadTileset( { 'tileset.json': GRANULARITIES_TILESET }, [ new TilesetMetadataPlugin() ] );

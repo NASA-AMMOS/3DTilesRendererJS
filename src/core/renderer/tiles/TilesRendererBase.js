@@ -1329,23 +1329,11 @@ export class TilesRendererBase {
 
 		}
 
-		// metadata is read by the TilesetMetadataPlugin
-		const readsMetadata = Boolean( this.getPluginByName( 'TILESET_METADATA_PLUGIN' ) );
-		if ( tile.metadata && ! readsMetadata ) {
+		// tile and content metadata is read by the TilesetMetadataPlugin
+		const hasMetadata = tile.metadata || tile.content?.metadata || tile.content?.group !== undefined;
+		if ( hasMetadata && ! this.getPluginByName( 'TILESET_METADATA_PLUGIN' ) ) {
 
 			console.warn( 'TilesRenderer: Tile metadata requires the TilesetMetadataPlugin.' );
-
-		}
-
-		if ( tile.content?.metadata && ! readsMetadata ) {
-
-			console.warn( 'TilesRenderer: Content metadata requires the TilesetMetadataPlugin.' );
-
-		}
-
-		if ( tile.content?.group !== undefined && ! readsMetadata ) {
-
-			console.warn( 'TilesRenderer: Content groups require the TilesetMetadataPlugin.' );
 
 		}
 
@@ -1544,28 +1532,10 @@ export class TilesRendererBase {
 		);
 
 		// 3D Tiles 1.1 tileset metadata is read by the TilesetMetadataPlugin
-		const readsMetadata = Boolean( this.getPluginByName( 'TILESET_METADATA_PLUGIN' ) );
-		if ( ( json.schema || json.schemaUri ) && ! readsMetadata ) {
-
-			console.warn( 'TilesRenderer: Metadata schemas require the TilesetMetadataPlugin.' );
-
-		}
-
-		if ( json.metadata && ! readsMetadata ) {
+		const hasMetadata = json.schema || json.schemaUri || json.metadata || json.groups || json.statistics;
+		if ( hasMetadata && ! this.getPluginByName( 'TILESET_METADATA_PLUGIN' ) ) {
 
 			console.warn( 'TilesRenderer: Tileset metadata requires the TilesetMetadataPlugin.' );
-
-		}
-
-		if ( json.groups && ! readsMetadata ) {
-
-			console.warn( 'TilesRenderer: Metadata groups require the TilesetMetadataPlugin.' );
-
-		}
-
-		if ( json.statistics && ! readsMetadata ) {
-
-			console.warn( 'TilesRenderer: Metadata statistics require the TilesetMetadataPlugin.' );
 
 		}
 
