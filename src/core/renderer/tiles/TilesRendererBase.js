@@ -1329,21 +1329,23 @@ export class TilesRendererBase {
 
 		}
 
-		if ( tile.metadata ) {
+		// metadata is read by the TilesetMetadataPlugin
+		const readsMetadata = Boolean( this.getPluginByName( 'TILESET_METADATA_PLUGIN' ) );
+		if ( tile.metadata && ! readsMetadata ) {
 
-			console.warn( 'TilesRenderer: Tile metadata is not supported.' );
-
-		}
-
-		if ( tile.content?.metadata ) {
-
-			console.warn( 'TilesRenderer: Content metadata is not supported.' );
+			console.warn( 'TilesRenderer: Tile metadata requires the TilesetMetadataPlugin.' );
 
 		}
 
-		if ( tile.content?.group !== undefined ) {
+		if ( tile.content?.metadata && ! readsMetadata ) {
 
-			console.warn( 'TilesRenderer: Content groups are not supported.' );
+			console.warn( 'TilesRenderer: Content metadata requires the TilesetMetadataPlugin.' );
+
+		}
+
+		if ( tile.content?.group !== undefined && ! readsMetadata ) {
+
+			console.warn( 'TilesRenderer: Content groups require the TilesetMetadataPlugin.' );
 
 		}
 
@@ -1541,28 +1543,29 @@ export class TilesRendererBase {
 			'TilesRenderer: asset.version is expected to be a 1.x or a compatible version.',
 		);
 
-		// 3D Tiles 1.1 tileset features that are not supported
-		if ( json.schema || json.schemaUri ) {
+		// 3D Tiles 1.1 tileset metadata is read by the TilesetMetadataPlugin
+		const readsMetadata = Boolean( this.getPluginByName( 'TILESET_METADATA_PLUGIN' ) );
+		if ( ( json.schema || json.schemaUri ) && ! readsMetadata ) {
 
-			console.warn( 'TilesRenderer: Metadata schemas are not supported.' );
-
-		}
-
-		if ( json.metadata ) {
-
-			console.warn( 'TilesRenderer: Tileset metadata is not supported.' );
+			console.warn( 'TilesRenderer: Metadata schemas require the TilesetMetadataPlugin.' );
 
 		}
 
-		if ( json.groups ) {
+		if ( json.metadata && ! readsMetadata ) {
 
-			console.warn( 'TilesRenderer: Metadata groups are not supported.' );
+			console.warn( 'TilesRenderer: Tileset metadata requires the TilesetMetadataPlugin.' );
 
 		}
 
-		if ( json.statistics ) {
+		if ( json.groups && ! readsMetadata ) {
 
-			console.warn( 'TilesRenderer: Metadata statistics are not supported.' );
+			console.warn( 'TilesRenderer: Metadata groups require the TilesetMetadataPlugin.' );
+
+		}
+
+		if ( json.statistics && ! readsMetadata ) {
+
+			console.warn( 'TilesRenderer: Metadata statistics require the TilesetMetadataPlugin.' );
 
 		}
 
