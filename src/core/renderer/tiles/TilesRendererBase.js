@@ -339,6 +339,8 @@ const UNSUPPORTED_EXTENSIONS = [
 export const DEFAULT_LRU_CACHE = new LRUCache();
 DEFAULT_LRU_CACHE.unloadPriorityCallback = lruPriorityCallback;
 
+export const DEFAULT_RESOURCE_TRACKER = new ResourceTracker();
+
 export const DEFAULT_DOWNLOAD_QUEUE = new DownloadPriorityQueue();
 DEFAULT_DOWNLOAD_QUEUE.maxJobsPerOrigin = 25;
 DEFAULT_DOWNLOAD_QUEUE.priorityCallback = unifiedPriorityCallback;
@@ -489,10 +491,12 @@ export class TilesRendererBase {
 
 		/**
 		 * Tracks the memory used by each tile, like its geometry and textures, which is released when the tile
-		 * is disposed and used for the LRU cache memory usage. Plugins track their own memory here, too.
+		 * is disposed and used for the LRU cache memory usage. Plugins track their own memory here, too. Shared
+		 * between renderers by default, like the LRU cache.
+		 * @note Cannot be replaced once `update()` has been called for the first time.
 		 * @type {ResourceTracker}
 		 */
-		this.resourceTracker = new ResourceTracker();
+		this.resourceTracker = DEFAULT_RESOURCE_TRACKER;
 
 		this.downloadQueue = DEFAULT_DOWNLOAD_QUEUE;
 

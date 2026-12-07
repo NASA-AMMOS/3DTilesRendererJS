@@ -6,6 +6,7 @@ import { Tile } from './Tile.js';
 import { Tileset } from './Tileset.js';
 
 export const DEFAULT_LRU_CACHE : LRUCache;
+export const DEFAULT_RESOURCE_TRACKER : ResourceTracker;
 export const DEFAULT_DOWNLOAD_QUEUE : DownloadPriorityQueue;
 export const DEFAULT_PARSE_QUEUE : PriorityQueue;
 export const DEFAULT_NODE_QUEUE : PriorityQueue;
