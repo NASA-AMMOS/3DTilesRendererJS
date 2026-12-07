@@ -13,7 +13,7 @@ describe( 'UnloadTilesPlugin', () => {
 	beforeEach( () => {
 
 		tiles = new TilesRenderer();
-		tiles.calculateBytesUsed = () => 100;
+		tiles.getBytesUsed = () => 100;
 
 		// the test tiles have no traversal data to order them by
 		tiles.lruCache.unloadPriorityCallback = () => 0;

@@ -10,7 +10,7 @@ export * from './loaders/LoaderBase.js';
 export * from './constants.js';
 
 export { LRUCache } from './utilities/LRUCache.js';
-export { ResourceTrackerBase } from './utilities/ResourceTrackerBase.js';
+export { ResourceTracker, TrackedResourceOptions } from './utilities/ResourceTracker.js';
 export { PriorityQueue } from './utilities/PriorityQueue.js';
 export { DownloadPriorityQueue } from './utilities/DownloadPriorityQueue.js';
 export { BatchTable } from './utilities/BatchTable.js';

@@ -17,9 +17,10 @@ import {
 import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
-import { ResourceTracker } from '../utils/ResourceTracker.js';
+import { getTextureByteLength } from '../utils/MemoryUtils.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { estimateBytesUsed as estimateGeometryBytes } from 'three/addons/utils/BufferGeometryUtils.js';
 
 
 // In three.js r165 and higher raycast traversal can be ended early
@@ -32,6 +33,19 @@ const X_AXIS = /* @__PURE__ */ new Vector3( 1, 0, 0 );
 const Y_AXIS = /* @__PURE__ */ new Vector3( 0, 1, 0 );
 
 const tileToJSON = () => null;
+
+const disposeResource = resource => resource.dispose();
+const disposeTexture = texture => {
+
+	if ( texture.image instanceof ImageBitmap ) {
+
+		texture.image.close();
+
+	}
+
+	texture.dispose();
+
+};
 
 function updateFrustumCulled( object, toInitialValue ) {
 
@@ -133,7 +147,6 @@ export class TilesRenderer extends TilesRendererBase {
 		this.cameraMap = new Map();
 		this.cameraInfo = [];
 		this._upRotationMatrix = new Matrix4();
-		this.resourceTracker = new ResourceTracker();
 
 		// flag indicating whether frustum culling should be disabled
 		this._autoDisableRendererCulling = true;
@@ -838,21 +851,29 @@ export class TilesRenderer extends TilesRendererBase {
 
 			if ( c.geometry ) {
 
-				resourceTracker.track( owner, c.geometry );
+				resourceTracker.track( owner, c.geometry, {
+					label: 'geometry',
+					bytes: estimateGeometryBytes( c.geometry ),
+					dispose: disposeResource,
+				} );
 
 			}
 
 			if ( c.material ) {
 
 				const material = c.material;
-				resourceTracker.track( owner, material );
+				resourceTracker.track( owner, material, { label: 'material', dispose: disposeResource } );
 
 				for ( const key in material ) {
 
 					const value = material[ key ];
 					if ( value && value.isTexture ) {
 
-						resourceTracker.track( owner, value );
+						resourceTracker.track( owner, value, {
+							label: 'texture',
+							bytes: getTextureByteLength( value ),
+							dispose: disposeTexture,
+						} );
 
 					}
 
@@ -863,13 +884,13 @@ export class TilesRenderer extends TilesRendererBase {
 			const { meshFeatures, structuralMetadata } = c.userData;
 			if ( meshFeatures ) {
 
-				resourceTracker.track( owner, meshFeatures );
+				resourceTracker.track( owner, meshFeatures, { label: 'metadata', dispose: disposeResource } );
 
 			}
 
 			if ( structuralMetadata ) {
 
-				resourceTracker.track( owner, structuralMetadata );
+				resourceTracker.track( owner, structuralMetadata, { label: 'metadata', dispose: disposeResource } );
 
 			}
 

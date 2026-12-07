@@ -116,7 +116,6 @@ export class ImageOverlayPlugin {
 		this._onTileDownloadStart = null;
 		this._onTileVisibilityChange = null;
 		this._virtualChildResetId = 0;
-		this._bytesUsed = new WeakMap();
 
 		overlays.forEach( overlay => {
 
@@ -341,41 +340,6 @@ export class ImageOverlayPlugin {
 			return item.tile === tile;
 
 		} );
-
-	}
-
-	calculateBytesUsed( tile ) {
-
-		const { overlayInfo } = this;
-		const bytesUsed = this._bytesUsed;
-
-		let bytes = null;
-		overlayInfo.forEach( ( { tileInfo }, overlay ) => {
-
-			if ( tileInfo.has( tile ) ) {
-
-				const { target } = tileInfo.get( tile );
-				bytes = bytes || 0;
-				bytes += MemoryUtils.getTextureByteLength( target );
-
-			}
-
-		} );
-
-		if ( bytes !== null ) {
-
-			bytesUsed.set( tile, bytes );
-			return bytes;
-
-		} else if ( bytesUsed.has( tile ) ) {
-
-			return bytesUsed.get( tile );
-
-		} else {
-
-			return 0;
-
-		}
 
 	}
 
@@ -898,6 +862,7 @@ export class ImageOverlayPlugin {
 				const {
 					meshInfo,
 					range,
+					target,
 				} = tileInfo.get( tile );
 
 				// release the ranges
@@ -910,6 +875,12 @@ export class ImageOverlayPlugin {
 					}
 
 					overlay.releaseTexture( range );
+
+				}
+
+				if ( target ) {
+
+					tiles.resourceTracker.release( tile, target );
 
 				}
 
@@ -1224,6 +1195,16 @@ export class ImageOverlayPlugin {
 				return null;
 
 			} );
+
+		// count the overlay texture memory against the tile. The overlay releases the texture itself.
+		if ( info.target && ! controller.signal.aborted && ! tileController.signal.aborted ) {
+
+			tiles.resourceTracker.track( tile, info.target, {
+				label: 'ImageOverlayPlugin',
+				bytes: MemoryUtils.getTextureByteLength( info.target ),
+			} );
+
+		}
 
 	}
 

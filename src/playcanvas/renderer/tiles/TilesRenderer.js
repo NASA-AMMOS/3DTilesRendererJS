@@ -71,7 +71,6 @@ export class TilesRenderer extends TilesRendererBase {
 		this._cameraInfo = [];
 		this._listeners = new Map();
 		this._upRotationMatrix = new Mat4();
-		this._bytesUsed = new WeakMap();
 		this._warnedBoundingVolume = false;
 		this._warnedResolution = false;
 
@@ -511,6 +510,12 @@ export class TilesRenderer extends TilesRendererBase {
 		scene.setLocalRotation( _rotation.setFromMat4( _contentMatrix ) );
 		scene.setLocalScale( _contentMatrix.getScale( _scale ) );
 
+		this.resourceTracker.track( tile, result.container, {
+			label: 'container',
+			bytes: estimateBytesUsed( result.container ),
+			dispose: container => disposeModel( scene, container, this.app.assets ),
+		} );
+
 		engineData.scene = scene;
 		engineData.container = result.container;
 		engineData.metadata = result;
@@ -524,11 +529,9 @@ export class TilesRenderer extends TilesRendererBase {
 		const engineData = tile.engineData;
 		if ( engineData.scene ) {
 
-			disposeModel( engineData.scene, engineData.container, this.app.assets );
 			engineData.scene = null;
 			engineData.container = null;
 			engineData.metadata = null;
-			this._bytesUsed.delete( tile );
 
 		}
 
@@ -552,20 +555,6 @@ export class TilesRenderer extends TilesRendererBase {
 		}
 
 		super.setTileVisible( tile, visible );
-
-	}
-
-	calculateBytesUsed( tile, scene ) {
-
-		const bytesUsed = this._bytesUsed;
-		const container = tile.engineData.container;
-		if ( ! bytesUsed.has( tile ) && scene && container ) {
-
-			bytesUsed.set( tile, estimateBytesUsed( container ) );
-
-		}
-
-		return bytesUsed.get( tile ) ?? null;
 
 	}
 

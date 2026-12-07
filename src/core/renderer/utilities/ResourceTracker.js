@@ -1,9 +1,15 @@
 /**
- * Tracks resources like geometry and textures against owners like tiles. Resources are reference counted
- * across owners and disposed once no owner holds them. Engines override "disposeResource" and
- * "getResourceBytes" for their resource types.
+ * @typedef {Object} TrackedResourceOptions
+ * @property {string|null} [label=null] Name describing what the memory is used for.
+ * @property {number} [bytes=0] Bytes used by the resource.
+ * @property {function(any):void|null} [dispose=null] Called with the resource once no owner holds it.
  */
-export class ResourceTrackerBase {
+
+/**
+ * Tracks the memory used by resources, like geometry and textures, against owners, like tiles. Resources are
+ * reference counted across owners and their "dispose" callback is called once no owner holds them.
+ */
+export class ResourceTracker {
 
 	constructor() {
 
@@ -13,12 +19,13 @@ export class ResourceTrackerBase {
 	}
 
 	/**
-	 * Adds a reference to the resource for the given owner. Tracking the same resource twice for one owner
-	 * does nothing.
+	 * Adds a reference to the resource for the given owner. The options are taken from the first call to track
+	 * the resource, and tracking the same resource twice for one owner does nothing.
 	 * @param {any} owner
 	 * @param {any} resource
+	 * @param {TrackedResourceOptions} [options]
 	 */
-	track( owner, resource ) {
+	track( owner, resource, options = {} ) {
 
 		let resources = this._owners.get( owner );
 		if ( ! resources ) {
@@ -39,7 +46,8 @@ export class ResourceTrackerBase {
 		let reference = this._references.get( resource );
 		if ( ! reference ) {
 
-			reference = { count: 0, bytes: this.getResourceBytes( resource ) };
+			const { label = null, bytes = 0, dispose = null } = options;
+			reference = { count: 0, label, bytes, dispose };
 			this._references.set( resource, reference );
 
 		}
@@ -116,16 +124,20 @@ export class ResourceTrackerBase {
 
 	}
 
-	// Overrideable
-	getResourceBytes( resource ) {
+	/**
+	 * Returns the bytes used by all tracked resources by label, counting shared resources once.
+	 * @param {Object<string, number>} [target={}]
+	 * @returns {Object<string, number>}
+	 */
+	getBytesByLabel( target = {} ) {
 
-		return 0;
+		this._references.forEach( ( { label, bytes } ) => {
 
-	}
+			target[ label ] = ( target[ label ] || 0 ) + bytes;
 
-	disposeResource( resource ) {
+		} );
 
-		resource.dispose();
+		return target;
 
 	}
 
@@ -136,7 +148,11 @@ export class ResourceTrackerBase {
 		if ( reference.count === 0 ) {
 
 			this._references.delete( resource );
-			this.disposeResource( resource );
+			if ( reference.dispose ) {
+
+				reference.dispose( resource );
+
+			}
 
 		}
 

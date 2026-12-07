@@ -2,7 +2,7 @@ import { getUrlExtension } from '../utilities/urlExtension.js';
 import { LRUCache } from '../utilities/LRUCache.js';
 import { PriorityQueue } from '../utilities/PriorityQueue.js';
 import { DownloadPriorityQueue } from '../utilities/DownloadPriorityQueue.js';
-import { ResourceTrackerBase } from '../utilities/ResourceTrackerBase.js';
+import { ResourceTracker } from '../utilities/ResourceTracker.js';
 import { runTraversal } from './traverseFunctions.js';
 import { UNLOADED, QUEUED, LOADING, PARSING, LOADED, FAILED } from '../constants.js';
 import { throttle } from '../utilities/throttle.js';
@@ -488,11 +488,11 @@ export class TilesRendererBase {
 		this.lruCache = DEFAULT_LRU_CACHE;
 
 		/**
-		 * Tracks the resources held by each tile, like geometry and textures, which are disposed when the tile
-		 * is disposed. Plugins can track additional resources against a tile.
-		 * @type {ResourceTrackerBase}
+		 * Tracks the memory used by each tile, like its geometry and textures, which is released when the tile
+		 * is disposed and used for the LRU cache memory usage. Plugins track their own memory here, too.
+		 * @type {ResourceTracker}
 		 */
-		this.resourceTracker = new ResourceTrackerBase();
+		this.resourceTracker = new ResourceTracker();
 
 		this.downloadQueue = DEFAULT_DOWNLOAD_QUEUE;
 
@@ -1108,13 +1108,6 @@ export class TilesRendererBase {
 
 	}
 
-	// Overrideable
-	calculateBytesUsed( tile, scene ) {
-
-		return this.resourceTracker.getBytes( tile );
-
-	}
-
 	/**
 	 * Dispatches an event to all registered listeners for the given event type.
 	 * @param {{ type: string }} e
@@ -1500,21 +1493,10 @@ export class TilesRendererBase {
 
 	}
 
-	// returns the total bytes used for by the given tile as reported by all plugins
+	// returns the total bytes tracked for the given tile
 	getBytesUsed( tile ) {
 
-		let bytes = 0;
-		this.invokeAllPlugins( plugin => {
-
-			if ( plugin.calculateBytesUsed ) {
-
-				bytes += plugin.calculateBytesUsed( tile, tile.engineData.scene ) || 0;
-
-			}
-
-		} );
-
-		return bytes;
+		return this.resourceTracker.getBytes( tile );
 
 	}
 
