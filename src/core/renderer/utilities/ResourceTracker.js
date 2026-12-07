@@ -47,10 +47,11 @@ export class ResourceTracker {
 		let reference = this._references.get( resource );
 		if ( ! reference ) {
 
+			// integer sizes keep the running total exactly equal to the sum of the sizes
 			const { label = null, bytes = 0, dispose = null } = options;
-			reference = { count: 0, label, bytes, dispose };
+			reference = { count: 0, label, bytes: Math.round( bytes ), dispose };
 			this._references.set( resource, reference );
-			this._totalBytes += bytes;
+			this._totalBytes += reference.bytes;
 
 		}
 
@@ -102,11 +103,13 @@ export class ResourceTracker {
 	}
 
 	/**
-	 * Returns the bytes used by the resources the owner holds.
+	 * Returns the bytes used by the resources the owner holds, including resources shared with other owners.
+	 * If a label is given then only resources with that label are counted.
 	 * @param {any} owner
+	 * @param {string|null} [label=null]
 	 * @returns {number}
 	 */
-	getBytes( owner ) {
+	getBytes( owner, label = null ) {
 
 		const resources = this._owners.get( owner );
 		if ( ! resources ) {
@@ -118,7 +121,12 @@ export class ResourceTracker {
 		let bytes = 0;
 		resources.forEach( resource => {
 
-			bytes += this._references.get( resource ).bytes;
+			const reference = this._references.get( resource );
+			if ( label === null || reference.label === label ) {
+
+				bytes += reference.bytes;
+
+			}
 
 		} );
 

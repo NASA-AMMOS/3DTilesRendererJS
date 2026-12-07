@@ -6,16 +6,25 @@ import { LRUCache } from '../../src/core/renderer/utilities/LRUCache.js';
 // waits for the plugin's unload, which the cache schedules in a microtask
 const nextTick = () => new Promise( resolve => queueMicrotask( resolve ) );
 
-const createTile = () => ( { engineData: { scene: new Group() } } );
-
 describe( 'UnloadTilesPlugin', () => {
 
 	let tiles, plugin, unload;
+
+	// creates a tile with 100 bytes of geometry and texture memory, plus memory that isn't unloaded from the GPU
+	const createTile = () => {
+
+		const tile = { engineData: { scene: new Group() } };
+		tiles.resourceTracker.track( tile, {}, { label: 'geometry', bytes: 60 } );
+		tiles.resourceTracker.track( tile, {}, { label: 'texture', bytes: 40 } );
+		tiles.resourceTracker.track( tile, {}, { label: 'ImageOverlayPlugin', bytes: 1000 } );
+		return tile;
+
+	};
+
 	beforeEach( () => {
 
 		tiles = new TilesRenderer();
 		tiles.lruCache = new LRUCache();
-		tiles.resourceTracker.getBytes = () => 100;
 
 		// the test tiles have no traversal data to order them by
 		tiles.lruCache.unloadPriorityCallback = () => 0;

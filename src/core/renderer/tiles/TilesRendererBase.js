@@ -1523,6 +1523,14 @@ export class TilesRendererBase {
 	}
 
 	// @deprecated
+	calculateBytesUsed( tile ) {
+
+		console.warn( 'TilesRenderer: "calculateBytesUsed" is deprecated. Use "resourceTracker.getBytes", instead.' );
+		return this.resourceTracker.getBytes( tile );
+
+	}
+
+	// @deprecated
 	recalculateBytesUsed( tile = null ) {
 
 		console.warn( 'TilesRenderer: "recalculateBytesUsed" is deprecated and does nothing. Memory is read from "resourceTracker", instead.' );

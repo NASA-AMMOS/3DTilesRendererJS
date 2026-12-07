@@ -1,6 +1,8 @@
 import { BufferAttribute, Group, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Texture } from 'three';
 import { ImageOverlayPlugin } from '../../src/plugins.js';
 import { WGS84_ELLIPSOID } from '../../src/three/renderer/math/GeoConstants.js';
+import { ResourceTracker } from '../../src/core/renderer/utilities/ResourceTracker.js';
+import { getTextureByteLength } from '../../src/three/renderer/utils/MemoryUtils.js';
 
 // Builds the minimal structures needed to exercise the tile splitting logic
 // without a renderer: a plugin with one stub overlay that always wants to
@@ -115,9 +117,11 @@ describe( 'ImageOverlayPlugin tile splitting', () => {
 function createLoadingFixture() {
 
 	const handlers = {};
+	const resourceTracker = new ResourceTracker();
 	const plugin = new ImageOverlayPlugin( { resolution: 256 } );
 	plugin.init( {
 		visibleTiles: new Set(),
+		resourceTracker,
 		forEachLoadedModel() {},
 		addEventListener( type, callback ) {
 
@@ -125,10 +129,9 @@ function createLoadingFixture() {
 
 		},
 		dispatchEvent() {},
-		recalculateBytesUsed() {},
 	} );
 
-	return { plugin, handlers };
+	return { plugin, handlers, resourceTracker };
 
 }
 
@@ -210,6 +213,75 @@ describe( 'ImageOverlayPlugin overlays added while tiles load', () => {
 		handlers[ 'tile-visibility-change' ]( { tile, visible: true } );
 
 		expect( overlay.regionVisibleCalls ).toBe( 0 );
+
+	} );
+
+} );
+
+describe( 'ImageOverlayPlugin memory', () => {
+
+	// Adds an overlay that returns the given texture to a processed tile, returning the tile's overlay info
+	function addOverlayToTile( plugin, overlay, tile ) {
+
+		plugin.addOverlay( overlay );
+		plugin.processedTiles.add( tile );
+		plugin.tileScenes.set( tile, new Group() );
+		plugin.tileControllers.set( tile, new AbortController() );
+
+		const info = { range: [ 0, 0, 1, 1 ], target: null, meshInfo: new Map(), failed: false };
+		plugin.overlayInfo.get( overlay ).tileInfo.set( tile, info );
+		return info;
+
+	}
+
+	it( 'counts a fetched overlay texture against the tile and releases it when the overlay is removed', async () => {
+
+		const { plugin, resourceTracker } = createLoadingFixture();
+		const tile = {};
+		const texture = new Texture( { width: 4, height: 4 } );
+		const overlay = {
+			...createPendingOverlay(),
+			releaseCalls: 0,
+			getTexture: async () => texture,
+			releaseTexture() {
+
+				this.releaseCalls ++;
+
+			},
+		};
+
+		const info = addOverlayToTile( plugin, overlay, tile );
+		await plugin._fetchTileOverlayTexture( tile, overlay, info );
+
+		const bytes = Math.round( getTextureByteLength( texture ) );
+		expect( bytes ).toBeGreaterThan( 0 );
+		expect( resourceTracker.getBytes( tile, 'ImageOverlayPlugin' ) ).toBe( bytes );
+
+		// the overlay still releases its own texture
+		plugin.deleteOverlay( overlay );
+		expect( resourceTracker.getBytes( tile ) ).toBe( 0 );
+		expect( overlay.releaseCalls ).toBe( 1 );
+
+	} );
+
+	it( 'does not count the overlay texture if the tile is disposed while it loads', async () => {
+
+		const { plugin, resourceTracker } = createLoadingFixture();
+		const tile = {};
+		const overlay = {
+			...createPendingOverlay(),
+			getTexture: async () => {
+
+				plugin.tileControllers.get( tile ).abort();
+				return new Texture( { width: 4, height: 4 } );
+
+			},
+		};
+
+		const info = addOverlayToTile( plugin, overlay, tile );
+		await plugin._fetchTileOverlayTexture( tile, overlay, info );
+
+		expect( resourceTracker.getBytes( tile ) ).toBe( 0 );
 
 	} );
 
