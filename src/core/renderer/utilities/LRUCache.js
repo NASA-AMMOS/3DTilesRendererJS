@@ -127,13 +127,15 @@ class LRUCache {
 		// stored in the cache (keys) as well as a map to the time the item was last
 		// used so it can be sorted appropriately.
 		this.itemSet = new Map();
-		this.itemList = [];
 		this.usedSet = new Set();
 		this.callbacks = new Map();
 		this.unloadingHandle = - 1;
 		this.loadedSet = new Set();
 
 		this._unloadPriorityCallback = null;
+
+		// sorted list of items, rebuilt for each unload pass
+		this._itemList = [];
 
 		const itemSet = this.itemSet;
 		this.defaultPriorityCallback = item => itemSet.get( item );
@@ -187,9 +189,7 @@ class LRUCache {
 		}
 
 		const usedSet = this.usedSet;
-		const itemList = this.itemList;
 		const callbacks = this.callbacks;
-		itemList.push( item );
 		usedSet.add( item );
 		itemSet.set( item, Date.now() );
 		callbacks.set( item, removeCb );
@@ -219,7 +219,6 @@ class LRUCache {
 
 		const usedSet = this.usedSet;
 		const itemSet = this.itemSet;
-		const itemList = this.itemList;
 		const callbacks = this.callbacks;
 		const loadedSet = this.loadedSet;
 
@@ -227,8 +226,6 @@ class LRUCache {
 
 			callbacks.get( item )( item );
 
-			const index = itemList.indexOf( item );
-			itemList.splice( index, 1 );
 			usedSet.delete( item );
 			itemSet.delete( item );
 			callbacks.delete( item );
@@ -326,25 +323,33 @@ class LRUCache {
 			unloadPercent,
 			minSize,
 			maxSize,
-			itemList,
+			itemSet,
 			usedSet,
 			loadedSet,
 			minBytesSize,
 			maxBytesSize,
 			resourceTracker,
+			_itemList: itemList,
 		} = this;
 
-		const unused = itemList.length - usedSet.size;
-		const unloaded = itemList.length - loadedSet.size;
+		const unused = itemSet.size - usedSet.size;
+		const unloaded = itemSet.size - loadedSet.size;
 		const initialBytes = resourceTracker.getTotalBytes();
-		const excessNodes = Math.max( Math.min( itemList.length - minSize, unused ), 0 );
+		const excessNodes = Math.max( Math.min( itemSet.size - minSize, unused ), 0 );
 		const excessBytes = initialBytes - minBytesSize;
 		const unloadPriorityCallback = this.unloadPriorityCallback || this.defaultPriorityCallback;
 		let needsRerun = false;
 
-		const hasNodesToUnload = excessNodes > 0 && unused > 0 || unloaded && itemList.length > maxSize;
+		const hasNodesToUnload = excessNodes > 0 && unused > 0 || unloaded && itemSet.size > maxSize;
 		const hasBytesToUnload = unused && initialBytes > minBytesSize || unloaded && initialBytes > maxBytesSize;
 		if ( hasBytesToUnload || hasNodesToUnload ) {
+
+			// rebuild the list of items rather than keeping it in sync so removing an item is cheap
+			for ( const item of itemSet.keys() ) {
+
+				itemList.push( item );
+
+			}
 
 			// used items should be at the end of the array, "unloaded" items in the middle of the array
 			itemList.sort( ( a, b ) => {
@@ -384,63 +389,79 @@ class LRUCache {
 			const bytesToUnload = Math.min( maxBytesUnload, excessBytes );
 
 			// the memory freed by an item can't be known ahead of time since its resources may be shared with
-			// other items, so items are removed from the front of the list one at a time and the total is
-			// checked after each. Removal callbacks may remove other items, as well.
+			// other items, so items are removed one at a time and the total is checked after each. Removal
+			// callbacks may remove other items, as well, which are skipped.
 			// NOTE: "getBytes" includes resources the item shares with other items, so it's the most removing
 			// the item can free rather than what it will free. It's used to avoid evicting past the limits,
 			// which can stop eviction early and leave the cache over its limits when resources are shared.
+			let index = 0;
 			let removedNodes = 0;
 
 			// evict up to the max node or bytes size, keeping one more item over the max bytes limit
 			// so the "full" function behaves correctly. Both loops stop at the end of the list so an
 			// unreachable byte target can't spin forever.
 			while (
-				itemList.length > 0 && (
+				index < itemList.length && (
 					resourceTracker.getTotalBytes() > maxBytesSize ||
-					itemList.length > maxSize
+					itemSet.size > maxSize
 				)
 			) {
 
-				const item = itemList[ 0 ];
-				if (
-					usedSet.has( item ) && loadedSet.has( item ) ||
-					resourceTracker.getTotalBytes() - resourceTracker.getBytes( item ) < maxBytesSize &&
-					itemList.length <= maxSize
-				) {
+				const item = itemList[ index ];
+				if ( itemSet.has( item ) ) {
 
-					break;
+					if (
+						usedSet.has( item ) && loadedSet.has( item ) ||
+						resourceTracker.getTotalBytes() - resourceTracker.getBytes( item ) < maxBytesSize &&
+						itemSet.size <= maxSize
+					) {
+
+						break;
+
+					}
+
+					this.remove( item );
+					removedNodes ++;
 
 				}
 
-				this.remove( item );
-				removedNodes ++;
+				index ++;
 
 			}
 
 			// evict up to the min node or bytes size, keeping one more item over the min bytes limit
 			// so we're meeting it
 			while (
-				itemList.length > 0 && (
+				index < itemList.length && (
 					initialBytes - resourceTracker.getTotalBytes() < bytesToUnload ||
 					removedNodes < nodesToUnload
 				)
 			) {
 
-				const item = itemList[ 0 ];
-				if (
-					usedSet.has( item ) ||
-					resourceTracker.getTotalBytes() - resourceTracker.getBytes( item ) < minBytesSize &&
-					removedNodes >= nodesToUnload
-				) {
+				const item = itemList[ index ];
+				if ( itemSet.has( item ) ) {
 
-					break;
+					if (
+						usedSet.has( item ) ||
+						resourceTracker.getTotalBytes() - resourceTracker.getBytes( item ) < minBytesSize &&
+						removedNodes >= nodesToUnload
+					) {
+
+						break;
+
+					}
+
+					this.remove( item );
+					removedNodes ++;
 
 				}
 
-				this.remove( item );
-				removedNodes ++;
+				index ++;
 
 			}
+
+			// clear the list so it doesn't hold onto removed items
+			itemList.length = 0;
 
 			// if we didn't remove enough nodes or we still have excess bytes and there are nodes to removed
 			// then we want to fire another round of unloading

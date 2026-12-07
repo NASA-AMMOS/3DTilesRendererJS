@@ -122,11 +122,11 @@ describe( 'LRUCache', () => {
 
 		}
 
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.maxSize = 3;
 		cache.unloadUnusedContent();
-		expect( cache.itemList ).toHaveLength( 3 );
+		expect( cache.itemSet.size ).toBe( 3 );
 
 	} );
 
@@ -148,12 +148,12 @@ describe( 'LRUCache', () => {
 
 		}
 
-		expect( cache.itemList ).toHaveLength( 7 );
+		expect( cache.itemSet.size ).toBe( 7 );
 		expect( cache.cachedBytes ).toEqual( 28 );
 
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
-		expect( cache.itemList ).toHaveLength( 2 );
+		expect( cache.itemSet.size ).toBe( 2 );
 		expect( cache.cachedBytes ).toEqual( 8 );
 
 	} );
@@ -174,11 +174,11 @@ describe( 'LRUCache', () => {
 		}
 
 		expect( cache.cachedBytes ).toEqual( 10 );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.unloadUnusedContent();
 		expect( cache.cachedBytes ).toEqual( 10 );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		for ( let i = 0; i < 10; i ++ ) {
 
@@ -187,11 +187,11 @@ describe( 'LRUCache', () => {
 		}
 
 		expect( cache.cachedBytes ).toEqual( 40 );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.unloadUnusedContent();
 		expect( cache.cachedBytes ).toEqual( 28 );
-		expect( cache.itemList ).toHaveLength( 7 );
+		expect( cache.itemSet.size ).toBe( 7 );
 
 	} );
 
@@ -214,14 +214,42 @@ describe( 'LRUCache', () => {
 		expect( cache.isFull() ).toEqual( false );
 
 		// update all items to have a memory quantity that's over the cache limit and update the items
-		cache.itemList.forEach( item => setItemBytes( cache, item, 1 ) );
+		cache.itemSet.forEach( ( time, item ) => setItemBytes( cache, item, 1 ) );
 
 		expect( cache.isFull() ).toEqual( true );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.unloadUnusedContent();
 		expect( cache.isFull() ).toEqual( true );
-		expect( cache.itemList ).toHaveLength( 5 );
+		expect( cache.itemSet.size ).toBe( 5 );
+
+	} );
+
+	it( 'should skip items removed by another item\'s removal callback during eviction.', () => {
+
+		const cache = new LRUCache();
+		cache.minSize = 0;
+		cache.unloadPercent = 1;
+
+		// removing the parent also removes its child, like tiles removing their virtual children
+		const child = {};
+		const parent = {};
+		const removed = [];
+		cache.add( parent, item => {
+
+			removed.push( item );
+			cache.remove( child );
+
+		} );
+		cache.add( child, item => removed.push( item ) );
+		cache.add( {}, item => removed.push( item ) );
+
+		cache.markAllUnused();
+		cache.unloadUnusedContent();
+
+		expect( cache.itemSet.size ).toBe( 0 );
+		expect( removed ).toHaveLength( 3 );
+		expect( new Set( removed ).size ).toBe( 3 );
 
 	} );
 
@@ -242,7 +270,7 @@ describe( 'LRUCache', () => {
 
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
-		expect( cache.itemList ).toHaveLength( 0 );
+		expect( cache.itemSet.size ).toBe( 0 );
 		expect( cache.cachedBytes ).toEqual( 0 );
 
 	} );
@@ -270,7 +298,7 @@ describe( 'LRUCache', () => {
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
 
-		expect( cache.itemList ).toHaveLength( 0 );
+		expect( cache.itemSet.size ).toBe( 0 );
 		expect( cache.cachedBytes ).toEqual( 10 );
 
 	} );
@@ -294,7 +322,7 @@ describe( 'LRUCache', () => {
 		expect( cache.isFull() ).toEqual( false );
 
 		// update all items to have a memory quantity that's over the cache limit and update the items
-		cache.itemList.forEach( item => {
+		cache.itemSet.forEach( ( time, item ) => {
 
 			setItemBytes( cache, item, 1 );
 			cache.setLoaded( item, true );
@@ -302,11 +330,11 @@ describe( 'LRUCache', () => {
 		} );
 
 		expect( cache.isFull() ).toEqual( true );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.unloadUnusedContent();
 		expect( cache.isFull() ).toEqual( true );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 	} );
 
