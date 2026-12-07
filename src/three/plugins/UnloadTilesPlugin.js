@@ -120,7 +120,7 @@ export class UnloadTilesPlugin {
 				const { resourceTracker } = lruCache;
 				lruCache.add( tile, unloadCallback );
 				resourceTracker.release( tile, tile );
-				resourceTracker.track( tile, tile, { label: 'gpu', bytes: tiles.getBytesUsed( tile ) || 1 } );
+				resourceTracker.track( tile, tile, { label: 'gpu', bytes: tiles.resourceTracker.getBytes( tile ) || 1 } );
 				// A hidden tile retained by the byte budget may already be in the cache.
 				// Protect it again when visible because "add" does not update existing items.
 				lruCache.markUsed( tile );

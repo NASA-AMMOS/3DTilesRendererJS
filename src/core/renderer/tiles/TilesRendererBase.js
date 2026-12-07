@@ -1506,9 +1506,10 @@ export class TilesRendererBase {
 
 	}
 
-	// returns the total bytes tracked for the given tile
+	// @deprecated
 	getBytesUsed( tile ) {
 
+		console.warn( 'TilesRenderer: "getBytesUsed" is deprecated. Use "resourceTracker.getBytes", instead.' );
 		return this.resourceTracker.getBytes( tile );
 
 	}
@@ -1819,7 +1820,7 @@ export class TilesRendererBase {
 
 				// If the cache is full due to the newly loaded memory then discard this tile - it will be loaded
 				// again later from the disk cache if needed.
-				if ( this.getBytesUsed( tile ) > 0 && lruCache.isFull() ) {
+				if ( this.resourceTracker.getBytes( tile ) > 0 && lruCache.isFull() ) {
 
 					lruCache.remove( tile );
 					return;

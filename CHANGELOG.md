@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Changed
 - LRUCache: Memory is now read from "resourceTracker", and items are evicted one at a time until the tracked total is within the byte limits, since resources may be shared between items.
 - LRUCache: Deprecate "getMemoryUsage" and "setMemoryUsage".
-- TilesRenderer: Deprecate "recalculateBytesUsed" and the plugin "calculateBytesUsed" function, which are no longer used. Plugins must track their memory with "resourceTracker" instead.
+- TilesRenderer: Deprecate "getBytesUsed", "recalculateBytesUsed", and the plugin "calculateBytesUsed" function. Use "resourceTracker.getBytes" to read a tile's memory. Plugins must track their memory with "resourceTracker" instead.
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
 
 ### Fixed

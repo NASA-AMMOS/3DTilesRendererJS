@@ -1,6 +1,7 @@
 import { Group } from 'three';
 import { TilesRenderer } from '../../src/three/renderer/tiles/TilesRenderer.js';
 import { UnloadTilesPlugin } from '../../src/three/plugins/UnloadTilesPlugin.js';
+import { LRUCache } from '../../src/core/renderer/utilities/LRUCache.js';
 
 // waits for the plugin's unload, which the cache schedules in a microtask
 const nextTick = () => new Promise( resolve => queueMicrotask( resolve ) );
@@ -13,7 +14,8 @@ describe( 'UnloadTilesPlugin', () => {
 	beforeEach( () => {
 
 		tiles = new TilesRenderer();
-		tiles.getBytesUsed = () => 100;
+		tiles.lruCache = new LRUCache();
+		tiles.resourceTracker.getBytes = () => 100;
 
 		// the test tiles have no traversal data to order them by
 		tiles.lruCache.unloadPriorityCallback = () => 0;
