@@ -12,6 +12,7 @@ export class ResourceTracker {
 	release( owner: any, resource: any ): void;
 	releaseAll( owner: any ): void;
 	getBytes( owner: any ): number;
+	getTotalBytes(): number;
 	getBytesByLabel( target?: Record<string, number> ): Record<string, number>;
 
 }

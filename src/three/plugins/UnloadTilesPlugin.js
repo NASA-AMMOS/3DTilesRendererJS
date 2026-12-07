@@ -78,6 +78,8 @@ export class UnloadTilesPlugin {
 
 		const unloadCallback = tile => {
 
+			lruCache.resourceTracker.releaseAll( tile );
+
 			// trigger a tile unload from the GPU if it's not currently visible
 			const scene = tile.engineData.scene;
 			const visible = tiles.visibleTiles.has( tile );
@@ -108,14 +110,17 @@ export class UnloadTilesPlugin {
 
 		};
 
-		this._onVisibilityChangeCallback = ( { tile, scene, visible } ) => {
+		this._onVisibilityChangeCallback = ( { tile, visible } ) => {
 
 			if ( visible ) {
 
 				// if the tile is visible then do not trigger disposal - for the tile to have at least 1 byte of
-				// memory usage to ensure the lru cache will always remove the item to reduce memory pressure
+				// memory usage to ensure the lru cache will always remove the item to reduce memory pressure.
+				// The GPU memory is tracked again in case it changed since the tile was last visible.
+				const { resourceTracker } = lruCache;
 				lruCache.add( tile, unloadCallback );
-				lruCache.setMemoryUsage( tile, tiles.getBytesUsed( tile ) || 1 );
+				resourceTracker.release( tile, tile );
+				resourceTracker.track( tile, tile, { label: 'gpu', bytes: tiles.getBytesUsed( tile ) || 1 } );
 				// A hidden tile retained by the byte budget may already be in the cache.
 				// Protect it again when visible because "add" does not update existing items.
 				lruCache.markUsed( tile );

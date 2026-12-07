@@ -1,8 +1,8 @@
+/** @import { ResourceTracker } from '../utilities/ResourceTracker.js' */
 import { getUrlExtension } from '../utilities/urlExtension.js';
 import { LRUCache } from '../utilities/LRUCache.js';
 import { PriorityQueue } from '../utilities/PriorityQueue.js';
 import { DownloadPriorityQueue } from '../utilities/DownloadPriorityQueue.js';
-import { ResourceTracker } from '../utilities/ResourceTracker.js';
 import { runTraversal } from './traverseFunctions.js';
 import { UNLOADED, QUEUED, LOADING, PARSING, LOADED, FAILED } from '../constants.js';
 import { throttle } from '../utilities/throttle.js';
@@ -339,8 +339,6 @@ const UNSUPPORTED_EXTENSIONS = [
 export const DEFAULT_LRU_CACHE = new LRUCache();
 DEFAULT_LRU_CACHE.unloadPriorityCallback = lruPriorityCallback;
 
-export const DEFAULT_RESOURCE_TRACKER = new ResourceTracker();
-
 export const DEFAULT_DOWNLOAD_QUEUE = new DownloadPriorityQueue();
 DEFAULT_DOWNLOAD_QUEUE.maxJobsPerOrigin = 25;
 DEFAULT_DOWNLOAD_QUEUE.priorityCallback = unifiedPriorityCallback;
@@ -407,6 +405,19 @@ export class TilesRendererBase {
 		const loading = stats.queued + stats.downloading + stats.parsing;
 		const total = stats.inCacheSinceLoad + ( isLoading ? 1 : 0 );
 		return total === 0 ? 1.0 : 1.0 - loading / total;
+
+	}
+
+	/**
+	 * Tracks the memory used by each tile, like its geometry and textures, which is released when the tile
+	 * is disposed. Plugins track their own memory here, too. This is the LRU cache's tracker so the cache
+	 * evicts tiles based on the memory tracked.
+	 * @type {ResourceTracker}
+	 * @readonly
+	 */
+	get resourceTracker() {
+
+		return this.lruCache.resourceTracker;
 
 	}
 
@@ -488,15 +499,6 @@ export class TilesRendererBase {
 		 * @type {LRUCache}
 		 */
 		this.lruCache = DEFAULT_LRU_CACHE;
-
-		/**
-		 * Tracks the memory used by each tile, like its geometry and textures, which is released when the tile
-		 * is disposed and used for the LRU cache memory usage. Plugins track their own memory here, too. Shared
-		 * between renderers by default, like the LRU cache.
-		 * @note Cannot be replaced once `update()` has been called for the first time.
-		 * @type {ResourceTracker}
-		 */
-		this.resourceTracker = DEFAULT_RESOURCE_TRACKER;
 
 		this.downloadQueue = DEFAULT_DOWNLOAD_QUEUE;
 
@@ -670,6 +672,13 @@ export class TilesRendererBase {
 				break;
 
 			}
+
+		}
+
+		// @deprecated
+		if ( plugin.calculateBytesUsed ) {
+
+			console.warn( 'TilesRenderer: Plugin "calculateBytesUsed" is deprecated and no longer called. Track memory with "resourceTracker", instead.' );
 
 		}
 
@@ -1504,27 +1513,10 @@ export class TilesRendererBase {
 
 	}
 
-	// force a recalculation of the tile or all tiles if no tile is provided
+	// @deprecated
 	recalculateBytesUsed( tile = null ) {
 
-		const { lruCache, processedTiles } = this;
-		if ( tile === null ) {
-
-			lruCache.itemSet.forEach( item => {
-
-				if ( processedTiles.has( item ) ) {
-
-					lruCache.setMemoryUsage( item, this.getBytesUsed( item ) );
-
-				}
-
-			} );
-
-		} else {
-
-			lruCache.setMemoryUsage( tile, this.getBytesUsed( tile ) );
-
-		}
+		console.warn( 'TilesRenderer: "recalculateBytesUsed" is deprecated and does nothing. Memory is read from "resourceTracker", instead.' );
 
 	}
 
@@ -1713,7 +1705,6 @@ export class TilesRendererBase {
 
 		}
 
-		lruCache.setMemoryUsage( tile, this.getBytesUsed( tile ) );
 		this.cachedSinceLoadComplete.add( tile );
 		stats.inCacheSinceLoad ++;
 		stats.inCache ++;
@@ -1826,20 +1817,14 @@ export class TilesRendererBase {
 				loadingTiles.delete( tile );
 				lruCache.setLoaded( tile, true );
 
-				// If the memory of the item hasn't been registered yet then that means the memory usage hasn't
-				// been accounted for by the cache yet so we need to check if it fits or if we should remove it.
-				const bytesUsed = this.getBytesUsed( tile );
-				if ( lruCache.getMemoryUsage( tile ) === 0 && bytesUsed > 0 && lruCache.isFull() ) {
+				// If the cache is full due to the newly loaded memory then discard this tile - it will be loaded
+				// again later from the disk cache if needed.
+				if ( this.getBytesUsed( tile ) > 0 && lruCache.isFull() ) {
 
-					// And if the cache is full due to newly loaded memory then lets discard this tile - it will
-					// be loaded again later from the disk cache if needed.
 					lruCache.remove( tile );
 					return;
 
 				}
-
-				// update memory
-				lruCache.setMemoryUsage( tile, bytesUsed );
 
 				// dispatch an event indicating that this model has completed and that a new
 				// call to "update" is needed.

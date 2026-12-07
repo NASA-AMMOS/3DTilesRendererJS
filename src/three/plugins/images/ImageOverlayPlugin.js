@@ -207,7 +207,6 @@ export class ImageOverlayPlugin {
 				} );
 
 				this.resetVirtualChildren( ! this.enableTileSplitting );
-				tiles.recalculateBytesUsed();
 
 				tiles.dispatchEvent( { type: 'needs-render' } );
 
@@ -1274,9 +1273,6 @@ export class ImageOverlayPlugin {
 
 		const { overlayInfo, overlays, tileControllers, tileScenes, meshParams } = this;
 		const tileController = tileControllers.get( tile );
-
-		// by this point all targets should be present and we can force the memory to update
-		this.tiles.recalculateBytesUsed( tile );
 
 		// if the tile has been disposed before this function is called then exit early
 		if ( ! tileController || tileController.signal.aborted ) {

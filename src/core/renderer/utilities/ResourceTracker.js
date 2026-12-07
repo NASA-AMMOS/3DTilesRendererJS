@@ -15,6 +15,7 @@ export class ResourceTracker {
 
 		this._owners = new Map();
 		this._references = new Map();
+		this._totalBytes = 0;
 
 	}
 
@@ -49,6 +50,7 @@ export class ResourceTracker {
 			const { label = null, bytes = 0, dispose = null } = options;
 			reference = { count: 0, label, bytes, dispose };
 			this._references.set( resource, reference );
+			this._totalBytes += bytes;
 
 		}
 
@@ -125,6 +127,16 @@ export class ResourceTracker {
 	}
 
 	/**
+	 * Returns the bytes used by all tracked resources, counting shared resources once.
+	 * @returns {number}
+	 */
+	getTotalBytes() {
+
+		return this._totalBytes;
+
+	}
+
+	/**
 	 * Returns the bytes used by all tracked resources by label, counting shared resources once.
 	 * @param {Object<string, number>} [target={}]
 	 * @returns {Object<string, number>}
@@ -148,6 +160,7 @@ export class ResourceTracker {
 		if ( reference.count === 0 ) {
 
 			this._references.delete( resource );
+			this._totalBytes -= reference.bytes;
 			if ( reference.dispose ) {
 
 				reference.dispose( resource );
