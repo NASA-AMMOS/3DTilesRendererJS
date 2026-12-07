@@ -20,6 +20,10 @@ export interface TileInternalData {
 	 */
 	virtualChildCount: number;
 	renderer: TilesRendererBase,
+	/**
+	 * The bytes the tile used when it was last loaded, reserved in the cache when it's loaded again.
+	 */
+	bytesUsed: number;
 }
 
 /**

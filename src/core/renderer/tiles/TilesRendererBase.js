@@ -1191,6 +1191,13 @@ export class TilesRendererBase {
 
 		}
 
+		// save the memory used by a loaded tile so it can be reserved when the tile is loaded again
+		if ( tile.internal.loadingState === LOADED ) {
+
+			tile.internal.bytesUsed = this.resourceTracker.getBytes( tile );
+
+		}
+
 		this.resourceTracker.releaseAll( tile );
 
 	}
@@ -1242,6 +1249,7 @@ export class TilesRendererBase {
 			isVirtual: false,
 			virtualChildCount: 0,
 			renderer: this,
+			bytesUsed: 0,
 
 			// preserve any pre-seeded fields
 			...tile.internal,
@@ -1706,6 +1714,17 @@ export class TilesRendererBase {
 
 		}
 
+		// reserve the memory the tile used when it was last loaded so the cache accounts for it while loading.
+		// The reservation is released once the tile's actual resources are tracked.
+		const { resourceTracker } = this;
+		const reservedMemory = {};
+		const reservedBytes = tile.internal.bytesUsed;
+		if ( reservedBytes > 0 ) {
+
+			resourceTracker.track( tile, reservedMemory, { label: 'reserved', bytes: reservedBytes } );
+
+		}
+
 		this.cachedSinceLoadComplete.add( tile );
 		stats.inCacheSinceLoad ++;
 		stats.inCache ++;
@@ -1817,10 +1836,11 @@ export class TilesRendererBase {
 				tile.internal.loadingState = LOADED;
 				loadingTiles.delete( tile );
 				lruCache.setLoaded( tile, true );
+				resourceTracker.release( tile, reservedMemory );
 
-				// If the cache is full due to the newly loaded memory then discard this tile - it will be loaded
-				// again later from the disk cache if needed.
-				if ( this.resourceTracker.getBytes( tile ) > 0 && lruCache.isFull() ) {
+				// If the memory wasn't reserved and the cache is full due to the newly loaded memory then discard
+				// this tile - it will be loaded again later from the disk cache if needed.
+				if ( reservedBytes === 0 && resourceTracker.getBytes( tile ) > 0 && lruCache.isFull() ) {
 
 					lruCache.remove( tile );
 					return;
@@ -1891,6 +1911,7 @@ export class TilesRendererBase {
 					tile.internal.loadingState = FAILED;
 					loadingTiles.delete( tile );
 					lruCache.setLoaded( tile, true );
+					resourceTracker.release( tile, reservedMemory );
 
 					this.dispatchEvent( {
 						type: 'load-error',

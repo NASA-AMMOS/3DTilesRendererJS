@@ -33,6 +33,30 @@ describe( 'TilesRendererBase', () => {
 
 	} );
 
+	it( 'should reserve the memory a tile last used while it loads again.', () => {
+
+		const renderer = new TilesRendererBase();
+		renderer.lruCache = new LRUCache();
+		renderer.registerPlugin( { fetchData: () => new Promise( () => {} ) } );
+
+		const tile = {
+			content: { uri: 'tile.glb' },
+			internal: { loadingState: UNLOADED, basePath: 'http://localhost', bytesUsed: 100 },
+			engineData: {},
+			traversal: {},
+		};
+
+		renderer.requestTileContents( tile );
+		expect( renderer.resourceTracker.getBytes( tile ) ).toBe( 100 );
+		expect( renderer.lruCache.cachedBytes ).toBe( 100 );
+
+		// disposing the tile before it loads releases the reservation and keeps the saved size
+		renderer.lruCache.remove( tile );
+		expect( renderer.lruCache.cachedBytes ).toBe( 0 );
+		expect( tile.internal.bytesUsed ).toBe( 100 );
+
+	} );
+
 	it( 'should unregister plugin by name', () => {
 
 		const renderer = new TilesRendererBase();
