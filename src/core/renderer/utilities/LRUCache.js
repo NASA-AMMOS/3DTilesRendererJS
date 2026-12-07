@@ -146,7 +146,7 @@ class LRUCache {
 	 */
 	isFull() {
 
-		return this.itemSet.size >= this.maxSize || this.cachedBytes >= this.maxBytesSize;
+		return this.itemSet.size >= this.maxSize || this.resourceTracker.getTotalBytes() >= this.maxBytesSize;
 
 	}
 
@@ -331,17 +331,19 @@ class LRUCache {
 			loadedSet,
 			minBytesSize,
 			maxBytesSize,
+			resourceTracker,
 		} = this;
 
 		const unused = itemList.length - usedSet.size;
 		const unloaded = itemList.length - loadedSet.size;
+		const initialBytes = resourceTracker.getTotalBytes();
 		const excessNodes = Math.max( Math.min( itemList.length - minSize, unused ), 0 );
-		const excessBytes = this.cachedBytes - minBytesSize;
+		const excessBytes = initialBytes - minBytesSize;
 		const unloadPriorityCallback = this.unloadPriorityCallback || this.defaultPriorityCallback;
 		let needsRerun = false;
 
 		const hasNodesToUnload = excessNodes > 0 && unused > 0 || unloaded && itemList.length > maxSize;
-		const hasBytesToUnload = unused && this.cachedBytes > minBytesSize || unloaded && this.cachedBytes > maxBytesSize;
+		const hasBytesToUnload = unused && initialBytes > minBytesSize || unloaded && initialBytes > maxBytesSize;
 		if ( hasBytesToUnload || hasNodesToUnload ) {
 
 			// used items should be at the end of the array, "unloaded" items in the middle of the array
@@ -383,10 +385,10 @@ class LRUCache {
 
 			// the memory freed by an item can't be known ahead of time since its resources may be shared with
 			// other items, so items are removed from the front of the list one at a time and the total is
-			// checked after each. An item's own tracked bytes are the most it can free, which is used to avoid
-			// evicting past the limits. Removal callbacks may remove other items, as well.
-			const { resourceTracker } = this;
-			const initialBytes = this.cachedBytes;
+			// checked after each. Removal callbacks may remove other items, as well.
+			// NOTE: "getBytes" includes resources the item shares with other items, so it's the most removing
+			// the item can free rather than what it will free. It's used to avoid evicting past the limits,
+			// which can stop eviction early and leave the cache over its limits when resources are shared.
 			let removedNodes = 0;
 
 			// evict up to the max node or bytes size, keeping one more item over the max bytes limit
@@ -394,7 +396,7 @@ class LRUCache {
 			// unreachable byte target can't spin forever.
 			while (
 				itemList.length > 0 && (
-					this.cachedBytes > maxBytesSize ||
+					resourceTracker.getTotalBytes() > maxBytesSize ||
 					itemList.length > maxSize
 				)
 			) {
@@ -402,7 +404,7 @@ class LRUCache {
 				const item = itemList[ 0 ];
 				if (
 					usedSet.has( item ) && loadedSet.has( item ) ||
-					this.cachedBytes - resourceTracker.getBytes( item ) < maxBytesSize &&
+					resourceTracker.getTotalBytes() - resourceTracker.getBytes( item ) < maxBytesSize &&
 					itemList.length <= maxSize
 				) {
 
@@ -419,7 +421,7 @@ class LRUCache {
 			// so we're meeting it
 			while (
 				itemList.length > 0 && (
-					initialBytes - this.cachedBytes < bytesToUnload ||
+					initialBytes - resourceTracker.getTotalBytes() < bytesToUnload ||
 					removedNodes < nodesToUnload
 				)
 			) {
@@ -427,7 +429,7 @@ class LRUCache {
 				const item = itemList[ 0 ];
 				if (
 					usedSet.has( item ) ||
-					this.cachedBytes - resourceTracker.getBytes( item ) < minBytesSize &&
+					resourceTracker.getTotalBytes() - resourceTracker.getBytes( item ) < minBytesSize &&
 					removedNodes >= nodesToUnload
 				) {
 
@@ -442,7 +444,7 @@ class LRUCache {
 
 			// if we didn't remove enough nodes or we still have excess bytes and there are nodes to removed
 			// then we want to fire another round of unloading
-			const removedBytes = initialBytes - this.cachedBytes;
+			const removedBytes = initialBytes - resourceTracker.getTotalBytes();
 			needsRerun = removedNodes < excessNodes || removedBytes < excessBytes && removedNodes < unused;
 			needsRerun = needsRerun && removedNodes > 0;
 
