@@ -407,7 +407,11 @@ export class BatchedTilesPlugin {
 				resourceTracker.track( tile, instanceIds, {
 					label: 'BatchedTilesPlugin',
 					bytes,
-					dispose: () => this.removeSceneFromBatchedMesh( tile ),
+					dispose: () => {
+
+						this.removeSceneFromBatchedMesh( tile );
+
+					},
 				} );
 				tile.engineData.scene = null;
 

@@ -513,7 +513,11 @@ export class TilesRenderer extends TilesRendererBase {
 		this.resourceTracker.track( tile, result.container, {
 			label: 'container',
 			bytes: estimateBytesUsed( result.container ),
-			dispose: container => disposeModel( scene, container, this.app.assets ),
+			dispose: container => {
+
+				disposeModel( scene, container, this.app.assets );
+
+			},
 		} );
 
 		engineData.scene = scene;

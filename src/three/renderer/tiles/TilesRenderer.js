@@ -34,7 +34,12 @@ const Y_AXIS = /* @__PURE__ */ new Vector3( 0, 1, 0 );
 
 const tileToJSON = () => null;
 
-const disposeResource = resource => resource.dispose();
+const disposeResource = resource => {
+
+	resource.dispose();
+
+};
+
 const disposeTexture = texture => {
 
 	if ( texture.image instanceof ImageBitmap ) {
