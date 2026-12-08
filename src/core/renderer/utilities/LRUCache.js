@@ -345,9 +345,13 @@ class LRUCache {
 		if ( hasBytesToUnload || hasNodesToUnload ) {
 
 			// rebuild the list of items rather than keeping it in sync so removing an item is cheap
+			itemList.length = itemSet.size;
+
+			let i = 0;
 			for ( const item of itemSet.keys() ) {
 
-				itemList.push( item );
+				itemList[ i ] = item;
+				i ++;
 
 			}
 
