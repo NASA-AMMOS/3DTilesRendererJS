@@ -18,7 +18,7 @@ import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
 import { getTextureByteLength } from '../utils/MemoryUtils.js';
-import { SharedTextureCache, GLTFSharedTexturesPlugin } from '../utils/SharedTextureCache.js';
+import { SharedTextureCache, SharedImageLoader, SHARED_IMAGE_REGEX } from '../utils/SharedTextureCache.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { estimateBytesUsed as estimateGeometryBytes } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -37,7 +37,6 @@ const tileToJSON = () => null;
 
 // images shared between the tiles of all renderers
 const SHARED_TEXTURE_CACHE = /* @__PURE__ */ new SharedTextureCache();
-const sharedTexturesPlugin = parser => new GLTFSharedTexturesPlugin( parser, SHARED_TEXTURE_CACHE );
 
 const disposeResource = resource => {
 
@@ -169,35 +168,10 @@ export class TilesRenderer extends TilesRendererBase {
 		 */
 		this.manager = new LoadingManager();
 
-		// tile loaders get their glTF loader from the manager, so add the shared textures plugin to the registered
-		// glTF loader. If no glTF loader is registered for either extension, which the renderer checks in turn,
-		// return a new one with the plugin.
+		// load images through the shared texture cache unless a handler is registered for them
+		this._sharedImageLoader = new SharedImageLoader( this.manager, SHARED_TEXTURE_CACHE );
 		const getHandler = this.manager.getHandler;
-		this.manager.getHandler = file => {
-
-			const handler = getHandler( file );
-			if ( ! /\.(gltf|glb)$/i.test( file ) ) {
-
-				return handler;
-
-			}
-
-			if ( handler ) {
-
-				handler.register?.( sharedTexturesPlugin );
-				return handler;
-
-			}
-
-			if ( getHandler( 'path.gltf' ) || getHandler( 'path.glb' ) ) {
-
-				return null;
-
-			}
-
-			return new GLTFLoader( this.manager ).register( sharedTexturesPlugin );
-
-		};
+		this.manager.getHandler = file => getHandler( file ) || ( SHARED_IMAGE_REGEX.test( file ) ? this._sharedImageLoader : null );
 
 		// saved for event dispatcher functions
 		this._listeners = {};
@@ -725,6 +699,13 @@ export class TilesRenderer extends TilesRendererBase {
 		const engineData = tile.engineData;
 		const workingPath = LoaderUtils.getWorkingPath( url );
 		const fetchOptions = this.fetchOptions;
+		const crossOrigin = fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous';
+
+		// configured on every parse, which assumes "fetchOptions" does not change while tiles are loading, as
+		// with pre-registered loaders like the glTF one below
+		const loader = this._sharedImageLoader;
+		loader.setRequestHeader( fetchOptions.headers || {} );
+		loader.setCrossOrigin( crossOrigin );
 
 		const manager = this.manager;
 		let promise = null;
@@ -794,11 +775,7 @@ export class TilesRenderer extends TilesRendererBase {
 				const loader = manager.getHandler( 'path.gltf' ) || manager.getHandler( 'path.glb' ) || new GLTFLoader( manager );
 				loader.setWithCredentials( fetchOptions.credentials === 'include' );
 				loader.setRequestHeader( fetchOptions.headers || {} );
-				if ( fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ) {
-
-					loader.setCrossOrigin( 'use-credentials' );
-
-				}
+				loader.setCrossOrigin( crossOrigin );
 
 				// assume any pre-registered loader has paths configured as the user desires, but if we're making
 				// a new loader, use the working path during parse to support relative uris on other hosts
@@ -904,7 +881,7 @@ export class TilesRenderer extends TilesRendererBase {
 		// already started then track them with a temporary owner so releasing them doesn't affect the new request.
 		const { resourceTracker } = this;
 		const owner = abortSignal.aborted ? {} : tile;
-		const textures = new Set();
+		const textures = [];
 		scene.traverse( c => {
 
 			if ( c.geometry ) {
@@ -927,7 +904,7 @@ export class TilesRenderer extends TilesRendererBase {
 					const value = material[ key ];
 					if ( value && value.isTexture ) {
 
-						textures.add( value );
+						textures.push( value );
 
 					}
 
@@ -940,13 +917,13 @@ export class TilesRenderer extends TilesRendererBase {
 			const { meshFeatures, structuralMetadata } = c.userData;
 			if ( meshFeatures ) {
 
-				meshFeatures.textures.forEach( texture => texture && textures.add( texture ) );
+				textures.push( ...meshFeatures.textures.filter( t => t ) );
 
 			}
 
 			if ( structuralMetadata ) {
 
-				structuralMetadata.textures.forEach( texture => texture && textures.add( texture ) );
+				textures.push( ...structuralMetadata.textures.filter( t => t ) );
 
 			}
 
@@ -954,13 +931,14 @@ export class TilesRenderer extends TilesRendererBase {
 
 		// lock the shared images used by the tile until its textures are disposed. Textures can share an image,
 		// so the memory is counted once per image.
-		textures.forEach( texture => {
+		for ( let i = 0, l = textures.length; i < l; i ++ ) {
 
+			const texture = textures[ i ];
 			SHARED_TEXTURE_CACHE.lockTexture( texture );
 			resourceTracker.track( owner, texture, { label: 'texture', dispose: disposeTexture } );
 			resourceTracker.track( owner, texture.source, { label: 'texture', bytes: getTextureByteLength( texture ) } );
 
-		} );
+		}
 
 		// exit early if a new request has already started
 		if ( abortSignal.aborted ) {

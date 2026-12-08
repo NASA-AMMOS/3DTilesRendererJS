@@ -1,7 +1,7 @@
-import { Texture } from 'three';
+import { ImageBitmapLoader, Loader, Texture, TextureLoader } from 'three';
 
 // image urls handled by the cache, excluding embedded data and blob uris
-const SHARED_IMAGE_REGEX = /^(?!data:|blob:).*\.(png|jpe?g|webp|avif|gif|bmp)([?#].*)?$/i;
+export const SHARED_IMAGE_REGEX = /^(?!data:|blob:).*\.(png|jpe?g|webp|avif|gif|bmp)([?#].*)?$/i;
 
 // resolves "." and ".." segments so an image referenced from different tile folders uses the same key
 function normalizeUrl( url ) {
@@ -19,45 +19,56 @@ function normalizeUrl( url ) {
 
 }
 
-// ImageBitmapLoader returns the image itself rather than a texture
-function toTexture( result ) {
+// matches the GLTFLoader image loader choice, which avoids image bitmaps in older Safari and Firefox versions
+function supportsImageBitmaps() {
 
-	if ( result.isTexture ) {
+	if ( typeof createImageBitmap === 'undefined' ) {
 
-		return result;
+		return false;
 
 	}
 
-	const texture = new Texture( result );
-	texture.needsUpdate = true;
-	return texture;
+	if ( typeof navigator !== 'undefined' ) {
+
+		const { userAgent } = navigator;
+		const safariMatch = userAgent.match( /Version\/(\d+)/ );
+		if ( /^((?!chrome|android).)*safari/i.test( userAgent ) && safariMatch && parseInt( safariMatch[ 1 ], 10 ) < 17 ) {
+
+			return false;
+
+		}
+
+		const firefoxMatch = userAgent.match( /Firefox\/([0-9]+)\./ );
+		if ( firefoxMatch && parseInt( firefoxMatch[ 1 ], 10 ) < 98 ) {
+
+			return false;
+
+		}
+
+	}
+
+	return true;
 
 }
 
-// GLTFLoader plugin that loads external images through the shared texture cache using the image loader GLTFLoader
-// selected, so its browser checks and request settings apply. Images with a registered handler don't use it.
-export class GLTFSharedTexturesPlugin {
+// LoadingManager handler that loads images through the shared texture cache with its manager and request settings
+export class SharedImageLoader extends Loader {
 
-	constructor( parser, cache ) {
+	constructor( manager, cache ) {
 
-		this.name = 'SHARED_TEXTURES';
+		super( manager );
 
-		const { textureLoader } = parser;
-		parser.textureLoader = {
-			load( url, onLoad, onProgress, onError ) {
+		this.cache = cache;
+		this.imageLoader = supportsImageBitmaps() ? new ImageBitmapLoader( manager ) : new TextureLoader( manager );
 
-				if ( SHARED_IMAGE_REGEX.test( url ) ) {
+	}
 
-					cache.load( url, textureLoader, onLoad, onError );
+	load( url, onLoad, onProgress, onError ) {
 
-				} else {
-
-					textureLoader.load( url, result => onLoad( toTexture( result ) ), onProgress, onError );
-
-				}
-
-			},
-		};
+		const { imageLoader } = this;
+		imageLoader.setRequestHeader( this.requestHeader );
+		imageLoader.setCrossOrigin( this.crossOrigin );
+		this.cache.load( url, imageLoader, onLoad, onError );
 
 	}
 
@@ -102,7 +113,8 @@ export class SharedTextureCache {
 			entry = { url, locked: new Set(), promise: null };
 			entry.promise = loader.loadAsync( url ).then( result => {
 
-				const texture = toTexture( result );
+				// ImageBitmapLoader returns the image itself rather than a texture
+				const texture = result.isTexture ? result : new Texture( result );
 				this.sources.set( texture.source, entry );
 				return texture;
 

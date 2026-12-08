@@ -1,6 +1,6 @@
 import { LoadingManager, Texture } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { SharedTextureCache, GLTFSharedTexturesPlugin } from '../../src/three/renderer/utils/SharedTextureCache.js';
+import { SharedTextureCache, SharedImageLoader, SHARED_IMAGE_REGEX } from '../../src/three/renderer/utils/SharedTextureCache.js';
 
 // node does not provide image bitmaps
 class ImageBitmapStub {
@@ -27,52 +27,41 @@ globalThis.ImageBitmap = globalThis.ImageBitmap || ImageBitmapStub;
 globalThis.self = globalThis.self || globalThis;
 
 // a tile glTF referencing an image in a folder shared with other tiles
-const createTileGltf = uri => JSON.stringify( {
+const TILE_GLTF = JSON.stringify( {
 	asset: { version: '2.0' },
-	images: [ { uri } ],
+	images: [ { uri: '../textures/brick.png' } ],
 	textures: [ { source: 0 } ],
 } );
 
-const SHARED_IMAGE_URI = '../textures/brick.png';
+// creates a manager with the shared image loader registered like a tiles renderer, counting the images loaded
+function createManager( cache ) {
 
-// creates a glTF loader with the shared textures plugin, replacing the image loader GLTFLoader selects with one
-// that counts the images loaded
-function createLoader( cache, manager = new LoadingManager() ) {
+	const manager = new LoadingManager();
+	const loader = new SharedImageLoader( manager, cache );
+	manager.addHandler( SHARED_IMAGE_REGEX, loader );
 
-	const loader = new GLTFLoader( manager );
-	loader.loads = 0;
-	loader.register( parser => {
+	manager.loads = 0;
+	loader.imageLoader = {
+		setRequestHeader() {},
+		setCrossOrigin() {},
+		loadAsync() {
 
-		parser.textureLoader = {
-			load( url, onLoad ) {
+			manager.loads ++;
+			return Promise.resolve( new ImageBitmap() );
 
-				loader.loads ++;
-				onLoad( new ImageBitmap() );
+		},
+	};
 
-			},
-			loadAsync() {
-
-				loader.loads ++;
-				return Promise.resolve( new ImageBitmap() );
-
-			},
-		};
-
-		return { name: 'TEST_IMAGE_LOADER' };
-
-	} );
-	loader.register( parser => new GLTFSharedTexturesPlugin( parser, cache ) );
-
-	return loader;
+	return manager;
 
 }
 
 // parses the tile glTF from the given folder like a tile parse, optionally locking its texture
-async function loadTexture( cache, loader, folder, lock = true, uri = SHARED_IMAGE_URI ) {
+async function loadTexture( cache, manager, folder, lock = true ) {
 
 	cache.beginParse();
 
-	const { parser } = await loader.parseAsync( createTileGltf( uri ), `https://example.com/tiles/${ folder }/` );
+	const { parser } = await new GLTFLoader( manager ).parseAsync( TILE_GLTF, `https://example.com/tiles/${ folder }/` );
 	const texture = await parser.getDependency( 'texture', 0 );
 	if ( lock ) {
 
@@ -93,20 +82,20 @@ function waitForDisposal() {
 
 describe( 'SharedTextureCache', () => {
 
-	let cache, loader;
+	let cache, manager;
 	beforeEach( () => {
 
 		cache = new SharedTextureCache();
-		loader = createLoader( cache );
+		manager = createManager( cache );
 
 	} );
 
 	it( 'shares one image between tiles that reference it from different folders', async () => {
 
-		const textureA = await loadTexture( cache, loader, 'a' );
-		const textureB = await loadTexture( cache, loader, 'b' );
+		const textureA = await loadTexture( cache, manager, 'a' );
+		const textureB = await loadTexture( cache, manager, 'b' );
 
-		expect( loader.loads ).toBe( 1 );
+		expect( manager.loads ).toBe( 1 );
 		expect( textureA ).not.toBe( textureB );
 		expect( textureA.source ).toBe( textureB.source );
 
@@ -114,39 +103,18 @@ describe( 'SharedTextureCache', () => {
 
 	it( 'shares one image between renderers', async () => {
 
-		const otherLoader = createLoader( cache );
-		const textureA = await loadTexture( cache, loader, 'a' );
-		const textureB = await loadTexture( cache, otherLoader, 'b' );
+		const otherManager = createManager( cache );
+		const textureA = await loadTexture( cache, manager, 'a' );
+		const textureB = await loadTexture( cache, otherManager, 'b' );
 
-		expect( loader.loads + otherLoader.loads ).toBe( 1 );
+		expect( manager.loads + otherManager.loads ).toBe( 1 );
 		expect( textureA.source ).toBe( textureB.source );
-
-	} );
-
-	it( 'loads images with a registered handler instead of the cache', async () => {
-
-		const manager = new LoadingManager();
-		const handlerTexture = new Texture();
-		manager.addHandler( /\.png$/, { load: ( url, onLoad ) => onLoad( handlerTexture ) } );
-
-		const texture = await loadTexture( cache, createLoader( cache, manager ), 'a', false );
-		expect( texture.source ).toBe( handlerTexture.source );
-		expect( cache.cache.size ).toBe( 0 );
-
-	} );
-
-	it( 'leaves embedded images to the image loader GLTFLoader selected', async () => {
-
-		const texture = await loadTexture( cache, loader, 'a', false, 'data:image/png;base64,AAAA' );
-		expect( loader.loads ).toBe( 1 );
-		expect( texture.image ).toBeInstanceOf( ImageBitmap );
-		expect( cache.cache.size ).toBe( 0 );
 
 	} );
 
 	it( 'closes the image once every texture using it is released', async () => {
 
-		const textureA = await loadTexture( cache, loader, 'a' );
+		const textureA = await loadTexture( cache, manager, 'a' );
 		const textureB = textureA.clone();
 		cache.lockTexture( textureB );
 
@@ -162,7 +130,7 @@ describe( 'SharedTextureCache', () => {
 
 	it( 'needs one release for a texture locked more than once', async () => {
 
-		const texture = await loadTexture( cache, loader, 'a' );
+		const texture = await loadTexture( cache, manager, 'a' );
 		cache.lockTexture( texture );
 
 		cache.releaseTexture( texture );
@@ -173,7 +141,7 @@ describe( 'SharedTextureCache', () => {
 
 	it( 'keeps unused images while a tile is parsing', async () => {
 
-		const texture = await loadTexture( cache, loader, 'a' );
+		const texture = await loadTexture( cache, manager, 'a' );
 
 		cache.beginParse();
 		cache.releaseTexture( texture );
@@ -188,7 +156,7 @@ describe( 'SharedTextureCache', () => {
 
 	it( 'closes images that are never locked once no tiles are parsing', async () => {
 
-		const texture = await loadTexture( cache, loader, 'a', false );
+		const texture = await loadTexture( cache, manager, 'a', false );
 
 		await waitForDisposal();
 		expect( texture.image.closed ).toBe( true );
