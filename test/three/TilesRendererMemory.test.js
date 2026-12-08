@@ -1,11 +1,15 @@
 import { BoxGeometry, DataTexture, Mesh, MeshBasicMaterial, Texture } from 'three';
 import { estimateBytesUsed } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { TilesRenderer } from '../../src/three/renderer/tiles/TilesRenderer.js';
 import { BatchedTilesPlugin } from '../../src/three/plugins/batched/BatchedTilesPlugin.js';
 import { LRUCache } from '../../src/core/renderer/utilities/LRUCache.js';
 import { getTextureByteLength } from '../../src/three/renderer/utils/MemoryUtils.js';
 
 const URL = 'http://localhost/tile.pnts';
+
+// GLTFLoader reads "self.URL" when loading images
+globalThis.self = globalThis.self || globalThis;
 
 // stands in for the browser ImageBitmap class, which isn't available in node
 class TestImageBitmap {
@@ -224,25 +228,30 @@ describe( 'TilesRenderer memory', () => {
 
 	it( 'should count an image shared between tiles once and close it once both tiles are disposed.', async () => {
 
-		// request the image through the renderer's shared image handler, like a tile loader requesting an external image
-		const imageUrl = 'http://localhost/textures/shared.png';
-		tiles._sharedImageLoader.imageLoader = {
-			setRequestHeader() {},
-			setCrossOrigin() {},
-			loadAsync: () => Promise.resolve( new TestImageBitmap() ),
-		};
+		// register a glTF loader whose image loader returns test bitmaps, which the renderer adds the shared
+		// textures plugin to
+		const gltfLoader = new GLTFLoader().register( parser => {
 
+			parser.textureLoader = { loadAsync: () => Promise.resolve( new TestImageBitmap() ) };
+			return { name: 'TEST_IMAGE_LOADER' };
+
+		} );
+		tiles.manager.addHandler( /\.(gltf|glb)$/, gltfLoader );
+
+		// load a glTF referencing the shared image through the renderer's glTF loader while the tile parses
+		const gltf = JSON.stringify( {
+			asset: { version: '2.0' },
+			images: [ { uri: 'http://localhost/textures/shared.png' } ],
+			textures: [ { source: 0 } ],
+		} );
 		tiles.registerPlugin( {
-			processTileModel: scene => new Promise( resolve => {
+			processTileModel: async scene => {
 
-				tiles.manager.getHandler( imageUrl ).load( imageUrl, texture => {
+				const { parser } = await tiles.manager.getHandler( 'path.gltf' ).parseAsync( gltf, '' );
+				const texture = await parser.getDependency( 'texture', 0 );
+				scene.add( new Mesh( new BoxGeometry(), new MeshBasicMaterial( { map: texture } ) ) );
 
-					scene.add( new Mesh( new BoxGeometry(), new MeshBasicMaterial( { map: texture } ) ) );
-					resolve();
-
-				} );
-
-			} ),
+			},
 		} );
 
 		const tileA = createTile( tiles );
@@ -266,6 +275,24 @@ describe( 'TilesRenderer memory', () => {
 		await new Promise( resolve => setTimeout( resolve ) );
 		expect( textureA.image.closed ).toBe( true );
 		expect( tiles.lruCache.cachedBytes ).toBe( 0 );
+
+	} );
+
+	it( 'should find a registered glTF loader for either extension before falling back to a new one.', () => {
+
+		const { manager } = tiles;
+		// the fallback loader has the shared textures plugin added after the built in ones
+		const fallback = manager.getHandler( 'path.gltf' );
+		const plugin = fallback.pluginCallbacks.at( - 1 );
+		expect( fallback ).toBeInstanceOf( GLTFLoader );
+		expect( fallback.pluginCallbacks ).toHaveLength( new GLTFLoader().pluginCallbacks.length + 1 );
+
+		// the renderer checks for a gltf loader and then a glb one
+		const glbLoader = new GLTFLoader();
+		manager.addHandler( /\.glb$/, glbLoader );
+		expect( manager.getHandler( 'path.gltf' ) ).toBe( null );
+		expect( manager.getHandler( 'path.glb' ) ).toBe( glbLoader );
+		expect( glbLoader.pluginCallbacks ).toContain( plugin );
 
 	} );
 

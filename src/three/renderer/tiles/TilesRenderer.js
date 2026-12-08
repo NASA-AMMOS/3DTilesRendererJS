@@ -18,7 +18,7 @@ import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
 import { getTextureByteLength } from '../utils/MemoryUtils.js';
-import { SharedTextureCache, SharedImageLoader, SHARED_IMAGE_REGEX } from '../utils/SharedTextureCache.js';
+import { SharedTextureCache, GLTFSharedTexturesPlugin } from '../utils/SharedTextureCache.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { estimateBytesUsed as estimateGeometryBytes } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -37,6 +37,7 @@ const tileToJSON = () => null;
 
 // images shared between the tiles of all renderers
 const SHARED_TEXTURE_CACHE = /* @__PURE__ */ new SharedTextureCache();
+const sharedTexturesPlugin = parser => new GLTFSharedTexturesPlugin( parser, SHARED_TEXTURE_CACHE );
 
 const disposeResource = resource => {
 
@@ -168,9 +169,35 @@ export class TilesRenderer extends TilesRendererBase {
 		 */
 		this.manager = new LoadingManager();
 
-		// load images through the shared texture cache
-		this._sharedImageLoader = new SharedImageLoader( this.manager, SHARED_TEXTURE_CACHE );
-		this.manager.addHandler( SHARED_IMAGE_REGEX, this._sharedImageLoader );
+		// tile loaders get their glTF loader from the manager, so add the shared textures plugin to the registered
+		// glTF loader. If no glTF loader is registered for either extension, which the renderer checks in turn,
+		// return a new one with the plugin.
+		const getHandler = this.manager.getHandler;
+		this.manager.getHandler = file => {
+
+			const handler = getHandler( file );
+			if ( ! /\.(gltf|glb)$/i.test( file ) ) {
+
+				return handler;
+
+			}
+
+			if ( handler ) {
+
+				handler.register?.( sharedTexturesPlugin );
+				return handler;
+
+			}
+
+			if ( getHandler( 'path.gltf' ) || getHandler( 'path.glb' ) ) {
+
+				return null;
+
+			}
+
+			return new GLTFLoader( this.manager ).register( sharedTexturesPlugin );
+
+		};
 
 		// saved for event dispatcher functions
 		this._listeners = {};
@@ -698,13 +725,6 @@ export class TilesRenderer extends TilesRendererBase {
 		const engineData = tile.engineData;
 		const workingPath = LoaderUtils.getWorkingPath( url );
 		const fetchOptions = this.fetchOptions;
-		const crossOrigin = fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ? 'use-credentials' : 'anonymous';
-
-		// configured on every parse, which assumes "fetchOptions" does not change while tiles are loading, as
-		// with pre-registered loaders like the glTF one below
-		const imageLoader = this._sharedImageLoader;
-		imageLoader.setRequestHeader( fetchOptions.headers || {} );
-		imageLoader.setCrossOrigin( crossOrigin );
 
 		const manager = this.manager;
 		let promise = null;
@@ -774,7 +794,11 @@ export class TilesRenderer extends TilesRendererBase {
 				const loader = manager.getHandler( 'path.gltf' ) || manager.getHandler( 'path.glb' ) || new GLTFLoader( manager );
 				loader.setWithCredentials( fetchOptions.credentials === 'include' );
 				loader.setRequestHeader( fetchOptions.headers || {} );
-				loader.setCrossOrigin( crossOrigin );
+				if ( fetchOptions.credentials === 'include' && fetchOptions.mode === 'cors' ) {
+
+					loader.setCrossOrigin( 'use-credentials' );
+
+				}
 
 				// assume any pre-registered loader has paths configured as the user desires, but if we're making
 				// a new loader, use the working path during parse to support relative uris on other hosts
