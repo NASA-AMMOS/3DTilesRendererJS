@@ -269,20 +269,6 @@ describe( 'TilesRenderer memory', () => {
 
 	} );
 
-	it( 'should load images with a registered handler before the shared texture cache.', () => {
-
-		const { manager } = tiles;
-		expect( manager.getHandler( 'brick.png' ) ).toBe( tiles._sharedImageLoader );
-		expect( manager.getHandler( 'data:image/png;base64,AAAA' ) ).toBe( null );
-
-		// handlers registered after the renderer is created take priority
-		const handler = { load() {} };
-		manager.addHandler( /\.png$/, handler );
-		expect( manager.getHandler( 'brick.png' ) ).toBe( handler );
-		expect( manager.getHandler( 'brick.jpg' ) ).toBe( tiles._sharedImageLoader );
-
-	} );
-
 	it( 'should warn and return the tracked bytes from the deprecated "calculateBytesUsed".', async () => {
 
 		const warn = vi.spyOn( console, 'warn' ).mockImplementation( () => {} );

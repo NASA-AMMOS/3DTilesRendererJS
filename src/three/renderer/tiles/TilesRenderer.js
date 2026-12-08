@@ -168,10 +168,9 @@ export class TilesRenderer extends TilesRendererBase {
 		 */
 		this.manager = new LoadingManager();
 
-		// load images through the shared texture cache unless a handler is registered for them
+		// load images through the shared texture cache
 		this._sharedImageLoader = new SharedImageLoader( this.manager, SHARED_TEXTURE_CACHE );
-		const getHandler = this.manager.getHandler;
-		this.manager.getHandler = file => getHandler( file ) || ( SHARED_IMAGE_REGEX.test( file ) ? this._sharedImageLoader : null );
+		this.manager.addHandler( SHARED_IMAGE_REGEX, this._sharedImageLoader );
 
 		// saved for event dispatcher functions
 		this._listeners = {};
