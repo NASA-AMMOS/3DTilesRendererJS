@@ -393,8 +393,7 @@ class LRUCache {
 			const bytesToUnload = Math.min( maxBytesUnload, excessBytes );
 
 			// the memory freed by an item can't be known ahead of time since its resources may be shared with
-			// other items, so items are removed one at a time and the total is checked after each. Removal
-			// callbacks may remove other items, as well, which are skipped.
+			// other items, so items are removed one at a time and the total is checked after each.
 			// NOTE: "getBytes" includes resources the item shares with other items, so it's the most removing
 			// the item can free rather than what it will free. It's used to avoid evicting past the limits,
 			// which can stop eviction early and leave the cache over its limits when resources are shared.
@@ -411,6 +410,8 @@ class LRUCache {
 				)
 			) {
 
+				// removing an item can remove other items as a side effect of its removal callback, such as a
+				// tile's virtual children being removed with it, so items no longer in the cache are skipped
 				const item = itemList[ index ];
 				if ( itemSet.has( item ) ) {
 
@@ -442,6 +443,7 @@ class LRUCache {
 				)
 			) {
 
+				// skip items removed as a side effect of a prior removal
 				const item = itemList[ index ];
 				if ( itemSet.has( item ) ) {
 
