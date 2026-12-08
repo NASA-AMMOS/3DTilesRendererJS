@@ -1897,7 +1897,7 @@ async getPropertyTextureDataAsync(
 	triangle: number,
 	barycoord: Vector3,
 	target = []: Array
-): Array
+): Promise<Array>
 ```
 
 Returns the same data as `getPropertyTextureData` but performs texture reads
@@ -2015,7 +2015,7 @@ texture covering it. The height scale is applied so the result matches the displ
 
 _extends [`TerrainRGBMeshPlugin`](#terrainrgbmeshplugin)_
 
-[TerrainRGBMeshPlugin](TerrainRGBMeshPlugin) for the Terrarium encoding.
+[TerrainRGBMeshPlugin](#terrainrgbmeshplugin) for the Terrarium encoding.
 
 
 ## TileCompressionPlugin

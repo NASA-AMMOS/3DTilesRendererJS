@@ -75,8 +75,8 @@ export class SharedImageLoader extends Loader {
 }
 
 // Loads each image url once and returns clones of the texture so tiles share a single texture source. Tiles lock
-// the textures they use once loaded and release them when disposed. A parsing tile may hold clones it has not
-// locked yet, so unused images are only closed once no tiles are parsing.
+// the textures they use once loaded and release them when disposed, and locking a texture again has no effect.
+// A parsing tile may hold clones it has not locked yet, so unused images are only closed once no tiles are parsing.
 export class SharedTextureCache {
 
 	constructor() {
@@ -110,7 +110,7 @@ export class SharedTextureCache {
 		let entry = this.cache.get( url );
 		if ( ! entry ) {
 
-			entry = { url, count: 0, promise: null };
+			entry = { url, locked: new Set(), promise: null };
 			entry.promise = loader.loadAsync( url ).then( result => {
 
 				// ImageBitmapLoader returns the image itself rather than a texture
@@ -149,7 +149,7 @@ export class SharedTextureCache {
 		const entry = this.sources.get( texture.source );
 		if ( entry ) {
 
-			entry.count ++;
+			entry.locked.add( texture );
 			this.unused.delete( entry );
 
 		}
@@ -166,8 +166,8 @@ export class SharedTextureCache {
 
 		}
 
-		entry.count --;
-		if ( entry.count === 0 ) {
+		entry.locked.delete( texture );
+		if ( entry.locked.size === 0 ) {
 
 			this.unused.add( entry );
 			this.disposeUnused();

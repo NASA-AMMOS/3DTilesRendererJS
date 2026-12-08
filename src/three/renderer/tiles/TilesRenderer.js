@@ -17,10 +17,11 @@ import {
 import { raycastTraverse } from './raycastTraverse.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
 import { ExtendedFrustum } from '../math/ExtendedFrustum.js';
-import { estimateBytesUsed } from '../utils/MemoryUtils.js';
+import { getTextureByteLength } from '../utils/MemoryUtils.js';
 import { SharedTextureCache, SharedImageLoader, SHARED_IMAGE_REGEX } from '../utils/SharedTextureCache.js';
 import { WGS84_ELLIPSOID } from '../math/GeoConstants.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { estimateBytesUsed as estimateGeometryBytes } from 'three/addons/utils/BufferGeometryUtils.js';
 
 
 // In three.js r165 and higher raycast traversal can be ended early
@@ -36,6 +37,25 @@ const tileToJSON = () => null;
 
 // images shared between the tiles of all renderers
 const SHARED_TEXTURE_CACHE = /* @__PURE__ */ new SharedTextureCache();
+
+const disposeResource = resource => {
+
+	resource.dispose();
+
+};
+
+const disposeTexture = texture => {
+
+	// shared images are closed by the cache once no tile uses them
+	if ( SHARED_TEXTURE_CACHE.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
+
+		texture.image.close();
+
+	}
+
+	texture.dispose();
+
+};
 
 function updateFrustumCulled( object, toInitialValue ) {
 
@@ -137,7 +157,6 @@ export class TilesRenderer extends TilesRendererBase {
 		this.cameraMap = new Map();
 		this.cameraInfo = [];
 		this._upRotationMatrix = new Matrix4();
-		this._bytesUsed = new WeakMap();
 
 		// flag indicating whether frustum culling should be disabled
 		this._autoDisableRendererCulling = true;
@@ -652,9 +671,6 @@ export class TilesRenderer extends TilesRendererBase {
 		tile.engineData.transform = transform;
 		tile.engineData.transformInverse = transformInverse;
 		tile.engineData.boundingVolume = boundingVolume;
-		tile.engineData.geometry = null;
-		tile.engineData.materials = null;
-		tile.engineData.textures = null;
 
 		// Set "toJSON" to return "null" to avoid cyclic references
 		tile.toJSON = tileToJSON;
@@ -686,9 +702,9 @@ export class TilesRenderer extends TilesRendererBase {
 
 		// configured on every parse, which assumes "fetchOptions" does not change while tiles are loading, as
 		// with pre-registered loaders like the glTF one below
-		const loader = this._sharedImageLoader;
-		loader.setRequestHeader( fetchOptions.headers || {} );
-		loader.setCrossOrigin( crossOrigin );
+		const imageLoader = this._sharedImageLoader;
+		imageLoader.setRequestHeader( fetchOptions.headers || {} );
+		imageLoader.setCrossOrigin( crossOrigin );
 
 		const manager = this.manager;
 		let promise = null;
@@ -860,29 +876,34 @@ export class TilesRenderer extends TilesRendererBase {
 		} );
 		updateFrustumCulled( scene, ! this.autoDisableRendererCulling );
 
-		// collect all original geometries, materials, etc to be disposed of later
-		const materials = [];
-		const geometry = [];
-		const textures = [];
+		// track all original geometries, materials, etc to be disposed of with the tile. If a new request has
+		// already started then track them with a temporary owner so releasing them doesn't affect the new request.
+		const { resourceTracker } = this;
+		const owner = abortSignal.aborted ? {} : tile;
+		const textures = new Set();
 		scene.traverse( c => {
 
 			if ( c.geometry ) {
 
-				geometry.push( c.geometry );
+				resourceTracker.track( owner, c.geometry, {
+					label: 'geometry',
+					bytes: estimateGeometryBytes( c.geometry ),
+					dispose: disposeResource,
+				} );
 
 			}
 
 			if ( c.material ) {
 
 				const material = c.material;
-				materials.push( c.material );
+				resourceTracker.track( owner, material, { label: 'material', dispose: disposeResource } );
 
 				for ( const key in material ) {
 
 					const value = material[ key ];
 					if ( value && value.isTexture ) {
 
-						textures.push( value );
+						textures.add( value );
 
 					}
 
@@ -895,52 +916,36 @@ export class TilesRenderer extends TilesRendererBase {
 			const { meshFeatures, structuralMetadata } = c.userData;
 			if ( meshFeatures ) {
 
-				textures.push( ...meshFeatures.textures.filter( t => t ) );
+				meshFeatures.textures.forEach( texture => texture && textures.add( texture ) );
 
 			}
 
 			if ( structuralMetadata ) {
 
-				textures.push( ...structuralMetadata.textures.filter( t => t ) );
+				structuralMetadata.textures.forEach( texture => texture && textures.add( texture ) );
 
 			}
 
 		} );
 
-		// lock the shared images used by the tile until its textures are disposed
-		for ( let i = 0, l = textures.length; i < l; i ++ ) {
+		// lock the shared images used by the tile until its textures are disposed. Textures can share an image,
+		// so the memory is counted once per image.
+		textures.forEach( texture => {
 
-			SHARED_TEXTURE_CACHE.lockTexture( textures[ i ] );
+			SHARED_TEXTURE_CACHE.lockTexture( texture );
+			resourceTracker.track( owner, texture, { label: 'texture', dispose: disposeTexture } );
+			resourceTracker.track( owner, texture.source, { label: 'texture', bytes: getTextureByteLength( texture ) } );
 
-		}
+		} );
 
 		// exit early if a new request has already started
 		if ( abortSignal.aborted ) {
 
-			// dispose of any image bitmaps that have been opened.
-			// TODO: share this code with the "disposeTile" code below, possibly allow for the tiles
-			// renderer base to trigger a disposal of unneeded data
-			for ( let i = 0, l = textures.length; i < l; i ++ ) {
-
-				const texture = textures[ i ];
-
-				if ( SHARED_TEXTURE_CACHE.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
-
-					texture.image.close();
-
-				}
-
-				texture.dispose();
-
-			}
-
+			resourceTracker.releaseAll( owner );
 			return;
 
 		}
 
-		engineData.materials = materials;
-		engineData.geometry = geometry;
-		engineData.textures = textures;
 		engineData.scene = scene;
 		engineData.metadata = metadata;
 
@@ -955,37 +960,7 @@ export class TilesRenderer extends TilesRendererBase {
 		const engineData = tile.engineData;
 		if ( engineData.scene ) {
 
-			const materials = engineData.materials;
-			const geometry = engineData.geometry;
-			const textures = engineData.textures;
 			const parent = engineData.scene.parent;
-
-			for ( let i = 0, l = geometry.length; i < l; i ++ ) {
-
-				geometry[ i ].dispose();
-
-			}
-
-			for ( let i = 0, l = materials.length; i < l; i ++ ) {
-
-				materials[ i ].dispose();
-
-			}
-
-			for ( let i = 0, l = textures.length; i < l; i ++ ) {
-
-				const texture = textures[ i ];
-
-				if ( SHARED_TEXTURE_CACHE.releaseTexture( texture ) && texture.image instanceof ImageBitmap ) {
-
-					texture.image.close();
-
-				}
-
-				texture.dispose();
-
-			}
-
 			if ( parent ) {
 
 				parent.remove( engineData.scene );
@@ -993,9 +968,6 @@ export class TilesRenderer extends TilesRendererBase {
 			}
 
 			engineData.scene = null;
-			engineData.materials = null;
-			engineData.textures = null;
-			engineData.geometry = null;
 			engineData.metadata = null;
 
 		}
@@ -1056,19 +1028,6 @@ export class TilesRenderer extends TilesRendererBase {
 		}
 
 		super.setTileVisible( tile, visible );
-
-	}
-
-	calculateBytesUsed( tile, scene ) {
-
-		const bytesUsed = this._bytesUsed;
-		if ( ! bytesUsed.has( tile ) && scene ) {
-
-			bytesUsed.set( tile, estimateBytesUsed( scene ) );
-
-		}
-
-		return bytesUsed.get( tile ) ?? null;
 
 	}
 

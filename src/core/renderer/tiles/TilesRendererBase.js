@@ -1,3 +1,4 @@
+/** @import { ResourceTracker } from '../utilities/ResourceTracker.js' */
 import { getUrlExtension } from '../utilities/urlExtension.js';
 import { LRUCache } from '../utilities/LRUCache.js';
 import { PriorityQueue } from '../utilities/PriorityQueue.js';
@@ -408,6 +409,19 @@ export class TilesRendererBase {
 	}
 
 	/**
+	 * Tracks the memory used by each tile, like its geometry and textures, which is released when the tile
+	 * is disposed. Plugins track their own memory here, too. This is the LRU cache's tracker so the cache
+	 * evicts tiles based on the memory tracked.
+	 * @type {ResourceTracker}
+	 * @readonly
+	 */
+	get resourceTracker() {
+
+		return this.lruCache.resourceTracker;
+
+	}
+
+	/**
 	 * Download queue managing concurrent tile downloads per server origin. Max jobs per origin
 	 * defaults to `25`.
 	 * @note Cannot be replaced once `update()` has been called for the first time.
@@ -658,6 +672,13 @@ export class TilesRendererBase {
 				break;
 
 			}
+
+		}
+
+		// @deprecated
+		if ( plugin.calculateBytesUsed ) {
+
+			console.warn( 'TilesRenderer: Plugin "calculateBytesUsed" is deprecated and no longer called. Track memory with "resourceTracker", instead.' );
 
 		}
 
@@ -1100,13 +1121,6 @@ export class TilesRendererBase {
 
 	}
 
-	// Overrideable
-	calculateBytesUsed( scene, tile ) {
-
-		return 0;
-
-	}
-
 	/**
 	 * Dispatches an event to all registered listeners for the given event type.
 	 * @param {{ type: string }} e
@@ -1177,6 +1191,15 @@ export class TilesRendererBase {
 
 		}
 
+		// save the memory used by a loaded tile so it can be reserved when the tile is loaded again
+		if ( tile.internal.loadingState === LOADED ) {
+
+			tile.internal.bytesUsed = this.resourceTracker.getBytes( tile );
+
+		}
+
+		this.resourceTracker.releaseAll( tile );
+
 	}
 
 	preprocessNode( tile, tilesetDir, parentTile = null ) {
@@ -1226,6 +1249,7 @@ export class TilesRendererBase {
 			isVirtual: false,
 			virtualChildCount: 0,
 			renderer: this,
+			bytesUsed: 0,
 
 			// preserve any pre-seeded fields
 			...tile.internal,
@@ -1490,45 +1514,26 @@ export class TilesRendererBase {
 
 	}
 
-	// returns the total bytes used for by the given tile as reported by all plugins
+	// @deprecated
 	getBytesUsed( tile ) {
 
-		let bytes = 0;
-		this.invokeAllPlugins( plugin => {
-
-			if ( plugin.calculateBytesUsed ) {
-
-				bytes += plugin.calculateBytesUsed( tile, tile.engineData.scene ) || 0;
-
-			}
-
-		} );
-
-		return bytes;
+		console.warn( 'TilesRenderer: "getBytesUsed" is deprecated. Use "resourceTracker.getBytes", instead.' );
+		return this.resourceTracker.getBytes( tile );
 
 	}
 
-	// force a recalculation of the tile or all tiles if no tile is provided
+	// @deprecated
+	calculateBytesUsed( tile ) {
+
+		console.warn( 'TilesRenderer: "calculateBytesUsed" is deprecated. Use "resourceTracker.getBytes", instead.' );
+		return this.resourceTracker.getBytes( tile );
+
+	}
+
+	// @deprecated
 	recalculateBytesUsed( tile = null ) {
 
-		const { lruCache, processedTiles } = this;
-		if ( tile === null ) {
-
-			lruCache.itemSet.forEach( item => {
-
-				if ( processedTiles.has( item ) ) {
-
-					lruCache.setMemoryUsage( item, this.getBytesUsed( item ) );
-
-				}
-
-			} );
-
-		} else {
-
-			lruCache.setMemoryUsage( tile, this.getBytesUsed( tile ) );
-
-		}
+		console.warn( 'TilesRenderer: "recalculateBytesUsed" is deprecated and does nothing. Memory is read from "resourceTracker", instead.' );
 
 	}
 
@@ -1717,7 +1722,17 @@ export class TilesRendererBase {
 
 		}
 
-		lruCache.setMemoryUsage( tile, this.getBytesUsed( tile ) );
+		// reserve the memory the tile used when it was last loaded so the cache accounts for it while loading.
+		// The reservation is released once the tile's actual resources are tracked.
+		const { resourceTracker } = this;
+		const reservedMemory = {};
+		const reservedBytes = tile.internal.bytesUsed;
+		if ( reservedBytes > 0 ) {
+
+			resourceTracker.track( tile, reservedMemory, { label: 'reserved', bytes: reservedBytes } );
+
+		}
+
 		this.cachedSinceLoadComplete.add( tile );
 		stats.inCacheSinceLoad ++;
 		stats.inCache ++;
@@ -1829,21 +1844,16 @@ export class TilesRendererBase {
 				tile.internal.loadingState = LOADED;
 				loadingTiles.delete( tile );
 				lruCache.setLoaded( tile, true );
+				resourceTracker.release( tile, reservedMemory );
 
-				// If the memory of the item hasn't been registered yet then that means the memory usage hasn't
-				// been accounted for by the cache yet so we need to check if it fits or if we should remove it.
-				const bytesUsed = this.getBytesUsed( tile );
-				if ( lruCache.getMemoryUsage( tile ) === 0 && bytesUsed > 0 && lruCache.isFull() ) {
+				// If the memory wasn't reserved and the cache is full due to the newly loaded memory then discard
+				// this tile - it will be loaded again later from the disk cache if needed.
+				if ( reservedBytes === 0 && resourceTracker.getBytes( tile ) > 0 && lruCache.isFull() ) {
 
-					// And if the cache is full due to newly loaded memory then lets discard this tile - it will
-					// be loaded again later from the disk cache if needed.
 					lruCache.remove( tile );
 					return;
 
 				}
-
-				// update memory
-				lruCache.setMemoryUsage( tile, bytesUsed );
 
 				// dispatch an event indicating that this model has completed and that a new
 				// call to "update" is needed.
@@ -1909,6 +1919,7 @@ export class TilesRendererBase {
 					tile.internal.loadingState = FAILED;
 					loadingTiles.delete( tile );
 					lruCache.setLoaded( tile, true );
+					resourceTracker.release( tile, reservedMemory );
 
 					this.dispatchEvent( {
 						type: 'load-error',

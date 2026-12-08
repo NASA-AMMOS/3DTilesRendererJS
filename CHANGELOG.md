@@ -7,19 +7,34 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## Unreleased
 ### Added
 - TilesFadePlugin: Add a PlayCanvas tile fade plugin, available from "3d-tiles-renderer/playcanvas/plugins".
+- LRUCache, TilesRenderer: Add "resourceTracker", which tracks the memory each tile uses with a label and a dispose callback per resource, and disposes it with the tile. Plugins can track and release their own resources against a tile.
 
 ### Changed
+- LRUCache: Memory is now read from "resourceTracker", and items are evicted one at a time until the tracked total is within the byte limits, since resources may be shared between items.
+- LRUCache: Deprecate "getMemoryUsage" and "setMemoryUsage".
+- TilesRenderer: Deprecate "getBytesUsed", "recalculateBytesUsed", and the plugin "calculateBytesUsed" function. Use "resourceTracker.getBytes" to read a tile's memory. Plugins must track their memory with "resourceTracker" instead.
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
 - TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
 
 ### Fixed
+- BatchedTilesPlugin: Fix the original tile geometry and materials not being disposed when "discardOriginalContent" is enabled.
+- StructuralMetadata: Fix the types of result targets, which were typed as textures, and add the single property table types.
 - decodeOctNormal: Fix the encoded value range so the largest 8 bit value maps exactly to the axis aligned normal instead of 255 / 256 of it.
+- StructuralMetadata: Fix the "offset" and "scale" of vector, matrix, and array properties producing NaN instead of applying per component and element.
 - PNTSLoader: Fix oct encoded point normals being read from the "NORMAL" feature table semantic instead of "NORMAL_OCT16P", which left tiles that use the encoded form without normals.
+- StructuralMetadata, MeshFeatures: Fix the texture wrap mode being ignored when reading property and feature ID textures.
 - PlayCanvas TilesRenderer: Fix errors logged for tiles that finish loading after the application is destroyed.
+- StructuralMetadata: Fix "noData" values never matching normalized or scaled properties, "noData" and default values of array properties being applied per element, and vector and matrix default values returning undefined.
 - WMSCapabilitiesLoader: Fix bounding boxes parsed as NaN for WMS 1.1.1, EPSG:4326 bounds in latitude, longitude order, and incorrect EPSG:3857 bounds.
+- StructuralMetadata: Fix matrix property attributes never returning, the property attribute range check never running, and normalized property attributes being normalized twice.
 - GeoJSONImageSource: Fix errors thrown for features with a null "geometry" or "properties".
 - TilesRenderer: Fix tile transforms with shear being drawn without it. Tile scenes now have "matrixAutoUpdate" disabled, so call "updateMatrix" after changing a tile scene's position, quaternion, or scale.
 - ImageOverlayPlugin: Fix errors and black tiles when an overlay is added or removed while tiles are loading.
+- StructuralMetadata: Fix normalized INT16 values, matrix property textures reading the wrong number of components, property textures without a "texCoord" failing to read, default values for properties missing from a property texture, "includesData" returning false for falsy values, and "getPropertyTableData" reading before rejecting mixed scalar and array inputs.
+- GLTFStructuralMetadataExtension: Fix relative "schemaUri" values failing to load when the glTF has no base path, and credentials not being sent for "use-credentials".
+- MeshFeatures: Fix feature ID textures returning incorrect ids when feature ids read different numbers of channels.
+- StructuralMetadata: Fix unknown enum values throwing instead of returning an empty string.
+- EnvironmentControls, GlobeControls: Fix the camera jittering and drifting off target when zooming slowly, caused by floating point error in the camera rotation growing each frame.
 
 ## [0.5.4] - 2026.11.03
 ### Added

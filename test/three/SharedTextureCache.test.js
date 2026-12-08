@@ -128,6 +128,17 @@ describe( 'SharedTextureCache', () => {
 
 	} );
 
+	it( 'needs one release for a texture locked more than once', async () => {
+
+		const texture = await loadTexture( cache, manager, 'a' );
+		cache.lockTexture( texture );
+
+		cache.releaseTexture( texture );
+		await waitForDisposal();
+		expect( texture.image.closed ).toBe( true );
+
+	} );
+
 	it( 'keeps unused images while a tile is parsing', async () => {
 
 		const texture = await loadTexture( cache, manager, 'a' );
