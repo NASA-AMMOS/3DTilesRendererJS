@@ -7,12 +7,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ## Unreleased
 ### Added
 - TilesFadePlugin: Add a PlayCanvas tile fade plugin, available from "3d-tiles-renderer/playcanvas/plugins".
+- LRUCache, TilesRenderer: Add "resourceTracker", which tracks the memory each tile uses with a label and a dispose callback per resource, and disposes it with the tile. Plugins can track and release their own resources against a tile.
 - TilesetMetadataPlugin: Add a plugin for reading 3D Tiles 1.1 tileset, tile, content, and group metadata from the tileset JSON, resolved against the metadata schema.
 
 ### Changed
+- LRUCache: Memory is now read from "resourceTracker", and items are evicted one at a time until the tracked total is within the byte limits, since resources may be shared between items.
+- LRUCache: Deprecate "getMemoryUsage" and "setMemoryUsage".
+- TilesRenderer: Deprecate "getBytesUsed", "recalculateBytesUsed", and the plugin "calculateBytesUsed" function. Use "resourceTracker.getBytes" to read a tile's memory. Plugins must track their memory with "resourceTracker" instead.
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
 
 ### Fixed
+- BatchedTilesPlugin: Fix the original tile geometry and materials not being disposed when "discardOriginalContent" is enabled.
 - StructuralMetadata: Fix the types of result targets, which were typed as textures, and add the single property table types.
 - decodeOctNormal: Fix the encoded value range so the largest 8 bit value maps exactly to the axis aligned normal instead of 255 / 256 of it.
 - StructuralMetadata: Fix the "offset" and "scale" of vector, matrix, and array properties producing NaN instead of applying per component and element.
