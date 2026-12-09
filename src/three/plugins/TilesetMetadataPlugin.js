@@ -15,8 +15,12 @@ import {
  * Missing values without a "default" resolve to the type's zero value, like the glTF metadata
  * accessors.
  *
- * Register the plugin before the tileset loads. When a tileset references its schema with
- * "schemaUri" the metadata functions return `null` until the schema has loaded.
+ * Register the plugin before the tileset loads so a schema referenced with "schemaUri" loads before
+ * the tiles of its tileset are processed. When registered later, the tilesets that have already loaded
+ * are read from then on, and until such a schema has loaded the metadata functions throw for the tiles
+ * of its tileset. If a schema fails to load, a `load-error` event is dispatched on the `TilesRenderer`
+ * with the tile that references the tileset (or `null` for the root tileset), the `tileset`, the `error`,
+ * and the schema `url`, and the metadata functions throw for the tiles of that tileset.
  *
  * @example
  * const metadata = new TilesetMetadataPlugin();
@@ -35,23 +39,38 @@ export class TilesetMetadataPlugin {
 		this.name = 'TILESET_METADATA_PLUGIN';
 		this.tiles = null;
 
-		// tileset root tile -> { tileset, classes }
-		this._tilesets = new Map();
-		this._onLoadTileset = ( { tileset, url } ) => this._registerTileset( tileset, url );
+		// tileset -> { classes, error, promise }, held weakly so the info is released with the tileset
+		this._schemas = new WeakMap();
+		this._abortController = new AbortController();
 
 	}
 
 	init( tiles ) {
 
 		this.tiles = tiles;
-		tiles.addEventListener( 'load-tileset', this._onLoadTileset );
 
-		// handle a root tileset that loaded before the plugin was registered
-		if ( tiles.rootTileset ) {
+		// start loading the schemas of tilesets that loaded before the plugin was registered. Returning
+		// true would end the traversal, so false is always returned to visit every loaded tile.
+		tiles.traverse( tile => {
 
-			this._registerTileset( tiles.rootTileset, tiles.rootURL );
+			const tileset = tile.internal?.tileset;
+			if ( tileset ) {
 
-		}
+				this._getSchemaInfo( tileset );
+
+			}
+
+			return false;
+
+		}, null, false );
+
+	}
+
+	// called by the renderer before the tiles of a tileset are processed, so tiles are only added once
+	// the schema has loaded
+	preprocessTileset( tileset, url, parent ) {
+
+		return this._initSchema( tileset, url, parent ).promise;
 
 	}
 
@@ -60,11 +79,12 @@ export class TilesetMetadataPlugin {
 	 * @param {Tile|null} [tile=null] - Defaults to the root tile of the root tileset.
 	 * @param {Object} [target={}] - Object to store the property values in.
 	 * @returns {Object|null}
+	 * @throws If the metadata schema of the tileset has not loaded or failed to load.
 	 */
 	getTilesetMetadata( tile = null, target = {} ) {
 
-		const info = this._getTilesetInfo( tile || this.tiles.root );
-		return this._readEntities( info, [ info?.tileset.metadata ], target );
+		const tileset = getTileset( tile || this.tiles.root );
+		return this._readEntities( tileset, [ tileset?.metadata ], target );
 
 	}
 
@@ -73,10 +93,11 @@ export class TilesetMetadataPlugin {
 	 * @param {Tile} tile
 	 * @param {Object} [target={}] - Object to store the property values in.
 	 * @returns {Object|null}
+	 * @throws If the metadata schema of the tileset has not loaded or failed to load.
 	 */
 	getTileMetadata( tile, target = {} ) {
 
-		return this._readEntities( this._getTilesetInfo( tile ), [ tile.metadata ], target );
+		return this._readEntities( getTileset( tile ), [ tile.metadata ], target );
 
 	}
 
@@ -87,14 +108,15 @@ export class TilesetMetadataPlugin {
 	 * @param {Tile} tile
 	 * @param {Object} [target={}] - Object to store the property values in.
 	 * @returns {Object|null}
+	 * @throws If the metadata schema of the tileset has not loaded or failed to load.
 	 */
 	getContentMetadata( tile, target = {} ) {
 
-		const info = this._getTilesetInfo( tile );
+		const tileset = getTileset( tile );
 		const content = tile.content;
-		const groups = info?.tileset.groups;
+		const groups = tileset?.groups;
 		const group = groups && content?.group !== undefined ? groups[ content.group ] : null;
-		return this._readEntities( info, [ group, content?.metadata ], target );
+		return this._readEntities( tileset, [ group, content?.metadata ], target );
 
 	}
 
@@ -105,55 +127,102 @@ export class TilesetMetadataPlugin {
 	 */
 	getStatistics( tile = null ) {
 
-		return this._getTilesetInfo( tile || this.tiles.root )?.tileset.statistics || null;
+		return getTileset( tile || this.tiles.root )?.statistics || null;
 
 	}
 
 	dispose() {
 
-		this.tiles.removeEventListener( 'load-tileset', this._onLoadTileset );
-		this._tilesets.clear();
+		this._abortController.abort();
 
 	}
 
-	_registerTileset( tileset, url ) {
+	// returns the schema info of the given tileset, initializing it if the tileset was processed before the
+	// plugin was registered
+	_getSchemaInfo( tileset ) {
 
-		const info = {
-			tileset,
-			classes: null,
-		};
-		this._tilesets.set( tileset.root, info );
+		const info = this._schemas.get( tileset );
+		if ( info ) {
 
-		if ( tileset.schema ) {
-
-			setSchema( info, tileset.schema );
-
-		} else if ( tileset.schemaUri ) {
-
-			this._loadSchema( tileset.schemaUri, url )
-				.then( schema => setSchema( info, schema ) )
-				.catch( error => console.error( 'TilesetMetadataPlugin: Failed to load the metadata schema.', error ) );
+			return info;
 
 		}
 
+		// the schema uri is relative to the tileset, which is in the root tile's base path
+		const { root } = tileset;
+		const basePath = root.internal.basePath;
+		const baseUrl = basePath.endsWith( '/' ) ? basePath : basePath + '/';
+		return this._initSchema( tileset, baseUrl, root.parent );
+
 	}
 
-	async _loadSchema( schemaUri, tilesetUrl ) {
+	_initSchema( tileset, baseUrl, parent ) {
+
+		const info = {
+			classes: null,
+			error: null,
+			promise: null,
+		};
+		this._schemas.set( tileset, info );
+
+		if ( ! tileset.schemaUri ) {
+
+			info.classes = parseSchema( tileset.schema || {} );
+			return info;
+
+		}
 
 		// the schema uri is relative to the tileset
 		const { tiles } = this;
-		const base = new URL( tilesetUrl, globalThis.location?.href ).toString();
-		let url = new URL( schemaUri, base ).toString();
+		const base = new URL( baseUrl, globalThis.location?.href ).toString();
+		let url = new URL( tileset.schemaUri, base ).toString();
 		tiles.invokeAllPlugins( plugin => url = plugin.preprocessURL ? plugin.preprocessURL( url, null ) : url );
 
-		const res = await tiles.invokeOnePlugin( plugin => plugin.fetchData && plugin.fetchData( url, tiles.fetchOptions ) );
+		info.promise = this
+			._loadSchema( url )
+			.then( schema => {
+
+				info.classes = parseSchema( schema );
+
+			} )
+			.catch( error => {
+
+				info.error = error;
+
+				// the plugin has been disposed
+				if ( error.name === 'AbortError' ) {
+
+					return;
+
+				}
+
+				console.error( 'TilesetMetadataPlugin: Failed to load the metadata schema.', error );
+				tiles.dispatchEvent( {
+					type: 'load-error',
+					tile: parent,
+					tileset,
+					error,
+					url,
+				} );
+
+			} );
+
+		return info;
+
+	}
+
+	async _loadSchema( url ) {
+
+		const { tiles } = this;
+		const signal = this._abortController.signal;
+		const res = await tiles.invokeOnePlugin( plugin => plugin.fetchData && plugin.fetchData( url, { ...tiles.fetchOptions, signal } ) );
 		if ( ! ( res instanceof Response ) ) {
 
 			return res;
 
 		} else if ( ! res.ok ) {
 
-			throw new Error( `Failed to load "${ url }" with status ${ res.status } : ${ res.statusText }` );
+			throw new Error( `TilesetMetadataPlugin: Failed to load "${ url }" with status ${ res.status } : ${ res.statusText }` );
 
 		}
 
@@ -161,37 +230,34 @@ export class TilesetMetadataPlugin {
 
 	}
 
-	// returns the info of the tileset that contains the given tile
-	_getTilesetInfo( tile ) {
+	// reads the given metadata entities into the target, returning null if none have a known class.
+	// Properties of later entities take precedence over properties of earlier ones with the same name.
+	_readEntities( tileset, entities, target ) {
 
-		const tilesets = this._tilesets;
-		while ( tile ) {
+		// tiles without metadata entities have no metadata whether or not the schema has loaded
+		if ( ! tileset || ! entities.some( Boolean ) ) {
 
-			const info = tilesets.get( tile );
-			if ( info ) {
-
-				return info;
-
-			}
-
-			tile = tile.parent;
+			return null;
 
 		}
 
-		return null;
+		const { classes, error } = this._getSchemaInfo( tileset );
+		if ( error ) {
 
-	}
+			throw new Error( 'TilesetMetadataPlugin: The metadata schema of the tileset failed to load.', { cause: error } );
 
-	// reads the given metadata entities into the target, returning null if none have a known class.
-	// Properties of later entities take precedence over properties of earlier ones with the same name.
-	_readEntities( info, entities, target ) {
+		} else if ( ! classes ) {
+
+			throw new Error( 'TilesetMetadataPlugin: The metadata schema of the tileset has not loaded yet.' );
+
+		}
 
 		const properties = {};
 		const values = {};
 		let found = false;
 		for ( const entity of entities ) {
 
-			const classProperties = info?.classes?.[ entity?.class ];
+			const classProperties = classes[ entity?.class ];
 			if ( ! classProperties ) {
 
 				continue;
@@ -230,7 +296,28 @@ export class TilesetMetadataPlugin {
 
 }
 
-function setSchema( info, schema ) {
+// returns the tileset that contains the given tile, which the renderer keeps on the tileset's root tile
+function getTileset( tile ) {
+
+	while ( tile ) {
+
+		const tileset = tile.internal?.tileset;
+		if ( tileset ) {
+
+			return tileset;
+
+		}
+
+		tile = tile.parent;
+
+	}
+
+	return null;
+
+}
+
+// returns the class properties of each class in the schema
+function parseSchema( schema ) {
 
 	const enums = schema.enums || {};
 	const classes = {};
@@ -250,7 +337,7 @@ function setSchema( info, schema ) {
 
 	}
 
-	info.classes = classes;
+	return classes;
 
 }
 

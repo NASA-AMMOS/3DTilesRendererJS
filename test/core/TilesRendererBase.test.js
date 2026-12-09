@@ -137,6 +137,88 @@ describe( 'TilesRendererBase', () => {
 
 } );
 
+describe( 'TilesRendererBase preprocessTileset', () => {
+
+	const TILESET_URL = 'http://localhost/data/tileset.json';
+
+	function createTileset() {
+
+		return {
+			asset: { version: '1.1' },
+			geometricError: 10,
+			root: { geometricError: 0, children: [] },
+		};
+
+	}
+
+	beforeEach( () => {
+
+		vi.stubGlobal( 'window', { location: { href: 'http://localhost/' } } );
+
+	} );
+
+	afterEach( () => {
+
+		vi.unstubAllGlobals();
+
+	} );
+
+	it( 'should keep the tileset on its root tile.', async () => {
+
+		const renderer = new TilesRendererBase();
+		const tileset = createTileset();
+		await renderer.preprocessTileset( tileset, TILESET_URL );
+
+		expect( tileset.root.internal.tileset ).toBe( tileset );
+		expect( tileset.root.internal.basePath ).toBe( 'http://localhost/data' );
+
+	} );
+
+	it( 'should process the root tile immediately if no plugin returns a promise.', () => {
+
+		const renderer = new TilesRendererBase();
+		const calls = [];
+		renderer.registerPlugin( {
+			preprocessTileset: ( ...args ) => {
+
+				calls.push( args );
+
+			},
+		} );
+
+		const tileset = createTileset();
+		const parent = { geometricError: 0, children: [] };
+		renderer.preprocessNode( parent, 'http://localhost', null );
+		renderer.preprocessTileset( tileset, TILESET_URL, parent );
+
+		expect( calls ).toEqual( [[ tileset, TILESET_URL, parent ]] );
+		expect( tileset.root.traversal ).toBeDefined();
+		expect( tileset.root.parent ).toBe( parent );
+
+	} );
+
+	it( 'should wait for plugin promises before processing the root tile.', async () => {
+
+		const renderer = new TilesRendererBase();
+		let resolve;
+		renderer.registerPlugin( { preprocessTileset: () => new Promise( r => resolve = r ) } );
+
+		const tileset = createTileset();
+		const pr = renderer.preprocessTileset( tileset, TILESET_URL );
+		await Promise.resolve();
+
+		expect( tileset.root.internal.tileset ).toBe( tileset );
+		expect( tileset.root.traversal ).toBeUndefined();
+
+		resolve();
+		await pr;
+		expect( tileset.root.traversal ).toBeDefined();
+		expect( tileset.root.internal.tileset ).toBe( tileset );
+
+	} );
+
+} );
+
 describe( 'TilesRendererBase memory', () => {
 
 	afterEach( () => {

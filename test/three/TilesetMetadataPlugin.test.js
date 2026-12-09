@@ -315,18 +315,102 @@ describe( 'TilesetMetadataPlugin', () => {
 
 	} );
 
-	it( 'should load a schema from "schemaUri".', async () => {
+	it( 'should load a schema from "schemaUri" before the root tile is added.', async () => {
 
 		const metadata = new TilesetMetadataPlugin();
 		const tileset = createTileset( { schemaUri: 'schemas/full.json' }, { class: 'full', properties: { flag: true } } );
-		await loadTileset(
-			{ 'tileset.json': tileset, 'schemas/full.json': FULL_SCHEMA },
-			[ metadata ],
-			() => metadata.getTilesetMetadata() !== null,
-		);
+		await loadTileset( { 'tileset.json': tileset, 'schemas/full.json': FULL_SCHEMA }, [ metadata ] );
 
+		// readable as soon as the root tile is available
 		expect( metadata.getTilesetMetadata().flag ).toBe( true );
 		expect( metadata.getTilesetMetadata().name ).toBe( 'unnamed' );
+
+	} );
+
+	it( 'should load the schema of an external tileset before its tiles are added.', async () => {
+
+		const external = createTileset(
+			{ schemaUri: 'schemas/full.json' },
+			undefined,
+			{ boundingVolume: { box: BOX }, geometricError: 0, metadata: { class: 'full', properties: { scaled: 1.5 } } },
+		);
+		const root = createTileset( {}, undefined, { boundingVolume: { box: BOX }, geometricError: 5, content: { uri: 'external/tileset.json' } } );
+
+		const metadata = new TilesetMetadataPlugin();
+		const tiles = await loadTileset(
+			{ 'tileset.json': root, 'external/tileset.json': external, 'external/schemas/full.json': FULL_SCHEMA },
+			[ new RefineAllPlugin(), metadata ],
+			tiles => tiles.root?.children.length > 0,
+		);
+
+		// the schema uri is relative to the external tileset
+		expect( metadata.getTileMetadata( tiles.root.children[ 0 ] ).scaled ).toBe( 13 );
+
+	} );
+
+	it( 'should read tilesets that loaded before the plugin was registered.', async () => {
+
+		const external = createTileset(
+			{ schema: { classes: { building: { properties: { floors: { type: 'SCALAR', componentType: 'UINT8' } } } } } },
+			undefined,
+			{ boundingVolume: { box: BOX }, geometricError: 0, metadata: { class: 'building', properties: { floors: 4 } } },
+		);
+		const root = createTileset(
+			GRANULARITIES_TILESET,
+			GRANULARITIES_TILESET.metadata,
+			{ boundingVolume: { box: BOX }, geometricError: 5, content: { uri: 'external.json' } },
+		);
+
+		const tiles = await loadTileset(
+			{ 'tileset.json': root, 'external.json': external },
+			[ new RefineAllPlugin() ],
+			tiles => tiles.root?.children.length > 0,
+		);
+
+		const metadata = new TilesetMetadataPlugin();
+		tiles.registerPlugin( metadata );
+		expect( metadata.getTilesetMetadata() ).toEqual( { author: 'Someone' } );
+		expect( metadata.getTileMetadata( tiles.root.children[ 0 ] ) ).toEqual( { floors: 4 } );
+
+	} );
+
+	it( 'should throw until the schema loads when the plugin is registered after the tileset loaded.', async () => {
+
+		const tileset = createTileset( { schemaUri: 'schema.json' }, { class: 'full', properties: { flag: true } } );
+		const tiles = await loadTileset( { 'tileset.json': tileset, 'schema.json': FULL_SCHEMA }, [] );
+
+		const metadata = new TilesetMetadataPlugin();
+		tiles.registerPlugin( metadata );
+		expect( () => metadata.getTilesetMetadata() ).toThrow( 'has not loaded yet' );
+
+		// tiles without metadata have none whether or not the schema has loaded
+		expect( metadata.getTileMetadata( tiles.root ) ).toBe( null );
+
+		await vi.waitFor( () => expect( metadata.getTilesetMetadata()?.flag ).toBe( true ) );
+
+	} );
+
+	it( 'should dispatch a "load-error" event and throw when the schema fails to load.', async () => {
+
+		const consoleError = vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+		const events = [];
+		const listener = { init: tiles => tiles.addEventListener( 'load-error', e => events.push( e ) ) };
+
+		const metadata = new TilesetMetadataPlugin();
+		const tileset = createTileset( { schemaUri: 'missing.json' }, { class: 'full', properties: { flag: true } } );
+		const tiles = await loadTileset( { 'tileset.json': tileset }, [ listener, metadata ] );
+
+		// the tiles still load without the metadata
+		expect( tiles.root ).not.toBe( null );
+		expect( events ).toHaveLength( 1 );
+		expect( events[ 0 ].tile ).toBe( null );
+		expect( events[ 0 ].tileset ).toBe( tiles.rootTileset );
+		expect( events[ 0 ].url ).toBe( BASE_URL + 'missing.json' );
+		expect( events[ 0 ].error.message ).toContain( '404' );
+		expect( consoleError ).toHaveBeenCalled();
+
+		expect( () => metadata.getTilesetMetadata() ).toThrow( 'failed to load' );
+		expect( metadata.getStatistics() ).toBe( null );
 
 	} );
 
@@ -362,12 +446,10 @@ describe( 'TilesetMetadataPlugin', () => {
 		const tiles = await loadTileset( { 'tileset.json': GRANULARITIES_TILESET }, [] );
 		preprocessAll( tiles );
 
-		// one warning for the tileset and one per tile with metadata
+		// a single warning for the tileset, which covers its tile metadata
 		const messages = warn.mock.calls.map( args => args[ 0 ] );
 		expect( messages.filter( m => /TilesetMetadataPlugin/.test( m ) ) ).toEqual( [
 			'TilesRenderer: Tileset metadata requires the TilesetMetadataPlugin.',
-			'TilesRenderer: Tile metadata requires the TilesetMetadataPlugin.',
-			'TilesRenderer: Tile metadata requires the TilesetMetadataPlugin.',
 		] );
 
 		warn.mockClear();
