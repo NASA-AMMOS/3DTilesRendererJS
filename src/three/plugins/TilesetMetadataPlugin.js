@@ -66,11 +66,10 @@ export class TilesetMetadataPlugin {
 
 	}
 
-	// called by the renderer before the tiles of a tileset are processed, so tiles are only added once
-	// the schema has loaded
-	preprocessTileset( tileset, url, parent ) {
+	// called by the renderer before a tileset is added, so its tiles are only added once the schema has loaded
+	preprocessTileset( tileset ) {
 
-		return this._initSchema( tileset, url, parent ).promise;
+		return this._initSchema( tileset ).promise;
 
 	}
 
@@ -83,8 +82,10 @@ export class TilesetMetadataPlugin {
 	 */
 	getTilesetMetadata( tile = null, target = {} ) {
 
-		const tileset = getTileset( tile || this.tiles.root );
-		return this._readEntities( tileset, [ tileset?.metadata ], target );
+		tile = tile || this.tiles.root;
+
+		const tileset = getTileset( tile );
+		return this._readEntities( tileset, [ tileset.metadata ], target );
 
 	}
 
@@ -97,14 +98,16 @@ export class TilesetMetadataPlugin {
 	 */
 	getTileMetadata( tile, target = {} ) {
 
-		return this._readEntities( getTileset( tile ), [ tile.metadata ], target );
+		const tileset = getTileset( tile );
+		return this._readEntities( tileset, [ tile.metadata ], target );
 
 	}
 
 	/**
 	 * Returns the metadata of the tile's content merged on top of the metadata of the group the content
 	 * belongs to, or `null` if there is neither.
-	 * @warn Group values are shadowed by content values for properties with the same name.
+	 * @warn Group values are shadowed by content values for properties with the same name, including when the
+	 * content class defines a property that the content does not set, which then resolves to the content class default.
 	 * @param {Tile} tile
 	 * @param {Object} [target={}] - Object to store the property values in.
 	 * @returns {Object|null}
@@ -114,9 +117,20 @@ export class TilesetMetadataPlugin {
 
 		const tileset = getTileset( tile );
 		const content = tile.content;
-		const groups = tileset?.groups;
-		const group = groups && content?.group !== undefined ? groups[ content.group ] : null;
-		return this._readEntities( tileset, [ group, content?.metadata ], target );
+		if ( ! content ) {
+
+			return null;
+
+		}
+
+		let groupData = null;
+		if ( tileset.groups && content.group !== undefined ) {
+
+			groupData = tileset.groups[ content.group ];
+
+		}
+
+		return this._readEntities( tileset, [ groupData, content.metadata ], target );
 
 	}
 
@@ -127,7 +141,9 @@ export class TilesetMetadataPlugin {
 	 */
 	getStatistics( tile = null ) {
 
-		return getTileset( tile || this.tiles.root )?.statistics || null;
+		tile = tile || this.tiles.root;
+
+		return getTileset( tile ).statistics || null;
 
 	}
 
@@ -141,22 +157,11 @@ export class TilesetMetadataPlugin {
 	// plugin was registered
 	_getSchemaInfo( tileset ) {
 
-		const info = this._schemas.get( tileset );
-		if ( info ) {
-
-			return info;
-
-		}
-
-		// the schema uri is relative to the tileset, which is in the root tile's base path
-		const { root } = tileset;
-		const basePath = root.internal.basePath;
-		const baseUrl = basePath.endsWith( '/' ) ? basePath : basePath + '/';
-		return this._initSchema( tileset, baseUrl, root.parent );
+		return this._schemas.get( tileset ) || this._initSchema( tileset );
 
 	}
 
-	_initSchema( tileset, baseUrl, parent ) {
+	_initSchema( tileset ) {
 
 		const info = {
 			classes: null,
@@ -172,10 +177,10 @@ export class TilesetMetadataPlugin {
 
 		}
 
-		// the schema uri is relative to the tileset
+		// the schema uri is relative to the tileset, like the tile content uris
 		const { tiles } = this;
-		const base = new URL( baseUrl, globalThis.location?.href ).toString();
-		let url = new URL( tileset.schemaUri, base ).toString();
+		const { root } = tileset;
+		let url = new URL( tileset.schemaUri, root.internal.basePath + '/' ).toString();
 		tiles.invokeAllPlugins( plugin => url = plugin.preprocessURL ? plugin.preprocessURL( url, null ) : url );
 
 		info.promise = this
@@ -199,7 +204,7 @@ export class TilesetMetadataPlugin {
 				console.error( 'TilesetMetadataPlugin: Failed to load the metadata schema.', error );
 				tiles.dispatchEvent( {
 					type: 'load-error',
-					tile: parent,
+					tile: root.parent,
 					tileset,
 					error,
 					url,
@@ -235,7 +240,7 @@ export class TilesetMetadataPlugin {
 	_readEntities( tileset, entities, target ) {
 
 		// tiles without metadata entities have no metadata whether or not the schema has loaded
-		if ( ! tileset || ! entities.some( Boolean ) ) {
+		if ( ! entities.some( entity => entity ) ) {
 
 			return null;
 
@@ -257,7 +262,13 @@ export class TilesetMetadataPlugin {
 		let found = false;
 		for ( const entity of entities ) {
 
-			const classProperties = classes[ entity?.class ];
+			if ( ! entity ) {
+
+				continue;
+
+			}
+
+			const classProperties = classes[ entity.class ];
 			if ( ! classProperties ) {
 
 				continue;
@@ -299,23 +310,17 @@ export class TilesetMetadataPlugin {
 // returns the tileset that contains the given tile, which the renderer keeps on the tileset's root tile
 function getTileset( tile ) {
 
-	while ( tile ) {
-
-		const tileset = tile.internal?.tileset;
-		if ( tileset ) {
-
-			return tileset;
-
-		}
+	while ( ! tile.internal.tileset ) {
 
 		tile = tile.parent;
 
 	}
 
-	return null;
+	return tile.internal.tileset;
 
 }
 
+// TODO: merge this schema parsing and value reading logic with the glTF metadata accessors
 // returns the class properties of each class in the schema
 function parseSchema( schema ) {
 

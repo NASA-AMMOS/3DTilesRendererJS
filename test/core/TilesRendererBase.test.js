@@ -174,14 +174,16 @@ describe( 'TilesRendererBase preprocessTileset', () => {
 
 	} );
 
-	it( 'should process the root tile immediately if no plugin returns a promise.', () => {
+	it( 'should process the root tile and then wait for the plugins to process the tileset.', async () => {
 
 		const renderer = new TilesRendererBase();
 		const calls = [];
+		let resolve;
 		renderer.registerPlugin( {
 			preprocessTileset: ( ...args ) => {
 
 				calls.push( args );
+				return new Promise( r => resolve = r );
 
 			},
 		} );
@@ -189,31 +191,22 @@ describe( 'TilesRendererBase preprocessTileset', () => {
 		const tileset = createTileset();
 		const parent = { geometricError: 0, children: [] };
 		renderer.preprocessNode( parent, 'http://localhost', null );
-		renderer.preprocessTileset( tileset, TILESET_URL, parent );
 
+		let resolved = false;
+		const promise = renderer.preprocessTileset( tileset, TILESET_URL, parent ).then( () => resolved = true );
+
+		// the root tile is processed before the plugins are called
 		expect( calls ).toEqual( [[ tileset, TILESET_URL, parent ]] );
 		expect( tileset.root.traversal ).toBeDefined();
 		expect( tileset.root.parent ).toBe( parent );
-
-	} );
-
-	it( 'should wait for plugin promises before processing the root tile.', async () => {
-
-		const renderer = new TilesRendererBase();
-		let resolve;
-		renderer.registerPlugin( { preprocessTileset: () => new Promise( r => resolve = r ) } );
-
-		const tileset = createTileset();
-		const pr = renderer.preprocessTileset( tileset, TILESET_URL );
-		await Promise.resolve();
-
 		expect( tileset.root.internal.tileset ).toBe( tileset );
-		expect( tileset.root.traversal ).toBeUndefined();
+
+		await Promise.resolve();
+		expect( resolved ).toBe( false );
 
 		resolve();
-		await pr;
-		expect( tileset.root.traversal ).toBeDefined();
-		expect( tileset.root.internal.tileset ).toBe( tileset );
+		await promise;
+		expect( resolved ).toBe( true );
 
 	} );
 

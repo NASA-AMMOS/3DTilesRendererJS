@@ -219,7 +219,7 @@ export class PotreePlugin extends PointCloudEffectsPlugin {
 			},
 		};
 
-		tiles.preprocessTileset( tileset, metaUrl.slice( 0, metaUrl.lastIndexOf( '/' ) + 1 ) );
+		await tiles.preprocessTileset( tileset, metaUrl.slice( 0, metaUrl.lastIndexOf( '/' ) + 1 ) );
 
 		return tileset;
 

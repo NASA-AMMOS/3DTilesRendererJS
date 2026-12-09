@@ -779,7 +779,7 @@ export class TilesRendererBase {
 
 	/**
 	 * Iterates over all tiles in the loaded hierarchy. `beforecb` is called before
-	 * descending into a tile's children; returning true from it skips the subtree.
+	 * descending into a tile's children; returning true from it ends the traversal.
 	 * `aftercb` is called after all children have been visited.
 	 * @param {TileBeforeCallback|null} [beforecb]
 	 * @param {TileAfterCallback|null} [aftercb]
@@ -1523,14 +1523,14 @@ export class TilesRendererBase {
 
 	/**
 	 * Preprocesses a loaded tileset JSON and its root tile. Plugins can load data the tileset depends on, like
-	 * its metadata schema, before any of its tiles are processed by returning a promise from a
-	 * "preprocessTileset" function. The root tile is processed immediately if no plugin returns a promise.
+	 * its metadata schema, by returning a promise from a "preprocessTileset" function, which is awaited before
+	 * the tileset is added.
 	 * @param {Tileset} json
 	 * @param {string} url - The url the tileset was loaded from.
 	 * @param {Tile|null} [parent=null] - The tile with the tileset as its content, or null for the root tileset.
-	 * @returns {Promise<void>} Resolves once the root tile has been processed.
+	 * @returns {Promise<void>} Resolves once plugins have finished processing the tileset.
 	 */
-	preprocessTileset( json, url, parent = null ) {
+	async preprocessTileset( json, url, parent = null ) {
 
 		const version = json.asset.version;
 		const [ major ] = version.split( '.' ).map( v => parseInt( v ) );
@@ -1559,33 +1559,21 @@ export class TilesRendererBase {
 
 		}
 
-		// keep the tileset on its root tile so the tileset level definitions, like the metadata schema, stay
-		// available for its tiles
-		json.root.internal = { ...json.root.internal, tileset: json };
-
 		// remove the last file path path-segment from the URL including the trailing slash
 		let basePath = url.replace( /\/[^/]*$/, '' );
 		basePath = new URL( basePath, window.location.href ).toString();
+		this.preprocessNode( json.root, basePath, parent );
 
-		// let plugins load anything the tileset depends on before its tiles are processed
-		const pending = this.invokeAllPlugins( plugin => {
+		// keep the tileset on its root tile so the tileset level definitions, like the metadata schema, stay
+		// available for its tiles
+		json.root.internal.tileset = json;
+
+		// let plugins load anything the tileset depends on before it's added
+		await this.invokeAllPlugins( plugin => {
 
 			return plugin !== this && plugin.preprocessTileset && plugin.preprocessTileset( json, url, parent );
 
 		} );
-
-		if ( pending ) {
-
-			return pending.then( () => {
-
-				this.preprocessNode( json.root, basePath, parent );
-
-			} );
-
-		}
-
-		this.preprocessNode( json.root, basePath, parent );
-		return Promise.resolve();
 
 	}
 
@@ -1813,20 +1801,22 @@ export class TilesRendererBase {
 
 					if ( extension === 'json' && content.root ) {
 
-						return this.preprocessTileset( content, url, tile ).then( () => {
+						return this
+							.preprocessTileset( content, url, tile )
+							.then( () => {
 
-							// the tile may have been disposed while plugins processed the tileset
-							if ( signal.aborted ) {
+								// the tile may have been disposed while plugins processed the tileset
+								if ( signal.aborted ) {
 
-								return;
+									return;
 
-							}
+								}
 
-							tile.children.push( content.root );
-							externalTileset = content;
-							isExternalTileset = true;
+								tile.children.push( content.root );
+								externalTileset = content;
+								isExternalTileset = true;
 
-						} );
+							} );
 
 					} else {
 
