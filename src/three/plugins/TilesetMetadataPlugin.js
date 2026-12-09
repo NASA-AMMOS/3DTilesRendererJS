@@ -16,7 +16,7 @@ import {
  * accessors.
  *
  * Register the plugin before the tileset loads so a schema referenced with "schemaUri" loads before
- * the tiles of its tileset are processed. When registered later, the tilesets that have already loaded
+ * the tiles of its tileset are added. When registered later, the tilesets that have already loaded
  * are read from then on, and until such a schema has loaded the metadata functions throw for the tiles
  * of its tileset. If a schema fails to load, a `load-error` event is dispatched on the `TilesRenderer`
  * with the tile that references the tileset (or `null` for the root tileset), the `tileset`, the `error`,
