@@ -1559,14 +1559,14 @@ export class TilesRendererBase {
 
 		}
 
+		// keep the tileset on its root tile so the tileset level definitions, like the metadata schema, stay
+		// available for its tiles
+		json.root.internal = { ...json.root.internal, tileset: json };
+
 		// remove the last file path path-segment from the URL including the trailing slash
 		let basePath = url.replace( /\/[^/]*$/, '' );
 		basePath = new URL( basePath, window.location.href ).toString();
 		this.preprocessNode( json.root, basePath, parent );
-
-		// keep the tileset on its root tile so the tileset level definitions, like the metadata schema, stay
-		// available for its tiles
-		json.root.internal.tileset = json;
 
 		// let plugins load anything the tileset depends on before it's added
 		await this.invokeAllPlugins( plugin => {
