@@ -22,6 +22,9 @@ import {
  * with the tile that references the tileset (or `null` for the root tileset), the `tileset`, the `error`,
  * and the schema `url`, and the metadata functions throw for the tiles of that tileset.
  *
+ * @note Metadata stored in implicit tiling subtrees and the metadata of tiles with multiple contents are not
+ * supported yet. Metadata semantics, like "TILE_BOUNDING_BOX", are returned as values but are not applied
+ * to the tiles.
  * @example
  * const metadata = new TilesetMetadataPlugin();
  * tiles.registerPlugin( metadata );
