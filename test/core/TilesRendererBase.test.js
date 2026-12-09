@@ -137,6 +137,141 @@ describe( 'TilesRendererBase', () => {
 
 } );
 
+describe( 'TilesRendererBase preprocessTileset', () => {
+
+	const TILESET_URL = 'http://localhost/data/tileset.json';
+
+	function createTileset() {
+
+		return {
+			asset: { version: '1.1' },
+			geometricError: 10,
+			root: { geometricError: 0, children: [] },
+		};
+
+	}
+
+	beforeEach( () => {
+
+		vi.stubGlobal( 'window', { location: { href: 'http://localhost/' } } );
+
+	} );
+
+	afterEach( () => {
+
+		vi.unstubAllGlobals();
+
+	} );
+
+	it( 'should keep the tileset on its root tile.', async () => {
+
+		const renderer = new TilesRendererBase();
+		const tileset = createTileset();
+		await renderer.preprocessTileset( tileset, TILESET_URL );
+
+		expect( tileset.root.internal.tileset ).toBe( tileset );
+		expect( tileset.root.internal.basePath ).toBe( 'http://localhost/data' );
+
+	} );
+
+	it( 'should process the root tile and then wait for the plugins to process the tileset.', async () => {
+
+		const renderer = new TilesRendererBase();
+		const calls = [];
+		let resolve;
+		renderer.registerPlugin( {
+			preprocessTileset: ( ...args ) => {
+
+				calls.push( args );
+				return new Promise( r => resolve = r );
+
+			},
+		} );
+
+		const tileset = createTileset();
+		const parent = { geometricError: 0, children: [] };
+		renderer.preprocessNode( parent, 'http://localhost', null );
+
+		let resolved = false;
+		const promise = renderer.preprocessTileset( tileset, TILESET_URL, parent ).then( () => resolved = true );
+
+		// the root tile is processed before the plugins are called
+		expect( calls ).toEqual( [[ tileset, TILESET_URL, parent ]] );
+		expect( tileset.root.traversal ).toBeDefined();
+		expect( tileset.root.parent ).toBe( parent );
+		expect( tileset.root.internal.tileset ).toBe( tileset );
+
+		await Promise.resolve();
+		expect( resolved ).toBe( false );
+
+		resolve();
+		await promise;
+		expect( resolved ).toBe( true );
+
+	} );
+
+	// loads an external tileset as the content of a tile, with a plugin "preprocessTileset" that waits to resolve
+	function loadExternalTileset() {
+
+		const renderer = new TilesRendererBase();
+		renderer.lruCache = new LRUCache();
+		renderer.downloadQueue = new DownloadPriorityQueue();
+		renderer.parseQueue = new PriorityQueue();
+
+		const events = [];
+		renderer.dispatchEvent = e => events.push( e.type );
+
+		const external = createTileset();
+		const hook = { resolve: null };
+		renderer.registerPlugin( {
+			fetchData: () => Promise.resolve( external ),
+			preprocessTileset: () => new Promise( resolve => hook.resolve = resolve ),
+		} );
+
+		const tile = {
+			content: { uri: 'external.json' },
+			internal: { loadingState: UNLOADED, basePath: 'http://localhost/data', bytesUsed: 0, depth: 0, depthFromRenderedParent: 0 },
+			engineData: {},
+			traversal: {},
+			children: [],
+		};
+
+		const promise = renderer.requestTileContents( tile );
+		return { renderer, events, external, hook, tile, promise };
+
+	}
+
+	it( 'should add an external tileset once the plugins have processed it.', async () => {
+
+		const { events, external, hook, tile, promise } = loadExternalTileset();
+		await vi.waitFor( () => expect( hook.resolve ).toBeTypeOf( 'function' ) );
+		expect( tile.children ).toEqual( [] );
+
+		hook.resolve();
+		await promise;
+		expect( tile.children ).toEqual( [ external.root ] );
+		expect( tile.internal.loadingState ).toBe( LOADED );
+		expect( events ).toContain( 'load-tileset' );
+
+	} );
+
+	it( 'should not add an external tileset if its tile is disposed while the plugins process it.', async () => {
+
+		const { renderer, events, hook, tile, promise } = loadExternalTileset();
+		await vi.waitFor( () => expect( hook.resolve ).toBeTypeOf( 'function' ) );
+
+		renderer.lruCache.remove( tile );
+		hook.resolve();
+		await promise;
+
+		expect( tile.children ).toEqual( [] );
+		expect( tile.internal.loadingState ).toBe( UNLOADED );
+		expect( events ).not.toContain( 'load-tileset' );
+
+	} );
+
+} );
+
 describe( 'TilesRendererBase memory', () => {
 
 	afterEach( () => {

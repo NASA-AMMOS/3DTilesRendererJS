@@ -222,9 +222,7 @@ export class QuantizedMeshPlugin {
 
 				let baseUrl = tiles.rootURL;
 				tiles.invokeAllPlugins( plugin => baseUrl = plugin.preprocessURL ? plugin.preprocessURL( baseUrl, null ) : baseUrl );
-				tiles.preprocessTileset( tileset, baseUrl );
-
-				return tileset;
+				return tiles.preprocessTileset( tileset, baseUrl ).then( () => tileset );
 
 			} );
 
