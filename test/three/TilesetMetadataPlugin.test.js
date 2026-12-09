@@ -214,6 +214,17 @@ describe( 'TilesetMetadataPlugin', () => {
 
 	} );
 
+	it( 'should throw when no tile is given before the root tileset has loaded.', () => {
+
+		const metadata = new TilesetMetadataPlugin();
+		const tiles = new TilesRenderer( BASE_URL + 'tileset.json' );
+		tiles.registerPlugin( metadata );
+
+		expect( () => metadata.getTilesetMetadata() ).toThrow( 'The tileset has not loaded yet' );
+		expect( () => metadata.getStatistics() ).toThrow( 'The tileset has not loaded yet' );
+
+	} );
+
 	it( 'should shadow group values with content values of the same name.', async () => {
 
 		const schema = {

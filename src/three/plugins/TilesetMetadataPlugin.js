@@ -78,7 +78,8 @@ export class TilesetMetadataPlugin {
 	 * @param {Tile|null} [tile=null] - Defaults to the root tile of the root tileset.
 	 * @param {Object} [target={}] - Object to store the property values in.
 	 * @returns {Object|null}
-	 * @throws If the metadata schema of the tileset has not loaded or failed to load.
+	 * @throws If the metadata schema of the tileset has not loaded or failed to load, or if no tile is given
+	 * before the root tileset has loaded.
 	 */
 	getTilesetMetadata( tile = null, target = {} ) {
 
@@ -138,6 +139,7 @@ export class TilesetMetadataPlugin {
 	 * Returns the metadata statistics of the tileset that the given tile belongs to, or `null` if there are none.
 	 * @param {Tile|null} [tile=null] - Defaults to the root tile of the root tileset.
 	 * @returns {Object|null}
+	 * @throws If no tile is given before the root tileset has loaded.
 	 */
 	getStatistics( tile = null ) {
 
@@ -310,13 +312,19 @@ export class TilesetMetadataPlugin {
 // returns the tileset that contains the given tile, which the renderer keeps on the tileset's root tile
 function getTileset( tile ) {
 
-	while ( ! tile.internal.tileset ) {
+	while ( tile ) {
+
+		if ( tile.internal.tileset ) {
+
+			return tile.internal.tileset;
+
+		}
 
 		tile = tile.parent;
 
 	}
 
-	return tile.internal.tileset;
+	throw new Error( 'TilesetMetadataPlugin: The tileset has not loaded yet.' );
 
 }
 
