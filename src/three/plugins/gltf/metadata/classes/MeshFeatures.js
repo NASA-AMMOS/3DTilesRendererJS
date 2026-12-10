@@ -145,7 +145,7 @@ export class MeshFeatures {
 
 				// get the attribute of the target tex coord and pixel
 				getTexCoord( geometry, featureId.texture.texCoord, barycoord, indices, _uv );
-				getTexelIndices( _uv, texture.image.width, texture.image.height, _pixel );
+				getTexelIndices( _uv, texture, _pixel );
 				_dstPixel.set( i, 0 );
 
 				// draw the image
@@ -210,6 +210,7 @@ export class MeshFeatures {
 					// TODO: do we need to handle big-endian here?
 					const { channels } = featureId.texture;
 					const data = channels.map( c => buffer[ 4 * i + c ] );
+					readBuffer[ 0 ] = 0;
 					new Uint8Array( readBuffer.buffer ).set( data );
 
 					const value = readBuffer[ 0 ];

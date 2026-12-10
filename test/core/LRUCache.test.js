@@ -1,5 +1,20 @@
 import { LRUCache } from '../../src/core/renderer/utilities/LRUCache.js';
 
+// sets the memory used by the item in the cache's tracker
+function setItemBytes( cache, item, bytes ) {
+
+	cache.resourceTracker.release( item, item );
+	cache.resourceTracker.track( item, item, { bytes } );
+
+}
+
+// returns a removal callback that releases the item's memory
+function releaseItem( cache ) {
+
+	return item => cache.resourceTracker.releaseAll( item );
+
+}
+
 describe( 'LRUCache', () => {
 
 	it( 'should not allow the same object to be added more than once.', () => {
@@ -107,11 +122,11 @@ describe( 'LRUCache', () => {
 
 		}
 
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.maxSize = 3;
 		cache.unloadUnusedContent();
-		expect( cache.itemList ).toHaveLength( 3 );
+		expect( cache.itemSet.size ).toBe( 3 );
 
 	} );
 
@@ -125,17 +140,20 @@ describe( 'LRUCache', () => {
 		for ( let i = 0; i < 10; i ++ ) {
 
 			const item = { priority: 1 };
-			cache.add( item, () => {} );
-			cache.setMemoryUsage( item, 4 );
+			if ( cache.add( item, releaseItem( cache ) ) ) {
+
+				setItemBytes( cache, item, 4 );
+
+			}
 
 		}
 
-		expect( cache.itemList ).toHaveLength( 7 );
+		expect( cache.itemSet.size ).toBe( 7 );
 		expect( cache.cachedBytes ).toEqual( 28 );
 
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
-		expect( cache.itemList ).toHaveLength( 2 );
+		expect( cache.itemSet.size ).toBe( 2 );
 		expect( cache.cachedBytes ).toEqual( 8 );
 
 	} );
@@ -150,30 +168,30 @@ describe( 'LRUCache', () => {
 		const items = new Array( 10 ).fill().map( () => ( { priority: 1 } ) );
 		for ( let i = 0; i < 10; i ++ ) {
 
-			cache.add( items[ i ], () => {} );
-			cache.setMemoryUsage( items[ i ], 1 );
+			cache.add( items[ i ], releaseItem( cache ) );
+			setItemBytes( cache, items[ i ], 1 );
 
 		}
 
 		expect( cache.cachedBytes ).toEqual( 10 );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.unloadUnusedContent();
 		expect( cache.cachedBytes ).toEqual( 10 );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		for ( let i = 0; i < 10; i ++ ) {
 
-			cache.setMemoryUsage( items[ i ], 4 );
+			setItemBytes( cache, items[ i ], 4 );
 
 		}
 
 		expect( cache.cachedBytes ).toEqual( 40 );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.unloadUnusedContent();
 		expect( cache.cachedBytes ).toEqual( 28 );
-		expect( cache.itemList ).toHaveLength( 7 );
+		expect( cache.itemSet.size ).toBe( 7 );
 
 	} );
 
@@ -189,45 +207,75 @@ describe( 'LRUCache', () => {
 		const items = new Array( 10 ).fill().map( () => ( { priority: 1 } ) );
 		for ( let i = 0; i < 10; i ++ ) {
 
-			cache.add( items[ i ], () => {} );
+			cache.add( items[ i ], releaseItem( cache ) );
 
 		}
 
 		expect( cache.isFull() ).toEqual( false );
 
 		// update all items to have a memory quantity that's over the cache limit and update the items
-		cache.itemList.forEach( item => cache.setMemoryUsage( item, 1 ) );
+		cache.itemSet.forEach( ( time, item ) => setItemBytes( cache, item, 1 ) );
 
 		expect( cache.isFull() ).toEqual( true );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.unloadUnusedContent();
 		expect( cache.isFull() ).toEqual( true );
-		expect( cache.itemList ).toHaveLength( 5 );
+		expect( cache.itemSet.size ).toBe( 5 );
 
 	} );
 
-	it( 'should round byte sizes so the tracked total matches the summed sizes.', () => {
+	it( 'should skip items removed by another item\'s removal callback during eviction.', () => {
 
 		const cache = new LRUCache();
-		const items = new Array( 16 ).fill().map( ( _, i ) => ( { i } ) );
-		items.forEach( item => cache.add( item, () => {} ) );
+		cache.minSize = 0;
+		cache.unloadPercent = 1;
 
-		for ( let round = 0; round < 60; round ++ ) {
+		// removing the parent also removes its child, like tiles removing their virtual children
+		const child = {};
+		const parent = {};
+		const removed = [];
+		cache.add( parent, item => {
 
-			items.forEach( item => cache.setMemoryUsage( item, 1e7 + 0.1 + ( ( round * 104729 + item.i * 1299709 ) % 1000 ) / 3 ) );
+			removed.push( item );
+			cache.remove( child );
 
-		}
+		} );
+		cache.add( child, item => removed.push( item ) );
+		cache.add( {}, item => removed.push( item ) );
 
-		let sum = 0;
-		cache.bytesMap.forEach( bytes => sum += bytes );
+		cache.markAllUnused();
+		cache.unloadUnusedContent();
 
-		expect( Number.isInteger( cache.cachedBytes ) ).toEqual( true );
-		expect( cache.cachedBytes ).toEqual( sum );
+		expect( cache.itemSet.size ).toBe( 0 );
+		expect( removed ).toHaveLength( 3 );
+		expect( new Set( removed ).size ).toBe( 3 );
 
 	} );
 
-	it( 'should stop evicting at the end of the list even if the tracked total drifts above the summed sizes.', () => {
+	it( 'should check the tracked total after each eviction when items share memory.', () => {
+
+		const cache = new LRUCache();
+		cache.minBytesSize = 0;
+		cache.maxBytesSize = 15;
+		cache.unloadPercent = 1;
+
+		// three items share one resource so evicting the first two frees nothing
+		const shared = {};
+		const items = new Array( 3 ).fill().map( () => ( {} ) );
+		items.forEach( item => cache.add( item, releaseItem( cache ) ) );
+		items.forEach( item => cache.resourceTracker.track( item, shared, { bytes: 20 } ) );
+
+		expect( cache.cachedBytes ).toEqual( 20 );
+
+		cache.markAllUnused();
+		cache.unloadUnusedContent();
+		expect( cache.itemSet.size ).toBe( 0 );
+		expect( cache.cachedBytes ).toEqual( 0 );
+
+	} );
+
+	it( 'should stop evicting at the end of the list even if the byte target can never be met.', () => {
 
 		const cache = new LRUCache();
 		cache.minSize = 0;
@@ -236,20 +284,22 @@ describe( 'LRUCache', () => {
 		cache.maxBytesSize = Infinity;
 		cache.unloadPercent = 1;
 
+		// memory held by an owner outside of the cache is never freed by evicting items
+		cache.resourceTracker.track( {}, {}, { bytes: 10 } );
+
 		for ( let i = 0; i < 16; i ++ ) {
 
 			const item = {};
-			cache.add( item, () => {} );
-			cache.setMemoryUsage( item, 1e7 );
+			cache.add( item, releaseItem( cache ) );
+			setItemBytes( cache, item, 1e7 );
 
 		}
 
-		// simulate accumulated float error so the byte target can never be met
-		cache.cachedBytes += 1e-6;
 		cache.markAllUnused();
 		cache.unloadUnusedContent();
 
-		expect( cache.itemList ).toHaveLength( 0 );
+		expect( cache.itemSet.size ).toBe( 0 );
+		expect( cache.cachedBytes ).toEqual( 10 );
 
 	} );
 
@@ -265,26 +315,26 @@ describe( 'LRUCache', () => {
 		const items = new Array( 10 ).fill().map( () => ( { priority: 1 } ) );
 		for ( let i = 0; i < 10; i ++ ) {
 
-			cache.add( items[ i ], () => {} );
+			cache.add( items[ i ], releaseItem( cache ) );
 
 		}
 
 		expect( cache.isFull() ).toEqual( false );
 
 		// update all items to have a memory quantity that's over the cache limit and update the items
-		cache.itemList.forEach( item => {
+		cache.itemSet.forEach( ( time, item ) => {
 
-			cache.setMemoryUsage( item, 1 );
+			setItemBytes( cache, item, 1 );
 			cache.setLoaded( item, true );
 
 		} );
 
 		expect( cache.isFull() ).toEqual( true );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 		cache.unloadUnusedContent();
 		expect( cache.isFull() ).toEqual( true );
-		expect( cache.itemList ).toHaveLength( 10 );
+		expect( cache.itemSet.size ).toBe( 10 );
 
 	} );
 

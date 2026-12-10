@@ -1,4 +1,5 @@
 import { TilesRendererBase } from './TilesRendererBase.js';
+import { Tileset } from './Tileset.js';
 
 /**
  * Internal implementation details for tile management
@@ -20,6 +21,14 @@ export interface TileInternalData {
 	 */
 	virtualChildCount: number;
 	renderer: TilesRendererBase,
+	/**
+	 * The bytes the tile used when it was last loaded, reserved in the cache when it's loaded again.
+	 */
+	bytesUsed: number;
+	/**
+	 * The tileset JSON if this tile is the root tile of a tileset, otherwise null.
+	 */
+	tileset: Tileset | null;
 }
 
 /**
