@@ -345,7 +345,8 @@ export class BatchedTilesPlugin {
 		const canAddMeshes = ! this.batchedMesh || this.batchedMesh.instanceCount + meshes.length <= this.maxInstanceCount;
 		if ( hasCorrectAttributes && canAddMeshes ) {
 
-			scene.updateMatrixWorld();
+			// tile scenes have "matrixAutoUpdate" disabled so force the update
+			scene.updateMatrixWorld( true );
 
 			const instanceIds = [];
 			this._tileToInstanceId.set( tile, instanceIds );
@@ -396,24 +397,23 @@ export class BatchedTilesPlugin {
 			} );
 
 
-			// discard all data if the option is set
-			// TODO: this would be best done in a more general way
+			// discard all data if the option is set, tracking the batched copy in its place with the original
+			// memory size as an estimate
 			if ( this.discardOriginalContent ) {
 
-				tile.engineData.textures.forEach( tex => {
+				const { resourceTracker } = this.tiles;
+				const bytes = resourceTracker.getBytes( tile );
+				resourceTracker.releaseAll( tile );
+				resourceTracker.track( tile, instanceIds, {
+					label: 'BatchedTilesPlugin',
+					bytes,
+					dispose: () => {
 
-					if ( tex.image instanceof ImageBitmap ) {
+						this.removeSceneFromBatchedMesh( tile );
 
-						tex.image.close();
-
-					}
-
+					},
 				} );
-
 				tile.engineData.scene = null;
-				tile.engineData.materials = [];
-				tile.engineData.geometries = [];
-				tile.engineData.textures = [];
 
 			}
 

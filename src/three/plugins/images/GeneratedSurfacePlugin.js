@@ -401,7 +401,7 @@ export class GeneratedSurfacePlugin {
 
 	}
 
-	getTileset() {
+	async getTileset() {
 
 		const { tiles, _tiling: tiling } = this;
 		const minLevel = tiling.minLevel;
@@ -439,7 +439,7 @@ export class GeneratedSurfacePlugin {
 			},
 		};
 
-		tiles.preprocessTileset( tileset, '' );
+		await tiles.preprocessTileset( tileset, '' );
 		return tileset;
 
 	}

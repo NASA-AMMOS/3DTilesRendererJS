@@ -23,7 +23,7 @@ export class PropertySetAccessor {
 
 	includesData( name ) {
 
-		return Boolean( this.definition.properties[ name ] );
+		return name in this.definition.properties;
 
 	}
 

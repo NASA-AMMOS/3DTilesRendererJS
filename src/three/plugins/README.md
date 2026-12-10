@@ -87,6 +87,24 @@ tilesRenderer.registerPlugin( new CesiumIonAuthPlugin( {
 } ) );
 ```
 
+## Tileset Metadata Plugin
+
+Reads the 3D Tiles 1.1 metadata stored in the tileset JSON (tileset, tile, content, and group metadata) and resolves the values against the tileset's metadata schema, applying "noData", "default", "normalized", "offset", and "scale". Content metadata is returned merged on top of the metadata of the content's group:
+
+```js
+const metadata = new TilesetMetadataPlugin();
+tiles.registerPlugin( metadata );
+
+tiles.addEventListener( 'load-model', ( { tile } ) => {
+
+	const tileMetadata = metadata.getTileMetadata( tile );
+	const contentMetadata = metadata.getContentMetadata( tile );
+
+} );
+```
+
+Register the plugin before the tileset loads so a schema referenced with "schemaUri" is loaded before the tiles of its tileset are added. If it's registered afterward, the metadata functions throw for the tiles of a tileset until its schema has loaded. If a schema fails to load, a `load-error` event is dispatched on the `TilesRenderer` and the metadata functions throw for the tiles of that tileset.
+
 # Example Plugins
 
 The following plugins are available in the examples directory and are not part of the main package.

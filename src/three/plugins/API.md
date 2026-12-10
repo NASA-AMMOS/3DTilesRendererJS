@@ -7,6 +7,7 @@ Abstract base class for `LoadRegionPlugin` regions. Subclass and override
 `intersectsTile` to define custom load regions.
 
 
+
 ### .constructor
 
 ```js
@@ -28,6 +29,7 @@ constructor(
 _extends [`BaseRegion`](#baseregion)_
 
 An oriented bounding-box load region. Only tiles that intersect `obb` are loaded.
+
 
 
 ### .constructor
@@ -55,6 +57,7 @@ _extends [`BaseRegion`](#baseregion)_
 A ray-based load region. Only tiles that intersect `ray` are loaded.
 
 
+
 ### .constructor
 
 ```js
@@ -77,6 +80,7 @@ constructor(
 _extends [`BaseRegion`](#baseregion)_
 
 A spherical load region. Only tiles that intersect `sphere` are loaded.
+
 
 
 ### .constructor
@@ -109,6 +113,7 @@ required. Requires Three.js r170 or later.
 > material map is supported. Only tile geometry containing a single mesh is supported. Not
 > compatible with plugins that modify mesh materials or rely on bespoke mesh data (e.g.
 > `TilesFadePlugin`, `DebugTilesPlugin`, GLTF Metadata extensions).
+
 
 ### .constructor
 
@@ -159,6 +164,7 @@ imagery plugins via `assetTypeHandler` is deprecated — provide a custom handle
 instead.
 
 
+
 ### .constructor
 
 ```js
@@ -190,6 +196,7 @@ Base class for all image overlays. Provides the interface that `ImageOverlayPlug
 fetch, lock, and release overlay textures.
 
 
+
 ### .downloadQueue
 
 ```js
@@ -197,6 +204,7 @@ downloadQueue: DownloadPriorityQueue
 ```
 
 Download queue managing the overlay's concurrent image downloads per server origin.
+
 
 
 ### .constructor
@@ -238,6 +246,7 @@ Overlay that rasterizes a GeoJSON dataset onto 3D tile geometry. Features are dr
 Canvas 2D API at the tile's native resolution. Per-feature style overrides can be provided via
 the `strokeStyle`, `fillStyle`, `strokeWidth`, and `pointRadius` properties on each GeoJSON
 feature's `properties` object.
+
 
 
 ### .constructor
@@ -307,6 +316,7 @@ Overlay that renders XYZ-template MVT vector tiles on top of 3D tile geometry.
 See the [Mapbox Vector Tile specification](https://github.com/mapbox/vector-tile-spec).
 
 
+
 ### .constructor
 
 ```js
@@ -346,6 +356,7 @@ Projection and zoom levels are read automatically from the PMTiles archive heade
 > by the browser. It's recommended to implement a service worker to cache response content
 > to save bandwidth.
 
+
 ### .constructor
 
 ```js
@@ -375,6 +386,7 @@ Manages a `TiledImageSource` and a `RegionImageSource` that handles compositing
 multiple source tiles into a single texture per 3D tile region.
 
 
+
 ## DeepZoomOverlay
 
 _extends [`TiledImageOverlay`](#tiledimageoverlay)_
@@ -382,6 +394,7 @@ _extends [`TiledImageOverlay`](#tiledimageoverlay)_
 Plugin that renders a Deep Zoom Image (DZI) as a tiled overlay. Only a single embedded "Image" is supported.
 See the [Deep Zoom specification](https://learn.microsoft.com/en-us/previous-versions/windows/silverlight/dotnet-windows-silverlight/cc645077(v=vs.95))
 and [OpenSeadragon](https://openseadragon.github.io).
+
 
 
 ### .constructor
@@ -401,6 +414,7 @@ _extends [`TiledImageOverlay`](#tiledimageoverlay)_
 
 Overlay that streams Google Maps 2D tile imagery on top of 3D tile geometry using the
 Google Maps Tile API.
+
 
 
 ### .constructor
@@ -453,6 +467,7 @@ Overlay that renders TMS (Tile Map Service) image tiles on top of 3D tile geomet
 See the [TMS specification](https://wiki.osgeo.org/wiki/Tile_Map_Service_Specification).
 
 
+
 ### .constructor
 
 ```js
@@ -490,6 +505,7 @@ _extends [`TiledImageOverlay`](#tiledimageoverlay)_
 
 Overlay that renders WMS (Web Map Service) image tiles on top of 3D tile geometry.
 See the [WMS specification](https://www.ogc.org/standard/wms/).
+
 
 
 ### .constructor
@@ -559,6 +575,7 @@ Pass a parsed capabilities object from `WMTSCapabilitiesLoader` or provide a URL
 directly. See the [WMTS specification](https://www.ogc.org/standard/wmts/).
 
 
+
 ### .constructor
 
 ```js
@@ -616,6 +633,7 @@ Overlay that renders XYZ/Slippy-map image tiles (e.g. OpenStreetMap) on top of 3
 geometry. See the [Slippy map tilenames specification](https://wiki.openstreetmap.org/wiki/Slippy_map_tilenames).
 
 
+
 ### .constructor
 
 ```js
@@ -663,6 +681,7 @@ Overlay that streams imagery from a Cesium Ion asset. Supports Ion-hosted TMS as
 as external asset types (Google 2D Maps, Bing Maps) that Ion proxies.
 
 
+
 ### .constructor
 
 ```js
@@ -707,6 +726,7 @@ order, and an unlit rendering mode. Color modes are available via the static
 `ColorModes` property.
 
 
+
 ### .getDebugColor
 
 ```js
@@ -716,6 +736,7 @@ getDebugColor: ( val: number, target: Color ) => void = ( value, target ) => tar
 Maps a normalized [0, 1] value to a `Color` for debug visualizations. Defaults to
 a black-to-white gradient. Replace with a custom function to use a different color
 ramp.
+
 
 
 ### .constructor
@@ -778,6 +799,7 @@ after modifying properties such as `colorMode`, `displayBoxBounds`, or
 so changes can be reflected.
 
 
+
 ## GeneratedSurfacePlugin
 
 Plugin that generates tiled surface geometry from a tiling scheme, optionally loading
@@ -786,6 +808,7 @@ image overlay data.
 The tiling scheme and projection are derived from a provided overlay.
 If the source's projection is cartographic (any EPSG scheme), the plugin supports
 both planar and ellipsoidal geometry via the `projection` option.
+
 
 
 ### .constructor
@@ -827,11 +850,13 @@ JSON. Register with a `GLTFLoader` via
 `loader.register( () => new GLTFCesiumRTCExtension() )`.
 
 
+
 ## GLTFExtensionsPlugin
 
 Plugin for automatically adding common extensions and loaders for 3D Tiles to the
 `GLTFLoader` used for parsing tile geometry. A `DRACOLoader` can be provided to
 support loading Draco-compressed point cloud files.
+
 
 
 ### .constructor
@@ -874,10 +899,14 @@ each primitive. Register with a `GLTFLoader` via
 `loader.register( () => new GLTFMeshFeaturesExtension() )`.
 
 
+
 ### .constructor
 
 ```js
-constructor( parser: Object )
+constructor(
+	// The GLTF parser instance provided by the loader.
+	parser: Object
+)
 ```
 
 ## GLTFStructuralMetadataExtension
@@ -890,10 +919,14 @@ extension and attaches a `StructuralMetadata` instance to `scene.userData.struct
 > [!NOTE]
 > 64-bit integer types are not fully supported.
 
+
 ### .constructor
 
 ```js
-constructor( parser: Object )
+constructor(
+	// The GLTF parser instance provided by the loader.
+	parser: Object
+)
 ```
 
 ## ImageOverlayPlugin
@@ -901,6 +934,7 @@ constructor( parser: Object )
 Plugin that composites one or more tiled image overlays onto 3D tile geometry by
 generating per-tile textures from image sources (XYZ, TMS, WMTS, WMS, GeoJSON, etc.).
 Image sources are added via `addOverlay()` and removed via `deleteOverlay()`.
+
 
 
 ### .constructor
@@ -923,7 +957,13 @@ constructor(
 ### .addOverlay
 
 ```js
-addOverlay( overlay: ImageOverlay, order = null: number | null ): void
+addOverlay(
+	// An image overlay instance.
+	overlay: ImageOverlay,
+
+	// Draw order for this overlay.
+	order = null: number | null
+): void
 ```
 
 Adds an image overlay source to the plugin. The `order` parameter controls the draw
@@ -931,22 +971,34 @@ order among overlays; lower values are drawn first. If omitted, the overlay is a
 after all existing overlays.
 
 
+
 ### .setOverlayOrder
 
 ```js
-setOverlayOrder( overlay: ImageOverlay, order: number ): void
+setOverlayOrder(
+	// The overlay to reorder.
+	overlay: ImageOverlay,
+
+	// New draw order value.
+	order: number
+): void
 ```
 
 Updates the draw order for the given overlay.
 
 
+
 ### .deleteOverlay
 
 ```js
-deleteOverlay( overlay: ImageOverlay ): void
+deleteOverlay(
+	// The overlay to remove.
+	overlay: ImageOverlay
+): void
 ```
 
 Removes the given overlay from the plugin.
+
 
 
 ### .resetFailedOverlays
@@ -960,12 +1012,14 @@ are applied to their tiles without requiring a geometry reload. Pairs with the `
 event, which fires on the `TilesRenderer` when an overlay texture fetch fails.
 
 
+
 ## LoadRegionPlugin
 
 Plugin that restricts tile loading and traversal to one or more geometric regions
 (`SphereRegion`, `RayRegion`, `OBBRegion`). Only tiles that intersect an active
 region are loaded and refined. Regions marked as masks additionally prevent tiles
 outside them from loading.
+
 
 
 ### .constructor
@@ -988,10 +1042,21 @@ Instances are created by `GLTFMeshFeaturesExtension` and attached to
 feature IDs at a point on the mesh surface.
 
 
+
 ### .constructor
 
 ```js
-constructor( geometry: BufferGeometry, textures: Array<Texture>, data: Object )
+constructor(
+	// The primitive's buffer geometry.
+	geometry: BufferGeometry,
+
+	// All GLTF textures (indexed by feature texture index).
+	textures: Array<Texture>,
+
+	// The raw `EXT_mesh_features` extension object for this
+	// primitive.
+	data: Object
+)
 ```
 
 ### .getTextures
@@ -1003,6 +1068,7 @@ getTextures(): Array<Texture>
 Returns an indexed list of all textures used by features in the extension.
 
 
+
 ### .getFeatureInfo
 
 ```js
@@ -1012,11 +1078,15 @@ getFeatureInfo(): Array<FeatureInfo>
 Returns the feature ID info for each feature set defined on this primitive.
 
 
+
 ### .getFeaturesAsync
 
 ```js
 getFeaturesAsync(
+	// Triangle index from a raycast hit.
 	triangle: number,
+
+	// Barycentric coordinate of the hit point.
 	barycoord: Vector3
 ): Promise<Array<(number|null)>>
 ```
@@ -1024,15 +1094,23 @@ getFeaturesAsync(
 Performs the same function as `getFeatures` but reads texture data asynchronously.
 
 
+
 ### .getFeatures
 
 ```js
-getFeatures( triangle: number, barycoord: Vector3 ): Array<(number|null)>
+getFeatures(
+	// Triangle index from a raycast hit.
+	triangle: number,
+
+	// Barycentric coordinate of the hit point.
+	barycoord: Vector3
+): Array<(number|null)>
 ```
 
 Returns the list of feature IDs at the given point on the mesh. Takes the triangle
 index from a raycast result and a barycentric coordinate. Results are indexed in the
 same order as the feature info returned by `getFeatureInfo()`.
+
 
 
 ### .dispose
@@ -1042,6 +1120,7 @@ dispose(): void
 ```
 
 Disposes all textures used by this instance.
+
 
 
 ## MVTAnnotationsDriver
@@ -1054,6 +1133,7 @@ can be used for more sophisticated text rendering, variable font weights based o
 icons.
 
 
+
 ### .needsUpdate
 
 ```js
@@ -1062,6 +1142,7 @@ needsUpdate: boolean
 
 Set to "true" when the filters or settings have changed to trigger an
 update to the annotations in the plugin.
+
 
 
 ### .group
@@ -1076,6 +1157,7 @@ annotations in a separate pass, and removes it on `dispose`; add any objects the
 driver draws to it.
 
 
+
 ### .performSettleRaycast
 
 ```js
@@ -1085,6 +1167,7 @@ performSettleRaycast: ( ray: Ray, lat: number, lon: number, target: Vector3 ) =>
 Optional callback overriding the default surface raycast used when settling annotations
 onto the tile geometry, letting the caller analyze the hits and return a better point.
 Leave null to use the plugin's default raycasting.
+
 
 
 ### .sampleCartographicElevation
@@ -1099,71 +1182,124 @@ much faster than raycasting. Takes precedence over any registered plugin providi
 Leave null to use the plugin's default behavior.
 
 
+
 ### .filterAnnotation
 
 ```js
-filterAnnotation( layer: string, properties: Object, type: number ): boolean
+filterAnnotation(
+	// The MVT layer name the feature belongs to.
+	layer: string,
+
+	// The feature's property map.
+	properties: Object,
+
+	// The MVT geometry type: `1` = point, `2` = line.
+	type: number
+): boolean
 ```
 
 Whether an MVT feature should be included as an annotation.
 
 
+
 ### .getAnnotationRank
 
 ```js
-getAnnotationRank( annotation: Object ): number
+getAnnotationRank(
+	// The annotation to prioritize.
+	annotation: Object
+): number
 ```
 
 Placement priority for an annotation. Lower values are placed first and win collisions.
 Values are clamped to the [ 0, 4095 ] integer range.
 
 
+
 ### .measureChar
 
 ```js
-measureChar( char: string, layer: layer, properties: Object ): number
+measureChar(
+	// The character to measure.
+	char: string,
+
+	// The layer associated with the text.
+	layer: layer,
+
+	// The properties associated with the text.
+	properties: Object
+): number
 ```
 
 Advance width of a single character, in pixels, used to space glyphs along text labels.
 
 
+
 ### .getText
 
 ```js
-getText( properties: Object ): string
+getText(
+	// The feature's property map.
+	properties: Object
+): string
 ```
 
 The string a line / road annotation should display for the given feature.
 
 
+
 ### .isAnnotationEnabled
 
 ```js
-isAnnotationEnabled( layer: string, properties: Object, type: number ): boolean
+isAnnotationEnabled(
+	// The MVT layer name the feature belongs to.
+	layer: string,
+
+	// The feature's property map.
+	properties: Object,
+
+	// The MVT geometry type: `1` = point, `2` = line.
+	type: number
+): boolean
 ```
 
 Whether a parsed annotation should currently be displayed. Unlike `filterAnnotation` which
 decides what is parsed once.
 
 
+
 ### .onPointsUpdate
 
 ```js
-onPointsUpdate( added: Array<Object>, removed: Array<Object> ): void
+onPointsUpdate(
+	// Point annotations that became visible this frame.
+	added: Array<Object>,
+
+	// Point annotations that became hidden this frame.
+	removed: Array<Object>
+): void
 ```
 
 Called each frame with the point ( PoI ) annotations whose visibility changed, for the caller
 to render.
 
 
+
 ### .onLabelsUpdate
 
 ```js
-onLabelsUpdate( added: Array<Object>, removed: Array<Object> ): void
+onLabelsUpdate(
+	// Label annotations that became visible this frame.
+	added: Array<Object>,
+
+	// Label annotations that became hidden this frame.
+	removed: Array<Object>
+): void
 ```
 
 Called each frame with the line / label annotations whose visibility changed, for the caller
 to render.
+
 
 
 ### .dispose
@@ -1176,12 +1312,14 @@ Releases any resources the driver created (geometries, materials, textures, etc.
 the plugin from its own `dispose`.
 
 
+
 ## MVTAnnotationsPlugin
 
 Plugin that extracts point features from an MVT overlay and manages their screen-space
 occupation, preventing label crowding via a hierarchical lock system and raycasted depth
 placement. Rendering is left entirely to the caller via the driver's `onPointsUpdate` /
 `onLabelsUpdate`.
+
 
 
 ### .maxSettleTimeMs
@@ -1193,6 +1331,7 @@ maxSettleTimeMs: number = 1
 Time budget in milliseconds per frame for settling annotations onto the tile geometry.
 
 
+
 ### .maxOccupancyUpdateTimeMs
 
 ```js
@@ -1202,6 +1341,7 @@ maxOccupancyUpdateTimeMs: number = 0.5
 Time budget in milliseconds per frame for the sliced occupancy layout pass.
 
 
+
 ### .maxParseTimeMs
 
 ```js
@@ -1209,6 +1349,7 @@ maxParseTimeMs: number = 1
 ```
 
 Time budget in milliseconds per frame for parsing toggled vector tiles into annotations.
+
 
 
 ### .horizonCutoff
@@ -1221,6 +1362,7 @@ Hides annotations once `dot( surface normal, direction to camera )` falls below 
 those near the horizon. Raise it to display annotations closer, set it to 0 to disable.
 
 
+
 ### .resolution
 
 ```js
@@ -1231,6 +1373,7 @@ Target resolution used when selecting the vector tile level to load. Lower value
 coarser tiles with fewer annotations. Set to null to use the overlay resolution.
 
 
+
 ### .useIdleCallback
 
 ```js
@@ -1238,6 +1381,7 @@ useIdleCallback: boolean = true
 ```
 
 Whether pending annotation work is additionally processed in idle callbacks between frames.
+
 
 
 ### .constructor
@@ -1276,6 +1420,7 @@ A canvas texture that manages a grid of fixed-size slots, each holding a rendere
 Slots are addressed by string key and can be drawn with text, images, or paths.
 
 
+
 ### .isFull
 
 ```js
@@ -1283,6 +1428,7 @@ isFull: boolean
 ```
 
 Returns true when all slots are allocated.
+
 
 
 ### .capacity
@@ -1294,6 +1440,7 @@ capacity: number
 Returns the total number of icons that can be added to the atlas.
 
 
+
 ### .count
 
 ```js
@@ -1303,10 +1450,17 @@ count: number
 Returns the number of icons currently used.
 
 
+
 ### .constructor
 
 ```js
-constructor( slotCount = 32: number, slotSize = 64: number )
+constructor(
+	// Maximum number of slots in the atlas.
+	slotCount = 32: number,
+
+	// Width and height of each slot in pixels.
+	slotSize = 64: number
+)
 ```
 
 ### .keys
@@ -1318,6 +1472,7 @@ keys(): void
 Returns the keys associated with all glyphs.
 
 
+
 ### .has
 
 ```js
@@ -1327,6 +1482,7 @@ has( key: string ): boolean
 Returns true if key has an allocated slot.
 
 
+
 ### .get
 
 ```js
@@ -1334,6 +1490,7 @@ get( key: string ): Object | null
 ```
 
 Returns the slot bounds `{ x, y, w, h }` for key, or null if not allocated.
+
 
 
 ### .getSlotSize
@@ -1346,6 +1503,7 @@ Returns the UV bounds of a slot for key in GPU texture space (flipY applied),
 or null if not allocated.
 
 
+
 ### .getUV
 
 ```js
@@ -1356,12 +1514,16 @@ Returns the UV bounds of the slot for key in GPU texture space (flipY applied),
 or null if not allocated. x/y is the top-left corner; w/h is the slot size in UV units.
 
 
+
 ### .drawChar
 
 ```js
 drawChar(
 	key: string,
+
+	// The character to draw.
 	char: string,
+
 	{
 		// CSS font string (e.g. `'bold 48px sans-serif'`).
 		font = '': string,
@@ -1382,6 +1544,7 @@ drawChar(
 Renders a single character in the slot, centered on its text metrics bounding box.
 
 
+
 ### .measureChar
 
 ```js
@@ -1390,6 +1553,7 @@ measureChar( char: string, font: string ): TextMetrics
 
 Function that returns a text metrics object for the given character rendered with
 the provided set of styles.
+
 
 
 ### .drawImage
@@ -1402,6 +1566,7 @@ drawImage(
 ```
 
 Draws a `CanvasImageSource` into the slot, scaled to fit.
+
 
 
 ### .drawPath
@@ -1424,6 +1589,7 @@ drawPath(
 ```
 
 Renders a `Path2D` into the slot. Path coordinates are slot-local (origin at top-left).
+
 
 
 ### .drawSVG
@@ -1451,6 +1617,7 @@ drawSVG(
 Parses an SVG string and renders its paths into a slot, scaled to fit.
 
 
+
 ### .release
 
 ```js
@@ -1460,13 +1627,21 @@ release( key: string ): void
 Frees the slot for key, returning it to the pool for reuse.
 
 
+
 ### .resize
 
 ```js
-resize( slotCount: number, slotSize: number ): void
+resize(
+	// New maximum slot count.
+	slotCount: number,
+
+	// New slot size in pixels. Defaults to current size.
+	slotSize: number
+): void
 ```
 
 Resizes the atlas, copying existing slot content to their new positions.
+
 
 
 ### .clear
@@ -1478,6 +1653,7 @@ clear(): void
 Clears all slots and resets the atlas to empty.
 
 
+
 ## MVTGlyphs
 
 _extends `Group`_
@@ -1485,6 +1661,7 @@ _extends `Group`_
 Base object that renders a batch of glyphs from a shared `MVTGlyphAtlasTexture`, fading each item
 in and out. Manages the geometry and two child draws sharing it: an opaque pass and a transparent
 "draw through" pass, combined per `drawMode`.
+
 
 
 ### .DrawMode
@@ -1496,6 +1673,7 @@ DrawMode: MVTDrawModeEnum
 The draw modes assignable to `drawMode`.
 
 
+
 ### .size
 
 ```js
@@ -1503,6 +1681,7 @@ size: number
 ```
 
 Glyph size in pixels.
+
 
 
 ### .glyphAtlas
@@ -1514,6 +1693,7 @@ glyphAtlas: MVTGlyphAtlasTexture
 The texture atlas used for rendering glyphs.
 
 
+
 ### .drawMode
 
 ```js
@@ -1521,6 +1701,7 @@ drawMode: number
 ```
 
 How glyphs interact with the depth buffer; one of `MVTGlyphs.DrawMode`.
+
 
 
 ### .fadeInDuration
@@ -1532,6 +1713,7 @@ fadeInDuration: number
 Seconds a glyph takes to fade in.
 
 
+
 ### .fadeOutDuration
 
 ```js
@@ -1539,6 +1721,7 @@ fadeOutDuration: number
 ```
 
 Seconds a glyph takes to fade out.
+
 
 
 ### .drawThroughOpacity
@@ -1550,6 +1733,7 @@ drawThroughOpacity: number
 Opacity of the ghosted, drawThrough glyphs in the `DRAW_THROUGH` draw mode.
 
 
+
 ### .dispose
 
 ```js
@@ -1559,12 +1743,14 @@ dispose(): void
 Disposes the glyph atlas, geometry, and materials.
 
 
+
 ## MVTIconGlyphs
 
 _extends [`MVTGlyphs`](#mvtglyphs)_
 
 Renders one icon glyph per point annotation. Each item's atlas key comes from `getKind`, or
 `fallback` when that key isn't in the atlas.
+
 
 
 ### .getKind
@@ -1576,6 +1762,7 @@ getKind: ( layer: string, properties: Object ) => string | null
 Chooses the atlas key to draw for each point.
 
 
+
 ### .fallback
 
 ```js
@@ -1583,6 +1770,7 @@ fallback: string | null
 ```
 
 Atlas key used when `getKind`'s result isn't present in the atlas ( null draws nothing ).
+
 
 
 ### .constructor
@@ -1619,6 +1807,7 @@ _extends [`MVTGlyphs`](#mvtglyphs)_
 
 Renders text labels one glyph per character, laid out along each annotation's path. Characters are
 rasterized into the atlas on demand, so a label's text may change at any time.
+
 
 
 ### .constructor
@@ -1661,13 +1850,18 @@ reset(): void
 Resets the cached glyphs content. Used when changing fonts or styles.
 
 
+
 ### .measureChar
 
 ```js
-measureChar( char: string ): number
+measureChar(
+	// The character to measure.
+	char: string
+): number
 ```
 
 Advance width of `char` in the label's size units, cached per character.
+
 
 
 ## PointCloudEffectsPlugin
@@ -1677,6 +1871,7 @@ lighting renders the points to a depth target first so each point can compare it
 its neighbors as it rasterizes, shading silhouettes and creases.
 
 All the options below can be adjusted after construction.
+
 
 
 ### .constructor
@@ -1689,6 +1884,10 @@ constructor(
 
 		// Smallest point size in pixels.
 		minPointSize = 2: number,
+
+		// Largest projected size in pixels of an attenuated point.
+		// Zero disables the cap.
+		maxPointSize = 50: number,
 
 		// Eye dome lighting falloff rate. Zero disables the effect and
 		// skips its depth pre-pass.
@@ -1718,10 +1917,12 @@ Extends PointCloudEffectsPlugin, so the point shape, size clamping, eye dome lig
 debug color options are available here too.
 
 
+
 ### .constructor
 
 ```js
 constructor(
+	// PointCloudEffectsPlugin options plus the ones below.
 	{
 		// Url of the dataset metadata file, `cloud.js` for v1 or
 		// `metadata.json` for v2. Falls back to `tiles.rootURL`.
@@ -1743,6 +1944,7 @@ constructor(
 Plugin that adds support for the Cesium quantized-mesh terrain format. Fetches the
 `layer.json` descriptor from the tileset root and dynamically generates 3D Tiles
 tile content from quantized-mesh buffers.
+
 
 
 ### .constructor
@@ -1776,6 +1978,7 @@ near the origin and facing the right direction. If `lat`/`lon` are provided the
 tileset is placed at that geographic location; otherwise the plugin tries to determine
 if the tileset is on the globe surface and estimates the coordinates. If no coordinates
 can be determined the tileset is oriented so the given `up` axis aligns to three.js' +Y.
+
 
 
 ### .constructor
@@ -1817,17 +2020,29 @@ constructor(
 
 ```js
 transformLatLonHeightToOrigin(
+	// Latitude in radians.
 	lat: number,
+
+	// Longitude in radians.
 	lon: number,
+
+	// Height in metres above the ellipsoid surface.
 	height = 0: number,
+
+	// Azimuth rotation in radians.
 	azimuth = 0: number,
+
+	// Elevation rotation in radians.
 	elevation = 0: number,
+
+	// Roll rotation in radians.
 	roll = 0: number
 ): void
 ```
 
 Centers the tileset such that the given coordinates are positioned at the origin
 with X facing west and Z facing north.
+
 
 
 ## StructuralMetadata
@@ -1838,18 +2053,40 @@ property attributes for a GLTF scene or primitive. Instances are created by
 and `mesh.userData.structuralMetadata`.
 
 
+
 ### .constructor
 
 ```js
-constructor( definition: Object, textures: Array<Texture>, buffers: Array<ArrayBuffer>, nodeMetadata = null: Object | null, object = null: Object3D | null )
+constructor(
+	// The root `EXT_structural_metadata` extension object.
+	definition: Object,
+
+	// Loaded GLTF textures referenced by property textures.
+	textures: Array<Texture>,
+
+	// Loaded GLTF buffer views referenced by property tables.
+	buffers: Array<ArrayBuffer>,
+
+	// Per-primitive metadata indices (property texture / attribute
+	// refs).
+	nodeMetadata = null: Object | null,
+
+	// The three.js object associated with `nodeMetadata`.
+	object = null: Object3D | null
+)
 ```
 
 ### .getPropertyTableData
 
 ```js
 getPropertyTableData(
+	// Table index or array of table indices.
 	tableIndices: number | Array<number>,
+
+	// Row ID or array of row IDs.
 	ids: number | Array<number>,
+
+	// Optional target object or array to write into.
 	target = null: Object | Array | null
 ): Object | Array
 ```
@@ -1857,6 +2094,7 @@ getPropertyTableData(
 Returns data from one or more property tables. Pass a single table index and row ID to
 get one object, or parallel arrays of table indices and row IDs to get an array of
 results. Each returned object conforms to the structure class referenced in the schema.
+
 
 
 ### .getPropertyTableInfo
@@ -1871,12 +2109,18 @@ Returns name and class information for one or more property tables. Defaults to 
 tables when `tableIndices` is `null`.
 
 
+
 ### .getPropertyTextureData
 
 ```js
 getPropertyTextureData(
+	// Triangle index from a raycast hit.
 	triangle: number,
+
+	// Barycentric coordinate of the hit point.
 	barycoord: Vector3,
+
+	// Optional target array to write into.
 	target = []: Array
 ): Array
 ```
@@ -1886,18 +2130,25 @@ index and barycentric coordinate from a raycast result. See `MeshFeatures.getFea
 for how to obtain these values.
 
 
+
 ### .getPropertyTextureDataAsync
 
 ```js
 async getPropertyTextureDataAsync(
+	// Triangle index from a raycast hit.
 	triangle: number,
+
+	// Barycentric coordinate of the hit point.
 	barycoord: Vector3,
+
+	// Optional target array to write into.
 	target = []: Array
-): Array
+): Promise<Array>
 ```
 
 Returns the same data as `getPropertyTextureData` but performs texture reads
 asynchronously.
+
 
 
 ### .getPropertyTextureInfo
@@ -1911,13 +2162,21 @@ Returns information about the property texture accessors, including their class 
 and per-property channel/texcoord mappings.
 
 
+
 ### .getPropertyAttributeData
 
 ```js
-getPropertyAttributeData( attributeIndex: number, target = []: Array ): Array
+getPropertyAttributeData(
+	// Vertex index.
+	attributeIndex: number,
+
+	// Optional target array to write into.
+	target = []: Array
+): Array
 ```
 
 Returns data stored as property attributes for the given vertex index.
+
 
 
 ### .getPropertyAttributeInfo
@@ -1929,6 +2188,7 @@ getPropertyAttributeInfo(): Array<{name: string, className: string}>
 Returns name and class information for all property attribute accessors.
 
 
+
 ### .dispose
 
 ```js
@@ -1936,6 +2196,7 @@ dispose(): void
 ```
 
 Disposes all texture, table, and attribute accessors.
+
 
 
 ## TerrainRGBMeshPlugin
@@ -2001,16 +2262,26 @@ constructor(
 ### .sampleCartographicElevation
 
 ```js
-sampleCartographicElevation( lat: number, lon: number ): number | null
+sampleCartographicElevation(
+	// Latitude in radians.
+	lat: number,
+
+	// Longitude in radians.
+	lon: number
+): number | null
 ```
 
 Samples the loaded elevation data at the given cartographic point using the finest loaded
 texture covering it. The height scale is applied so the result matches the displaced surface.
 
 
+
 ## TerrariumMeshPlugin
 
-[TerrainRGBMeshPlugin](TerrainRGBMeshPlugin) for the Terrarium encoding.
+_extends [`TerrainRGBMeshPlugin`](#terrainrgbmeshplugin)_
+
+[TerrainRGBMeshPlugin](#terrainrgbmeshplugin) for the Terrarium encoding.
+
 
 
 ## TileCompressionPlugin
@@ -2019,6 +2290,7 @@ Plugin that processes tile geometry buffer attributes into smaller data types on
 and disables texture mipmaps to save memory. Can reduce geometry memory footprint by
 more than half and texture memory by around a third. Note that the default attribute
 size when compression is enabled is fairly aggressive and may cause visual artifacts.
+
 
 
 ### .constructor
@@ -2063,6 +2335,7 @@ Plugin that flattens tile geometry vertices onto the surface of one or more mesh
 Shapes are added via `addShape()` and removed via `deleteShape()` or `clearShapes()`.
 
 
+
 ### .hasShape
 
 ```js
@@ -2072,12 +2345,18 @@ hasShape( mesh: Object3D ): boolean
 Returns whether the given object has already been added as a shape.
 
 
+
 ### .addShape
 
 ```js
 addShape(
+	// The shape mesh to flatten tile vertices onto.
 	mesh: Object3D,
+
+	// Direction to cast rays when flattening (default downward
+	// along -Z).
 	direction: Vector3,
+
 	{
 		// Maximum distance from the shape surface within which
 		// vertices are flattened. `Infinity` always flattens; `0`
@@ -2091,6 +2370,7 @@ Adds the given mesh as a flattening shape. All coordinates must be in the tilese
 frame. Throws if the shape has already been added.
 
 
+
 ### .updateShape
 
 ```js
@@ -2099,6 +2379,7 @@ updateShape( mesh: Object3D ): void
 
 Notifies the plugin that a shape's geometry or transform has changed and tile
 flattening needs to be regenerated.
+
 
 
 ### .deleteShape
@@ -2110,6 +2391,7 @@ deleteShape( mesh: Object3D ): boolean
 Removes the given shape and triggers tile regeneration.
 
 
+
 ### .clearShapes
 
 ```js
@@ -2119,11 +2401,109 @@ clearShapes(): void
 Removes all shapes and resets flattened tiles to their original positions.
 
 
+
+## TilesetMetadataPlugin
+
+Plugin that reads the 3D Tiles 1.1 metadata stored in tileset JSON: tileset, tile, content and
+group metadata conforming to the tileset's metadata schema. Group metadata is returned merged
+with the content metadata by `getContentMetadata`. Values are resolved against the
+schema class definitions, applying "noData", "default", "normalized", "offset", and "scale".
+Vectors and matrices are returned as three.js vectors and matrices, and enums as their names.
+Missing values without a "default" resolve to the type's zero value, like the glTF metadata
+accessors.
+
+Register the plugin before the tileset loads so a schema referenced with "schemaUri" loads before
+the tiles of its tileset are added. When registered later, the tilesets that have already loaded
+are read from then on, and until such a schema has loaded the metadata functions throw for the tiles
+of its tileset. If a schema fails to load, a `load-error` event is dispatched on the `TilesRenderer`
+with the tile that references the tileset (or `null` for the root tileset), the `tileset`, the `error`,
+and the schema `url`, and the metadata functions throw for the tiles of that tileset.
+
+> [!NOTE]
+> Metadata stored in implicit tiling subtrees and the metadata of tiles with multiple contents are not
+> supported yet. Metadata semantics, like "TILE_BOUNDING_BOX", are returned as values but are not applied
+> to the tiles.
+
+```js
+const metadata = new TilesetMetadataPlugin();
+tiles.registerPlugin( metadata );
+
+tiles.addEventListener( 'load-model', ( { tile } ) => {
+
+    const tileMetadata = metadata.getTileMetadata( tile );
+
+} );
+```
+
+### .getTilesetMetadata
+
+```js
+getTilesetMetadata(
+	// Defaults to the root tile of the root tileset.
+	tile = null: Tile | null,
+
+	// Object to store the property values in.
+	target = {}: Object
+): Object | null
+```
+
+Returns the tileset metadata of the tileset that the given tile belongs to, or `null` if there is none.
+
+
+
+### .getTileMetadata
+
+```js
+getTileMetadata(
+	tile: Tile,
+
+	// Object to store the property values in.
+	target = {}: Object
+): Object | null
+```
+
+Returns the metadata of the given tile, or `null` if there is none.
+
+
+
+### .getContentMetadata
+
+```js
+getContentMetadata(
+	tile: Tile,
+
+	// Object to store the property values in.
+	target = {}: Object
+): Object | null
+```
+
+Returns the metadata of the tile's content merged on top of the metadata of the group the content
+belongs to, or `null` if there is neither.
+
+> [!WARNING]
+> Group values are shadowed by content values for properties with the same name, including when the
+> content class defines a property that the content does not set, which then resolves to the content class default.
+
+
+### .getStatistics
+
+```js
+getStatistics(
+	// Defaults to the root tile of the root tileset.
+	tile = null: Tile | null
+): Object | null
+```
+
+Returns the metadata statistics of the tileset that the given tile belongs to, or `null` if there are none.
+
+
+
 ## TilesetValidationPlugin
 
 Plugin that validates tile geometry containment on load. For each loaded tile it checks that
 all mesh vertices lie within the tile's bounding volume and within the parent tile's bounding
 volume, logging a warning for any violations. Intended for debugging only.
+
 
 
 ### .constructor
@@ -2143,6 +2523,7 @@ Plugin that overrides material shaders to fade tile geometry in and out as tile 
 change, preventing pop-in. Dispatches `fade-change`, `fade-start`, and `fade-end`
 events on the `TilesRenderer` during animation — use these when doing on-demand
 rendering. Works alongside `BatchedTilesPlugin` when present.
+
 
 
 ### .constructor
@@ -2171,6 +2552,7 @@ the CPU until it is completely removed from the cache, allowing it to be re-uplo
 without re-fetching.
 
 
+
 ### .estimatedGpuBytes
 
 ```js
@@ -2180,6 +2562,7 @@ estimatedGpuBytes: number
 The number of bytes currently uploaded to the GPU for rendering. Compare to
 `lruCache.cachedBytes` which reports all downloaded bytes including those not
 yet on the GPU.
+
 
 
 ### .constructor
@@ -2206,6 +2589,7 @@ movement, no new tiles loaded, and no explicit `needsUpdate` flag set. Useful fo
 event-driven renderers that only render on demand.
 
 
+
 ## WMSCapabilitiesLoader
 
 _extends [`LoaderBase`](../../core/renderer/API.md#loaderbase)_
@@ -2225,6 +2609,7 @@ The parsed result has the shape:
 ```
 `contentBoundingBox` and `boundingBoxes[].bounds` are `[ minLon, minLat, maxLon, maxLat ]`
 in radians.
+
 
 
 ### .constructor
@@ -2252,6 +2637,7 @@ The parsed result has the shape:
 Bounding box `bounds` arrays are in `[ minLon, minLat, maxLon, maxLat ]` order in radians.
 
 
+
 ### .constructor
 
 ```js
@@ -2259,6 +2645,7 @@ constructor( manager: LoadingManager )
 ```
 
 ## FeatureInfo
+
 
 
 ### .label
@@ -2288,6 +2675,7 @@ texture?: Object
 ## MVTDrawModeEnum
 
 
+
 ### .OBSCURED
 
 ```js
@@ -2313,6 +2701,7 @@ OVERLAY: number
 Always drawn on top of everything.
 
 ## VectorTileStyle
+
 
 
 ### .fill
@@ -2364,6 +2753,7 @@ visible = true: boolean
 Whether the feature is rendered.
 
 ## WMTSTileMatrix
+
 
 
 ### .identifier
