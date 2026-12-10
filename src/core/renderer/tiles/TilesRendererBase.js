@@ -1565,6 +1565,7 @@ export class TilesRendererBase {
 
 		// resolve the URL and then remove the last path segment including its slash so the base path has no trailing
 		// slash, since one is added when resolving content URIs against it
+		// TODO: in a breaking release, make the base path end with a slash
 		const basePath = new URL( url, window.location.href ).toString().replace( /\/[^/]*$/, '' );
 		this.preprocessNode( json.root, basePath, parent );
 
