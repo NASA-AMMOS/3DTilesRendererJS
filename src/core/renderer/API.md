@@ -82,6 +82,7 @@ WGS84 ellipsoid height offset (difference between equatorial and polar radii) in
 Base class for all 3D Tiles content loaders. Handles fetching and parsing tile content.
 
 
+
 ### .fetchOptions
 
 ```js
@@ -89,6 +90,7 @@ fetchOptions: Object = {}
 ```
 
 Options passed to `fetch` when loading tile content.
+
 
 
 ### .workingPath
@@ -100,6 +102,7 @@ workingPath: string = ''
 Base URL used to resolve relative external URLs.
 
 
+
 ### .loadAsync
 
 ```js
@@ -107,6 +110,7 @@ loadAsync( url: string ): Promise<any>
 ```
 
 Fetches and parses content from the given URL.
+
 
 
 ### .resolveExternalURL
@@ -118,6 +122,7 @@ resolveExternalURL( url: string ): string
 Resolves a relative URL against `workingPath`.
 
 
+
 ### .parse
 
 ```js
@@ -125,6 +130,7 @@ parse( buffer: ArrayBuffer ): any
 ```
 
 Parses a raw buffer into a tile result object. Must be implemented by subclasses.
+
 
 
 ## CMPTLoaderBase
@@ -136,6 +142,7 @@ and returns the individual inner tile buffers with their format types. Extend th
 class to integrate CMPT loading into a specific rendering engine.
 
 
+
 ### .parse
 
 ```js
@@ -143,6 +150,7 @@ parse( buffer: ArrayBuffer ): Object
 ```
 
 Parses a CMPT buffer and returns an object containing each inner tile's type and raw buffer.
+
 
 
 ## I3DMLoaderBase
@@ -153,6 +161,7 @@ Base loader for the I3DM (Instanced 3D Model) tile format. Parses the I3DM binar
 structure and extracts the embedded GLB bytes (or fetches an external GLTF) along
 with batch and feature tables. Extend this class to integrate I3DM loading into a
 specific rendering engine.
+
 
 
 ### .parse
@@ -166,6 +175,7 @@ parse(
 Parses an I3DM buffer and returns the raw tile data.
 
 
+
 ## PNTSLoaderBase
 
 _extends [`LoaderBase`](#loaderbase)_
@@ -174,6 +184,7 @@ Base loader for the PNTS (Point Cloud) tile format. Parses the PNTS binary
 structure and extracts the feature and batch tables containing point positions,
 colors, and normals. Extend this class to integrate PNTS loading into a specific
 rendering engine.
+
 
 
 ### .parse
@@ -187,6 +198,7 @@ parse(
 Parses a PNTS buffer and returns the raw tile data.
 
 
+
 ## B3DMLoaderBase
 
 _extends [`LoaderBase`](#loaderbase)_
@@ -194,6 +206,7 @@ _extends [`LoaderBase`](#loaderbase)_
 Base loader for the B3DM (Batched 3D Model) tile format. Parses the B3DM binary
 structure and extracts the embedded GLB bytes along with batch and feature tables.
 Extend this class to integrate B3DM loading into a specific rendering engine.
+
 
 
 ### .parse
@@ -205,10 +218,12 @@ parse( buffer: ArrayBuffer ): Object
 Parses a B3DM buffer and returns the raw tile data.
 
 
+
 ## FeatureTable
 
 Parses a 3D Tiles feature table from a binary buffer, providing access to
 per-feature properties stored as JSON scalars or typed binary arrays.
+
 
 
 ### .buffer
@@ -220,6 +235,7 @@ buffer: ArrayBuffer
 The underlying buffer containing the feature table data.
 
 
+
 ### .binOffset
 
 ```js
@@ -227,6 +243,7 @@ binOffset: number
 ```
 
 Byte offset of the binary body within the buffer.
+
 
 
 ### .binLength
@@ -238,6 +255,7 @@ binLength: number
 Byte length of the binary body.
 
 
+
 ### .header
 
 ```js
@@ -247,10 +265,22 @@ header: Object
 Parsed JSON header object.
 
 
+
 ### .constructor
 
 ```js
-constructor( buffer: ArrayBuffer, start: number, headerLength: number, binLength: number )
+constructor(
+	buffer: ArrayBuffer,
+
+	// Byte offset of the feature table within the buffer
+	start: number,
+
+	// Byte length of the JSON header
+	headerLength: number,
+
+	// Byte length of the binary body
+	binLength: number
+)
 ```
 
 ### .getKeys
@@ -262,19 +292,27 @@ getKeys(): Array<string>
 Returns all property key names defined in the feature table header, excluding `extensions`.
 
 
+
 ### .getData
 
 ```js
 getData(
 	key: string,
+
+	// Number of elements to read for binary properties
 	count: number,
+
+	// Fallback component type (e.g. `'FLOAT'`, `'UNSIGNED_SHORT'`)
 	defaultComponentType = null: string | null,
+
+	// Fallback vector type (e.g. `'SCALAR'`, `'VEC3'`)
 	defaultType = null: string | null
 ): number | string | ArrayBufferView | null
 ```
 
 Returns the value for the given property key. For binary properties, reads typed array data
 from the binary body using the provided count, component type, and vector type.
+
 
 
 ### .getBuffer
@@ -286,12 +324,14 @@ getBuffer( byteOffset: number, byteLength: number ): ArrayBuffer
 Returns a slice of the binary body at the given offset and length.
 
 
+
 ## BatchTable
 
 _extends [`FeatureTable`](#featuretable)_
 
 Extends FeatureTable to provide indexed access to per-feature batch properties,
 as found in B3DM and PNTS tiles.
+
 
 
 ### .count
@@ -303,6 +343,7 @@ count: number
 Total number of features in the batch.
 
 
+
 ### .extensions
 
 ```js
@@ -312,21 +353,43 @@ extensions: Object
 Parsed extension objects keyed by extension name.
 
 
+
 ### .constructor
 
 ```js
-constructor( buffer: ArrayBuffer, count: number, start: number, headerLength: number, binLength: number )
+constructor(
+	buffer: ArrayBuffer,
+
+	// Number of features in the batch
+	count: number,
+
+	// Byte offset of the batch table within the buffer
+	start: number,
+
+	// Byte length of the JSON header
+	headerLength: number,
+
+	// Byte length of the binary body
+	binLength: number
+)
 ```
 
 ### .getDataFromId
 
 ```js
-getDataFromId( id: number, target = {}: Object ): Object
+getDataFromId(
+	// Feature index (0 to count - 1)
+	id: number,
+
+	// Optional object to write properties into
+	target = {}: Object
+): Object
 ```
 
 Returns an object with all properties of the batch table and its extensions for the
 given feature id. A `target` object can be specified to store the result. Throws if
 `id` is out of bounds.
+
 
 
 ### .getPropertyArray
@@ -339,11 +402,13 @@ Returns the array of values for the given property key across all features. Retu
 `null` if the key is not in the table.
 
 
+
 ## DownloadPriorityQueue
 
 Manages a lazily created PriorityQueue per server origin so the requests to every server are
 prioritized and limited independently, and a slow or saturated server can never delay the
 requests made to others. The items added without a url are managed as their own group.
+
 
 
 ### .running
@@ -355,6 +420,7 @@ readonly running: boolean
 returns whether tasks are queued or actively running in any origin queue
 
 
+
 ### .maxJobsPerOrigin
 
 ```js
@@ -362,6 +428,7 @@ maxJobsPerOrigin: number = 6
 ```
 
 Maximum number of requests that can run concurrently per server.
+
 
 
 ### .priorityCallback
@@ -373,19 +440,28 @@ priorityCallback: ( a: any, b: any ) => number | null = null
 Comparator used to sort the queued items of every origin queue.
 
 
+
 ### .add
 
 ```js
 add(
+	// Url the item requests data from
 	url: string | null,
+
 	item: any,
+
+	// Invoked with `item` when it is dequeued; may return a
+	// Promise
 	callback: ( item: any ) => Promise<any> | any,
+
+	// Removes the item from the queue when aborted
 	signal = null: AbortSignal | null
 ): Promise<any>
 ```
 
 Adds an item to the queue of the url's server and returns a Promise that resolves when the
 item's callback completes, or rejects if the item is removed before running.
+
 
 
 ### .remove
@@ -397,6 +473,7 @@ remove( item: any ): void
 Removes an item from its origin queue, rejecting its promise with an `AbortError` DOMException.
 
 
+
 ### .has
 
 ```js
@@ -406,10 +483,23 @@ has( item: any ): boolean
 Returns whether the given item is currently queued.
 
 
+
 ## LRUCache
 
 Least-recently-used cache for managing tile content lifecycle. Tracks which items
 are in use each frame and evicts unused items when the cache exceeds its size limits.
+
+
+
+### .cachedBytes
+
+```js
+readonly cachedBytes: number
+```
+
+Total number of bytes used by the resources in `resourceTracker`. Can be used alongside
+`maxBytesSize` and `isFull` to adjust settings as memory grows.
+
 
 
 ### .unloadPriorityCallback
@@ -422,6 +512,7 @@ Comparator used to determine eviction order. Items that sort last are evicted fi
 When `null`, eviction order is by last-used time.
 
 
+
 ### .minSize
 
 ```js
@@ -431,6 +522,7 @@ minSize: number = 6000
 Minimum number of items to keep in the cache after eviction.
 
 
+
 ### .maxSize
 
 ```js
@@ -438,6 +530,7 @@ maxSize: number = 8000
 ```
 
 Maximum number of items before eviction is triggered.
+
 
 
 ### .minBytesSize
@@ -451,6 +544,7 @@ Minimum total bytes to retain after eviction.
 > [!NOTE]
 > Only works with three.js r166 or higher.
 
+
 ### .maxBytesSize
 
 ```js
@@ -462,6 +556,7 @@ Maximum total bytes before eviction is triggered.
 > [!NOTE]
 > Only works with three.js r166 or higher.
 
+
 ### .unloadPercent
 
 ```js
@@ -469,6 +564,7 @@ unloadPercent: number = 0.05
 ```
 
 Fraction of excess items/bytes to unload per eviction pass.
+
 
 
 ### .autoMarkUnused
@@ -480,14 +576,16 @@ autoMarkUnused: boolean = true
 If true, items are automatically marked as unused at the start of each eviction pass.
 
 
-### .cachedBytes
+
+### .resourceTracker
 
 ```js
-readonly cachedBytes: number
+readonly resourceTracker: ResourceTracker
 ```
 
-Total number of bytes tracked for the items currently in the cache. Can be used
-alongside `maxBytesSize` and `isFull` to adjust settings as memory grows.
+Tracks the memory used by the cached items. Since resources may be shared between items,
+items are evicted one at a time until the total is within the byte limits.
+
 
 
 ### .isFull
@@ -499,31 +597,20 @@ isFull(): boolean
 Returns whether the cache has reached its maximum item count or byte size.
 
 
-### .getMemoryUsage
-
-```js
-getMemoryUsage( item: any ): number
-```
-
-Returns the byte size registered for the given item, or 0 if not tracked.
-
-
-### .setMemoryUsage
-
-```js
-setMemoryUsage( item: any, bytes: number ): void
-```
-
-Sets the byte size for the given item, updating the total `cachedBytes` count.
-
 
 ### .add
 
 ```js
-add( item: any, removeCb: ( item: any ) => void ): boolean
+add(
+	item: any,
+
+	// Called with the item when it is evicted
+	removeCb: ( item: any ) => void
+): boolean
 ```
 
 Adds an item to the cache. Returns false if the item already exists or the cache is full.
+
 
 
 ### .has
@@ -533,6 +620,7 @@ has( item: any ): boolean
 ```
 
 Returns whether the given item is in the cache.
+
 
 
 ### .remove
@@ -545,6 +633,7 @@ Removes an item from the cache immediately, invoking its removal callback.
 Returns false if the item was not in the cache.
 
 
+
 ### .setLoaded
 
 ```js
@@ -553,6 +642,7 @@ setLoaded( item: any, value: boolean ): void
 
 Marks whether an item has finished loading. Unloaded items may be evicted early
 when the cache is over its max size limits, even if they are marked as used.
+
 
 
 ### .markUsed
@@ -564,6 +654,7 @@ markUsed( item: any ): void
 Marks an item as used in the current frame, preventing it from being evicted.
 
 
+
 ### .markUnused
 
 ```js
@@ -571,6 +662,7 @@ markUnused( item: any ): void
 ```
 
 Marks an item as unused, making it eligible for eviction.
+
 
 
 ### .markAllUnused
@@ -582,6 +674,7 @@ markAllUnused(): void
 Marks all items in the cache as unused.
 
 
+
 ### .isUsed
 
 ```js
@@ -589,6 +682,7 @@ isUsed( item: any ): boolean
 ```
 
 Returns whether the given item is currently marked as used.
+
 
 
 ### .unloadUnusedContent
@@ -601,6 +695,7 @@ Evicts unused items until the cache is within its min size and byte limits.
 Items are sorted by `unloadPriorityCallback` before eviction.
 
 
+
 ### .scheduleUnload
 
 ```js
@@ -610,10 +705,12 @@ scheduleUnload(): void
 Schedules `unloadUnusedContent` to run asynchronously via microtask.
 
 
+
 ## PriorityQueue
 
 Priority queue for scheduling async work with a concurrency limit. Items are
 sorted by `priorityCallback` and dispatched up to `maxJobs` at a time.
+
 
 
 ### .running
@@ -625,6 +722,7 @@ readonly running: boolean
 returns whether tasks are queued or actively running
 
 
+
 ### .maxJobs
 
 ```js
@@ -634,6 +732,7 @@ maxJobs: number = 6
 Maximum number of jobs that can run concurrently.
 
 
+
 ### .autoUpdate
 
 ```js
@@ -641,6 +740,7 @@ autoUpdate: boolean = true
 ```
 
 If true, job runs are automatically scheduled after `add` and after each job completes.
+
 
 
 ### .priorityCallback
@@ -653,6 +753,7 @@ Comparator used to sort queued items. Higher-priority items should sort last
 (i.e. return positive when `itemA` should run before `itemB`).
 
 
+
 ### .sort
 
 ```js
@@ -660,6 +761,7 @@ sort(): void
 ```
 
 Sorts the pending item list using `priorityCallback`, if set.
+
 
 
 ### .has
@@ -671,14 +773,22 @@ has( item: any ): boolean
 Returns whether the given item is currently queued.
 
 
+
 ### .add
 
 ```js
-add( item: any, callback: ( item: any ) => Promise<any> | any ): Promise<any>
+add(
+	item: any,
+
+	// Invoked with `item` when it is dequeued; may return a
+	// Promise
+	callback: ( item: any ) => Promise<any> | any
+): Promise<any>
 ```
 
 Adds an item to the queue and returns a Promise that resolves when the item's
 callback completes, or rejects if the item is removed before running.
+
 
 
 ### .remove
@@ -690,13 +800,18 @@ remove( item: any ): void
 Removes an item from the queue, rejecting its promise with an `AbortError` DOMException.
 
 
+
 ### .removeByFilter
 
 ```js
-removeByFilter( filter: ( item: any ) => boolean ): void
+removeByFilter(
+	// Called with each item; return true to remove
+	filter: ( item: any ) => boolean
+): void
 ```
 
 Removes all queued items for which `filter` returns true.
+
 
 
 ### .tryRunJobs
@@ -706,6 +821,7 @@ tryRunJobs(): void
 ```
 
 Immediately attempts to dequeue and run pending jobs up to `maxJobs` concurrency.
+
 
 
 ### .flush
@@ -718,6 +834,7 @@ Immediately runs the callback for the given item, removing it from the queue.
 Does nothing if the item is not queued.
 
 
+
 ### .scheduleJobRun
 
 ```js
@@ -727,10 +844,81 @@ scheduleJobRun(): void
 Schedules a deferred call to `tryRunJobs` via `schedulingCallback`.
 
 
+
+## ResourceTracker
+
+Tracks the memory used by resources, like geometry and textures, against owners, like tiles. Resources are
+reference counted across owners and their "dispose" callback is called once no owner holds them.
+
+
+
+### .track
+
+```js
+track( owner: any, resource: any, options: TrackedResourceOptions ): void
+```
+
+Adds a reference to the resource for the given owner. The options are taken from the first call to track
+the resource, and tracking the same resource twice for one owner does nothing.
+
+
+
+### .release
+
+```js
+release( owner: any, resource: any ): void
+```
+
+Removes the owner's reference to the resource, disposing it if no other owner holds it.
+
+
+
+### .releaseAll
+
+```js
+releaseAll( owner: any ): void
+```
+
+Removes all of the owner's references, disposing any resources no other owner holds.
+
+
+
+### .getBytes
+
+```js
+getBytes( owner: any, label = null: string | null ): number
+```
+
+Returns the bytes used by the resources the owner holds, including resources shared with other owners.
+If a label is given then only resources with that label are counted.
+
+
+
+### .getTotalBytes
+
+```js
+getTotalBytes(): number
+```
+
+Returns the bytes used by all tracked resources, counting shared resources once.
+
+
+
+### .getBytesByLabel
+
+```js
+getBytesByLabel( target = {}: Object<string, number> ): Object<string, number>
+```
+
+Returns the bytes used by all tracked resources by label, counting shared resources once.
+
+
+
 ## Scheduler
 
 Class used within TilesRenderer for scheduling requestAnimationFrame events and
 toggling between XRSession rAF and window rAF toggles.
+
 
 
 ### static .setXRSession
@@ -742,6 +930,7 @@ static setXRSession( session: XRSession ): void
 Sets the active "XRSession" value to use to scheduling rAF callbacks.
 
 
+
 ### static .requestAnimationFrame
 
 ```js
@@ -749,6 +938,7 @@ static requestAnimationFrame( cb: function ): number
 ```
 
 Request animation frame (defer to XR session if set)
+
 
 
 ### static .cancelAnimationFrame
@@ -760,6 +950,7 @@ static cancelAnimationFrame( handle: number ): void
 Cancel animation frame via handle (defer to XR session if set)
 
 
+
 ### static .flushPending
 
 ```js
@@ -769,11 +960,13 @@ static flushPending(): void
 Flush and complete pending AFs (defer to XR session if set)
 
 
+
 ## TilesRendererBase
 
 Base class for 3D Tiles renderers. Manages tile loading, caching, traversal,
 and a plugin system for extending rendering behavior. Engine-specific renderers
 extend this class to add camera projection, scene management, and tile display.
+
 
 
 ### events
@@ -828,6 +1021,7 @@ readonly root: Tile | null
 Root tile of the loaded root tileset, or null if not yet loaded.
 
 
+
 ### .loadProgress
 
 ```js
@@ -835,6 +1029,19 @@ readonly loadProgress: number
 ```
 
 Fraction of tiles loaded since the last idle state, from 0 (nothing loaded) to 1 (all loaded).
+
+
+
+### .resourceTracker
+
+```js
+readonly resourceTracker: ResourceTracker
+```
+
+Tracks the memory used by each tile, like its geometry and textures, which is released when the tile
+is disposed. Plugins track their own memory here, too. This is the LRU cache's tracker so the cache
+evicts tiles based on the memory tracked.
+
 
 
 ### .downloadQueue
@@ -849,6 +1056,7 @@ defaults to `25`.
 > [!NOTE]
 > Cannot be replaced once `update()` has been called for the first time.
 
+
 ### .rootTileset
 
 ```js
@@ -856,6 +1064,7 @@ readonly rootTileset: Tileset | null
 ```
 
 The loaded root tileset object, or null if not yet loaded.
+
 
 
 ### .fetchOptions
@@ -867,6 +1076,7 @@ fetchOptions: RequestInit = {}
 Options passed to `fetch` when loading tile and tileset resources.
 
 
+
 ### .visibleTiles
 
 ```js
@@ -876,6 +1086,7 @@ readonly visibleTiles: Set<Tile>
 Set of all tiles that are currently visible.
 
 
+
 ### .activeTiles
 
 ```js
@@ -883,6 +1094,7 @@ readonly activeTiles: Set<Tile>
 ```
 
 Set of all tiles that are currently active (displayed as a stand-in while children load).
+
 
 
 ### .lruCache
@@ -896,6 +1108,7 @@ LRU cache managing loaded tile lifecycle and memory eviction.
 > [!NOTE]
 > Cannot be replaced once `update()` has been called for the first time.
 
+
 ### .parseQueue
 
 ```js
@@ -907,6 +1120,7 @@ Priority queue controlling concurrent tile parsing. Max jobs defaults to `5`.
 > [!NOTE]
 > Cannot be modified once `update()` has been called for the first time.
 
+
 ### .processNodeQueue
 
 ```js
@@ -917,6 +1131,7 @@ Priority queue for expanding and initializing tiles for traversal. Max jobs defa
 
 > [!NOTE]
 > Cannot be replaced once `update()` has been called for the first time.
+
 
 ### .stats
 
@@ -935,6 +1150,8 @@ Loading and rendering statistics updated each frame. Fields:
 - `used` — tiles visited during the last traversal
 - `active` — tiles currently set as active
 - `visible` — tiles currently visible
+- `refused` — tiles the last update wanted to load but could not queue because the cache was full
+
 
 
 ### .errorTarget
@@ -949,6 +1166,7 @@ not render if they are below this level of screen-space error. See the
 of the 3D Tiles specification for more information.
 
 
+
 ### .errorFalloff
 
 ```js
@@ -960,7 +1178,7 @@ Comparable to Cesium's "dynamicScreenSpaceError" settings.
 
 `error -= errorFalloff * ( 1 - e ^ -( distance * errorFalloffDensity )² )`
 
-> [!WARN]
+> [!WARNING]
 > Experimental and may change.
 
 
@@ -974,7 +1192,7 @@ Distance scale for the "errorFalloff" curve, in inverse meters. Larger values af
 tiles closer to the camera.
 Comparable to Cesium's "dynamicScreenSpaceError" settings.
 
-> [!WARN]
+> [!WARNING]
 > Experimental and may change.
 
 
@@ -991,6 +1209,7 @@ Setting this to `true` keeps them in the scene so they can be rendered from an o
 camera view not accounted for by the tiles renderer.
 
 
+
 ### .maxDepth
 
 ```js
@@ -998,6 +1217,7 @@ maxDepth: number = Infinity
 ```
 
 Maximum depth in the tile hierarchy to traverse. Tiles deeper than this are skipped.
+
 
 
 ### .loadSiblings
@@ -1012,6 +1232,7 @@ potentially causing brief gaps during rapid movement. Implicitly treated as `tru
 `loadAncestors` is enabled.
 
 
+
 ### .loadAncestors
 
 ```js
@@ -1022,6 +1243,7 @@ loadAncestors: boolean = true
 fallback while children are loading — similar to the behavior of the standard load
 strategy. Increases memory usage but provides smoother transitions on first load.
 Implicitly enables sibling loading to prevent flickering during camera movement.
+
 
 
 ### .maxTilesProcessed
@@ -1036,10 +1258,14 @@ at once when a new tile set is available, while higher values process more tiles
 immediately so data can be downloaded and displayed sooner.
 
 
+
 ### .constructor
 
 ```js
-constructor( url = null: string )
+constructor(
+	// URL of the root tileset JSON to load.
+	url = null: string
+)
 ```
 
 ### .registerPlugin
@@ -1053,6 +1279,7 @@ receive lifecycle callbacks throughout the tile loading and rendering process.
 A plugin instance may only be registered to one renderer at a time.
 
 
+
 ### .unregisterPlugin
 
 ```js
@@ -1064,6 +1291,7 @@ Accepts either the plugin instance or its string name.
 Returns true if the plugin was found and removed.
 
 
+
 ### .getPluginByName
 
 ```js
@@ -1071,6 +1299,7 @@ getPluginByName( name: string ): Object | null
 ```
 
 Returns the first registered plugin whose `name` property matches, or null.
+
 
 
 ### .traverse
@@ -1083,8 +1312,9 @@ traverse(
 ```
 
 Iterates over all tiles in the loaded hierarchy. `beforecb` is called before
-descending into a tile's children; returning true from it skips the subtree.
+descending into a tile's children; returning true from it ends the traversal.
 `aftercb` is called after all children have been visited.
+
 
 
 ### .getAttributions
@@ -1098,6 +1328,7 @@ getAttributions(
 Collects attribution data from all registered plugins into `target` and returns it.
 
 
+
 ### .update
 
 ```js
@@ -1109,6 +1340,7 @@ camera matrices have been updated. Triggers tile loading, visibility updates,
 and LRU cache eviction.
 
 
+
 ### .resetFailedTiles
 
 ```js
@@ -1116,6 +1348,7 @@ resetFailedTiles(): void
 ```
 
 Resets any tiles that previously failed to load so they will be retried on the next `update`.
+
 
 
 ### .dispose
@@ -1128,6 +1361,7 @@ Disposes all loaded tiles and unregisters all plugins. The renderer should not
 be used after calling this.
 
 
+
 ### .dispatchEvent
 
 ```js
@@ -1135,6 +1369,7 @@ dispatchEvent( e: Object ): void
 ```
 
 Dispatches an event to all registered listeners for the given event type.
+
 
 
 ### .addEventListener
@@ -1146,6 +1381,7 @@ addEventListener( name: string, callback: ( event: Object ) => void ): void
 Registers a listener for the given event type.
 
 
+
 ### .removeEventListener
 
 ```js
@@ -1155,9 +1391,32 @@ removeEventListener( name: string, callback: ( event: Object ) => void ): void
 Removes a previously registered event listener.
 
 
+
+### .preprocessTileset
+
+```js
+async preprocessTileset(
+	json: Tileset,
+
+	// The url the tileset was loaded from.
+	url: string,
+
+	// The tile with the tileset as its content, or null for the
+	// root tileset.
+	parent = null: Tile | null
+): Promise<void>
+```
+
+Preprocesses a loaded tileset JSON and its root tile. Plugins can load data the tileset depends on, like
+its metadata schema, by returning a promise from a "preprocessTileset" function, which is awaited before
+the tileset is added.
+
+
+
 ## Tile
 
 A 3D Tiles tile with both spec fields (from tileset JSON) and renderer-managed state.
+
 
 
 ### .boundingVolume
@@ -1253,6 +1512,7 @@ Per-frame traversal state.
 Internal renderer state added to each tile during preprocessing.
 
 
+
 ### .hasContent
 
 ```js
@@ -1333,9 +1593,18 @@ renderer: TilesRendererBase
 
 The renderer instance that owns this tile.
 
+### .tileset
+
+```js
+tileset: Tileset | null
+```
+
+The tileset JSON if this tile is the root tile of a tileset, otherwise null.
+
 ## Tileset
 
 A loaded 3D Tiles tileset JSON object.
+
 
 
 ### .asset
@@ -1407,6 +1676,7 @@ Extra application-specific data.
 Per-frame traversal state updated on each tile during `TilesRendererBase.update`.
 
 
+
 ### .distanceFromCamera
 
 ```js
@@ -1463,6 +1733,34 @@ visible: boolean
 
 Whether this tile is currently visible (loaded, in frustum, meets SSE).
 
+## TrackedResourceOptions
+
+
+
+### .label
+
+```js
+label = null: string | null
+```
+
+Name describing what the memory is used for.
+
+### .bytes
+
+```js
+bytes = 0: number
+```
+
+Bytes used by the resource.
+
+### .dispose
+
+```js
+dispose = null: function
+```
+
+Called with the resource once no owner holds it.
+
 ## Functions
 
 ### getUrlExtension
@@ -1472,4 +1770,5 @@ getUrlExtension( url: string ): string
 ```
 
 Returns the file extension of the path component of a URL
+
 

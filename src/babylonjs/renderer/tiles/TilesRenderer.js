@@ -233,6 +233,17 @@ export class TilesRenderer extends TilesRendererBase {
 
 		}
 
+		// TODO: track the estimated amount of bytes used by the container
+		this.resourceTracker.track( tile, result.container, {
+			label: 'container',
+			bytes: 1,
+			dispose: container => {
+
+				container.dispose();
+
+			},
+		} );
+
 		engineData.scene = scene;
 		engineData.container = result.container;
 		engineData.metadata = result.metadata || null;
@@ -246,7 +257,6 @@ export class TilesRenderer extends TilesRendererBase {
 		const engineData = tile.engineData;
 		if ( engineData.container ) {
 
-			engineData.container.dispose();
 			engineData.container = null;
 			engineData.scene = null;
 			engineData.metadata = null;
@@ -279,13 +289,6 @@ export class TilesRenderer extends TilesRendererBase {
 		}
 
 		super.setTileVisible( tile, visible );
-
-	}
-
-	calculateBytesUsed( tile ) {
-
-		// TODO: return the estimated amount of bytes used by the renderer
-		return 1;
 
 	}
 

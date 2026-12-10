@@ -6,10 +6,67 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## Unreleased
 ### Added
+- TilesFadePlugin: Add a PlayCanvas tile fade plugin, available from "3d-tiles-renderer/playcanvas/plugins".
+- LRUCache, TilesRenderer: Add "resourceTracker", which tracks the memory each tile uses with a label and a dispose callback per resource, and disposes it with the tile. Plugins can track and release their own resources against a tile.
+- TilesetMetadataPlugin: Add a plugin for reading 3D Tiles 1.1 tileset, tile, content, and group metadata from the tileset JSON, resolved against the metadata schema.
+- TilesRenderer: Add a plugin "preprocessTileset" function, which can return a promise to load data a tileset depends on before the tileset is added, and keep each tileset on its root tile as "internal.tileset". "preprocessTileset" is now async and resolves once the plugin "preprocessTileset" functions have finished.
+- MVTAnnotationsPlugin: Add 3D buildings extruded from polygon features and settled onto the surface.
+
+### Changed
+- LRUCache: Memory is now read from "resourceTracker", and items are evicted one at a time until the tracked total is within the byte limits, since resources may be shared between items.
+- LRUCache: Deprecate "getMemoryUsage" and "setMemoryUsage".
+- TilesRenderer: Deprecate "getBytesUsed", "recalculateBytesUsed", and the plugin "calculateBytesUsed" function. Use "resourceTracker.getBytes" to read a tile's memory. Plugins must track their memory with "resourceTracker" instead.
+- TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
+- TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
+- MVTAnnotationsPlugin: Displayed vector tiles no longer overlap. A tile is only replaced once the full set of tiles below it is ready, and stays displayed while its replacement loads.
+- MVTAnnotationsPlugin: Vector tiles are parsed and settled before they are displayed, so annotations and buildings appear in place.
+
+### Fixed
+- BatchedTilesPlugin: Fix the original tile geometry and materials not being disposed when "discardOriginalContent" is enabled.
+- StructuralMetadata: Fix the types of result targets, which were typed as textures, and add the single property table types.
+- decodeOctNormal: Fix the encoded value range so the largest 8 bit value maps exactly to the axis aligned normal instead of 255 / 256 of it.
+- StructuralMetadata: Fix the "offset" and "scale" of vector, matrix, and array properties producing NaN instead of applying per component and element.
+- PNTSLoader: Fix oct encoded point normals being read from the "NORMAL" feature table semantic instead of "NORMAL_OCT16P", which left tiles that use the encoded form without normals.
+- StructuralMetadata, MeshFeatures: Fix the texture wrap mode being ignored when reading property and feature ID textures.
+- PlayCanvas TilesRenderer: Fix errors logged for tiles that finish loading after the application is destroyed.
+- StructuralMetadata: Fix "noData" values never matching normalized or scaled properties, "noData" and default values of array properties being applied per element, and vector and matrix default values returning undefined.
+- WMSCapabilitiesLoader: Fix bounding boxes parsed as NaN for WMS 1.1.1, EPSG:4326 bounds in latitude, longitude order, and incorrect EPSG:3857 bounds.
+- StructuralMetadata: Fix matrix property attributes never returning, the property attribute range check never running, and normalized property attributes being normalized twice.
+- GeoJSONImageSource: Fix errors thrown for features with a null "geometry" or "properties".
+- TilesRenderer: Fix tile transforms with shear being drawn without it. Tile scenes now have "matrixAutoUpdate" disabled, so call "updateMatrix" after changing a tile scene's position, quaternion, or scale.
+- ImageOverlayPlugin: Fix errors and black tiles when an overlay is added or removed while tiles are loading.
+- StructuralMetadata: Fix normalized INT16 values, matrix property textures reading the wrong number of components, property textures without a "texCoord" failing to read, default values for properties missing from a property texture, "includesData" returning false for falsy values, and "getPropertyTableData" reading before rejecting mixed scalar and array inputs.
+- GLTFStructuralMetadataExtension: Fix relative "schemaUri" values failing to load when the glTF has no base path, and credentials not being sent for "use-credentials".
+- MeshFeatures: Fix feature ID textures returning incorrect ids when feature ids read different numbers of channels.
+- StructuralMetadata: Fix unknown enum values throwing instead of returning an empty string.
+- EnvironmentControls, GlobeControls: Fix the camera jittering and drifting off target when zooming slowly, caused by floating point error in the camera rotation growing each frame.
+- TilesRenderer: Fix relative tile content URLs resolving with a double slash for tile sets at the root of a domain or loaded with a "./" relative URL, and against the wrong path for tile set URLs like "tileset.json" or "/tileset.json".
+
+## [0.5.4] - 2026.11.03
+### Added
+- TilesFadePlugin: Add a Babylon.js tile fade plugin, available from "3d-tiles-renderer/babylonjs/plugins".
+- TilesFadePluginBase: Export the shared fade plugin base class from the core plugins so fade plugins can be implemented for other engines.
+- Support for PlayCanvas integration.
+- PointCloudEffectsPlugin, PointCloudMaterial: Add "maxPointSize", a cap on the projected size of attenuated points in pixels, defaulting to 50 like Potree. Zero leaves them uncapped.
+- ImplicitTilingPlugin: Add support for subtree files in the json format.
+
+### Fixed
+- Traversal: Fix additive tilesets with external tileset or implicit subtree content rendering nothing once the root meets the error target. The additive parent error skip now only applies when the parent has renderable content, as in CesiumJS.
+- Traversal: Mark empty "ADD" tiles as active and report empty tiles as visible on the same terms as renderable ones, fixing TilesFadePlugin never fading tiles below empty parents.
+- ImageOverlayPlugin: Fix tile splitting stalling on leaf tiles with a low geometric error, leaving the overlay capped at the terrain resolution.
+- PotreeLoader: Fix Potree 1.8 datasets failing to load, whose cloud.js lists point attributes as objects rather than names.
+- PotreeLoader: Throw when a hierarchy or node file fails to download instead of decoding the error response as points.
+- PotreeLoader: Throw a descriptive error for Potree 1.x datasets with LAS / LAZ node files and Potree 2.0 datasets with BROTLI encoding, which were requested as ".bin" and decoded as uncompressed data.
+- PointCloudEffectsPlugin, PointCloudMaterial: Honor "sizeAttenuation = false", drawing points at "size" pixels as PointsMaterial does, and preserve the flag from the material being replaced.
+- BatchTable: Fix "getDataFromId" returning a single number for VEC2, VEC3, and VEC4 binary properties.
+- SUBTREELoader: Fix subtree parsing slowing quadratically with bitstream size.
+- UnloadTilesPlugin: Fix tiles that are hidden and shown again being dropped from the GPU memory estimate and never unloading.
+
+## [0.5.3] - 2026.09.18
+### Added
 - PotreePlugin: Add plugin for loading Potree point cloud datasets (v1.x and v2.0) with per point level of detail sizing.
 - PointCloudEffectsPlugin: Add plugin for point cloud display options, including point shape, minimum point size, and eye dome lighting.
 - MVTAnnotationsPlugin: Add support for changing "resolution" after initialization.
-- MVTAnnotationsPlugin: Add 3D buildings extruded from polygon features and settled onto the surface.
 - GlobeControls: Adjust the globe controls to use stable orientation during rotation.
 - TilesRenderer: Add "surface" field describing how cartographic values map onto the displayed tile geometry, defaulting to the ellipsoid.
 - ProjectedSurface: Add a surface definition for tile geometry flattened onto a projected plane.
@@ -30,8 +87,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - BatchedTilesPlugin: Fix bug where tiles were not transformed properly before being added to the batched mesh instance.
 
 ### Changed
-- MVTAnnotationsPlugin: Displayed vector tiles no longer overlap. A tile is only replaced once the full set of tiles below it is ready, and stays displayed while its replacement loads.
-- MVTAnnotationsPlugin: Vector tiles are parsed and settled before they are displayed, so annotations and buildings appear in place.
 - MVTAnnotationsPlugin: The driver's render group is only mounted under the tiles group if it has not already been parented elsewhere.
 - Traversal: Skip recomputing the view error for tiles that are only visited to update their frame state, significantly reducing traversal time.
 - MVTAnnotationsPlugin: Improve performance when removing the road labels of an unloaded vector tile.

@@ -68,6 +68,13 @@ export class StructuralMetadata {
 	 */
 	getPropertyTableData( tableIndices, ids, target = null ) {
 
+		// throw an error if users try to pass a mix of scalar and array inputs.
+		if ( Array.isArray( tableIndices ) !== Array.isArray( ids ) || target !== null && Array.isArray( tableIndices ) !== Array.isArray( target ) ) {
+
+			throw new Error( 'StructuralMetadata: Scalar and array inputs cannot be mixed.' );
+
+		}
+
 		if ( ! Array.isArray( tableIndices ) ) {
 
 			// only return a single tables data
@@ -90,13 +97,6 @@ export class StructuralMetadata {
 				target[ i ] = table.getData( ids[ i ], target[ i ] );
 
 			}
-
-		}
-
-		// throw an error if users try to pass a mix of scalar and array inputs.
-		if ( Array.isArray( tableIndices ) !== Array.isArray( target ) || Array.isArray( tableIndices ) !== Array.isArray( ids ) ) {
-
-			throw new Error( 'StructuralMetadata: Scalar and array inputs cannot be mixed.' );
 
 		}
 
@@ -177,7 +177,7 @@ export class StructuralMetadata {
 	 * @param {number} triangle Triangle index from a raycast hit.
 	 * @param {Vector3} barycoord Barycentric coordinate of the hit point.
 	 * @param {Array} [target=[]] Optional target array to write into.
-	 * @returns {Array}
+	 * @returns {Promise<Array>}
 	 */
 	async getPropertyTextureDataAsync( triangle, barycoord, target = [] ) {
 
