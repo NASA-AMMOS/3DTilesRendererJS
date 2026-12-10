@@ -710,6 +710,9 @@ export class MVTAnnotationsPlugin {
 			this._polygonsAdded.length = 0;
 			this._polygonsRemoved.length = 0;
 
+			// settle the points on the buildings that moved again
+			this.buildings.moved.forEach( polygon => this._resettlePoints( polygon.bounds ) );
+
 			// point annotations
 			pointManager.update();
 			pointManager.added.forEach( item => {
@@ -799,7 +802,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || processTileQueue.hasPendingWork || this._pendingSettle.size > 0 ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || processTileQueue.hasPendingWork || this.buildings.hasPendingWork || this._pendingSettle.size > 0 ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
@@ -1232,7 +1235,7 @@ export class MVTAnnotationsPlugin {
 	}
 
 	// points settle onto the buildings below them, so the points over a tile settle again when its
-	// buildings are shown or hidden
+	// buildings are shown, hidden, or moved
 	_resettlePoints( bounds ) {
 
 		const { pointManager, settlingManager } = this;
