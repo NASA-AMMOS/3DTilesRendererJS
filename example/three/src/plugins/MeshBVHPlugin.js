@@ -63,7 +63,7 @@ export class MeshBVHPlugin {
 		tiles.addEventListener( 'tile-visibility-change', this._onVisibilityChange );
 
 		// replace the raycast function, re-computing the object bvh if needed
-		tiles.group.raycast = ( raycaster, intersects ) => {
+		tiles.group.raycast = ( ...args ) => {
 
 			if ( this.needsUpdate || ! this.objectBvh ) {
 
@@ -76,10 +76,7 @@ export class MeshBVHPlugin {
 
 			}
 
-			this.objectBvh.raycast( raycaster, intersects );
-
-			// include the objects other plugins render outside of the tile scenes, as "tiles.raycast" does
-			tiles.invokeAllPlugins( plugin => plugin !== tiles && plugin.raycast && plugin.raycast( raycaster, intersects ) );
+			this.objectBvh.raycast( ...args );
 			return false;
 
 		};
