@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - LRUCache: Deprecate "getMemoryUsage" and "setMemoryUsage".
 - TilesRenderer: Deprecate "getBytesUsed", "recalculateBytesUsed", and the plugin "calculateBytesUsed" function. Use "resourceTracker.getBytes" to read a tile's memory. Plugins must track their memory with "resourceTracker" instead.
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
+- TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
 
 ### Fixed
 - BatchedTilesPlugin: Fix the original tile geometry and materials not being disposed when "discardOriginalContent" is enabled.

@@ -85,9 +85,12 @@ function createContent() {
 	const bitmapTexture = new Texture( bitmap );
 	const material = new MeshBasicMaterial( { map: dataTexture, alphaMap: bitmapTexture } );
 	const mesh = new Mesh( geometry, material );
-	mesh.userData.meshFeatures = { dispose: vi.fn() };
 
-	return { mesh, geometry, material, dataTexture, bitmapTexture, bitmap };
+	// the mesh features texture array has empty slots for unused textures
+	const featureTexture = new DataTexture( new Uint8Array( 4 ), 1, 1 );
+	mesh.userData.meshFeatures = { textures: [ null, featureTexture ] };
+
+	return { mesh, geometry, material, dataTexture, bitmapTexture, bitmap, featureTexture };
 
 }
 
@@ -136,7 +139,8 @@ describe( 'TilesRenderer memory', () => {
 
 		const { resourceTracker } = tiles;
 		const geometryBytes = getGeometries( tile ).reduce( ( sum, g ) => sum + Math.round( estimateBytesUsed( g ) ), 0 );
-		const textureBytes = Math.round( getTextureByteLength( content.dataTexture ) ) + Math.round( getTextureByteLength( content.bitmapTexture ) );
+		const textureBytes = [ content.dataTexture, content.bitmapTexture, content.featureTexture ]
+			.reduce( ( sum, t ) => sum + Math.round( getTextureByteLength( t ) ), 0 );
 
 		expect( geometryBytes ).toBeGreaterThan( 0 );
 		expect( textureBytes ).toBeGreaterThan( 0 );
@@ -155,14 +159,13 @@ describe( 'TilesRenderer memory', () => {
 		const tile = createTile( tiles );
 		await parseTile( tiles, tile );
 
-		const disposed = [ ...getGeometries( tile ), content.material, content.dataTexture, content.bitmapTexture ];
+		const disposed = [ ...getGeometries( tile ), content.material, content.dataTexture, content.bitmapTexture, content.featureTexture ];
 		const spies = disposed.map( item => vi.spyOn( item, 'dispose' ) );
 
 		tiles.disposeTile( tile );
 
 		spies.forEach( spy => expect( spy ).toHaveBeenCalledOnce() );
 		expect( content.bitmap.closed ).toBe( true );
-		expect( content.mesh.userData.meshFeatures.dispose ).toHaveBeenCalledOnce();
 		expect( tile.engineData.scene ).toBe( null );
 		expect( tiles.resourceTracker.getBytes( tile ) ).toBe( 0 );
 		expect( tiles.lruCache.cachedBytes ).toBe( 0 );
@@ -215,6 +218,53 @@ describe( 'TilesRenderer memory', () => {
 
 		tiles.disposeTile( tileB );
 		expect( dispose ).toHaveBeenCalledOnce();
+		expect( tiles.lruCache.cachedBytes ).toBe( 0 );
+
+	} );
+
+	it( 'should count an image shared between tiles once and close it once both tiles are disposed.', async () => {
+
+		// request the image through the renderer's shared image handler, like a tile loader requesting an external image
+		const imageUrl = 'http://localhost/textures/shared.png';
+		tiles._sharedImageLoader.imageLoader = {
+			setRequestHeader() {},
+			setCrossOrigin() {},
+			loadAsync: () => Promise.resolve( new TestImageBitmap() ),
+		};
+
+		tiles.registerPlugin( {
+			processTileModel: scene => new Promise( resolve => {
+
+				tiles.manager.getHandler( imageUrl ).load( imageUrl, texture => {
+
+					scene.add( new Mesh( new BoxGeometry(), new MeshBasicMaterial( { map: texture } ) ) );
+					resolve();
+
+				} );
+
+			} ),
+		} );
+
+		const tileA = createTile( tiles );
+		const tileB = createTile( tiles );
+		await parseTile( tiles, tileA );
+		await parseTile( tiles, tileB );
+
+		const getMap = tile => tile.engineData.scene.children.find( c => c.material ).material.map;
+		const textureA = getMap( tileA );
+		const textureB = getMap( tileB );
+		expect( textureA ).not.toBe( textureB );
+		expect( textureA.source ).toBe( textureB.source );
+		expect( tiles.resourceTracker.getBytesByLabel().texture ).toBe( Math.round( getTextureByteLength( textureA ) ) );
+
+		// the cache closes unused images asynchronously
+		tiles.disposeTile( tileA );
+		await new Promise( resolve => setTimeout( resolve ) );
+		expect( textureA.image.closed ).toBe( false );
+
+		tiles.disposeTile( tileB );
+		await new Promise( resolve => setTimeout( resolve ) );
+		expect( textureA.image.closed ).toBe( true );
 		expect( tiles.lruCache.cachedBytes ).toBe( 0 );
 
 	} );
