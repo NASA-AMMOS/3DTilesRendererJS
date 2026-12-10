@@ -174,6 +174,51 @@ describe( 'TilesRendererBase preprocessTileset', () => {
 
 	} );
 
+	it.each( [
+		[ 'http://localhost/tileset.json', 'http://localhost' ],
+		[ 'http://localhost/', 'http://localhost' ],
+		[ './tileset.json', 'http://localhost/app' ],
+		[ 'tileset.json', 'http://localhost/app' ],
+		[ '/tileset.json', 'http://localhost' ],
+	] )( 'should set the base path of "%s" to the directory "%s" without a trailing slash.', async ( url, basePath ) => {
+
+		vi.stubGlobal( 'window', { location: { href: 'http://localhost/app/index.html' } } );
+
+		const renderer = new TilesRendererBase();
+		const tileset = createTileset();
+		await renderer.preprocessTileset( tileset, url );
+
+		expect( tileset.root.internal.basePath ).toBe( basePath );
+
+	} );
+
+	it( 'should request the content of a tileset at the root of a domain without a double slash.', async () => {
+
+		const renderer = new TilesRendererBase();
+		renderer.lruCache = new LRUCache();
+		renderer.downloadQueue = new DownloadPriorityQueue();
+		renderer.parseQueue = new PriorityQueue();
+
+		const urls = [];
+		renderer.registerPlugin( {
+			fetchData: url => {
+
+				urls.push( url );
+				return Promise.resolve( new ArrayBuffer( 4 ) );
+
+			},
+			parseTile: () => Promise.resolve(),
+		} );
+
+		const tileset = createTileset();
+		tileset.root.content = { uri: 'tile.glb' };
+		await renderer.preprocessTileset( tileset, 'http://localhost/tileset.json' );
+		await renderer.requestTileContents( tileset.root );
+
+		expect( urls ).toEqual( [ 'http://localhost/tile.glb' ] );
+
+	} );
+
 	it( 'should process the root tile and then wait for the plugins to process the tileset.', async () => {
 
 		const renderer = new TilesRendererBase();

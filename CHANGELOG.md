@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - MeshFeatures: Fix feature ID textures returning incorrect ids when feature ids read different numbers of channels.
 - StructuralMetadata: Fix unknown enum values throwing instead of returning an empty string.
 - EnvironmentControls, GlobeControls: Fix the camera jittering and drifting off target when zooming slowly, caused by floating point error in the camera rotation growing each frame.
+- TilesRenderer: Fix relative tile content URLs resolving with a double slash for tile sets at the root of a domain or loaded with a "./" relative URL, and against the wrong path for tile set URLs like "tileset.json" or "/tileset.json".
 
 ## [0.5.4] - 2026.11.03
 ### Added

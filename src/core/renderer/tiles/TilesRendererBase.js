@@ -1563,9 +1563,10 @@ export class TilesRendererBase {
 		// available for its tiles
 		json.root.internal = { ...json.root.internal, tileset: json };
 
-		// remove the last file path path-segment from the URL including the trailing slash
-		let basePath = url.replace( /\/[^/]*$/, '' );
-		basePath = new URL( basePath, window.location.href ).toString();
+		// resolve the URL and then remove the last path segment including its slash so the base path has no trailing
+		// slash, since one is added when resolving content URIs against it
+		// TODO: in a breaking release, make the base path end with a slash
+		const basePath = new URL( url, window.location.href ).toString().replace( /\/[^/]*$/, '' );
 		this.preprocessNode( json.root, basePath, parent );
 
 		// let plugins load anything the tileset depends on before it's added
