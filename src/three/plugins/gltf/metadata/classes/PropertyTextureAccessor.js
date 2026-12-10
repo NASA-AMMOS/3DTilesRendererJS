@@ -8,7 +8,8 @@ import {
 	initializeFromProperty,
 	getArrayConstructorFromComponentType,
 	readDataFromBufferToType,
-	getField
+	getField,
+	typeToComponentCount,
 } from '../utilities/ClassPropertyHelpers.js';
 
 const _uv = /* @__PURE__ */ new Vector2();
@@ -23,8 +24,8 @@ class PropertyTextureClassProperty extends ClassProperty {
 
 		this.channels = getField( textureProperty, 'channels', [ 0 ] );
 		this.index = getField( textureProperty, 'index', null );
-		this.texCoord = getField( textureProperty, 'texCoord', null );
-		this.valueLength = parseInt( this.type.replace( /[^0-9]/g, '' ) ) || 1;
+		this.texCoord = getField( textureProperty, 'texCoord', 0 );
+		this.valueLength = Math.max( typeToComponentCount( this.type ), 1 );
 
 	}
 
@@ -127,7 +128,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 			const property = properties[ name ];
 			const texture = textures[ property.index ];
 			getTexCoord( geometry, property.texCoord, barycoord, indices, _uv );
-			getTexelIndices( _uv, texture.image.width, texture.image.height, _srcPixel );
+			getTexelIndices( _uv, texture, _srcPixel );
 			_dstPixel.set( i, 0 );
 
 			TextureReadUtility.renderPixelToTarget( texture, _srcPixel, _dstPixel );
@@ -162,10 +163,6 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 
 				const name = names[ i ];
 				const property = properties[ name ];
-				const type = property.type;
-
-				// initialize the output value
-				target[ i ] = initializeFromProperty( property, target[ i ] );
 
 				// use a default of the texture accessor definition does not include the value
 				if ( ! property ) {
@@ -174,10 +171,14 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 
 				} else if ( ! accessorProperties[ name ] ) {
 
-					target[ i ] = property.resolveDefault( target );
+					target[ i ] = property.resolveDefault( target[ i ] );
 					continue;
 
 				}
+
+				// initialize the output value
+				const type = property.type;
+				target[ i ] = initializeFromProperty( property, target[ i ] );
 
 				// get the final array length to read all data based on used buffer data
 				const length = property.valueLength * ( property.count || 1 );
@@ -205,14 +206,19 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 
 				}
 
-				// scale the numeric values
-				target[ i ] = property.adjustValueScaleOffset( target[ i ] );
-
 				// convert to enum strings - no data enum values are stored as strings
 				target[ i ] = property.resolveEnumsToStrings( target[ i ] );
 
-				// resolve to default values
-				target[ i ] = property.resolveNoData( target[ i ] );
+				// resolve no data values to the default, which is not scaled, or scale the numeric values
+				if ( property.isNoData( target[ i ] ) ) {
+
+					target[ i ] = property.resolveDefault( target[ i ] );
+
+				} else {
+
+					target[ i ] = property.adjustValueScaleOffset( target[ i ] );
+
+				}
 
 			}
 

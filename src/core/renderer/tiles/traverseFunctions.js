@@ -261,11 +261,15 @@ function markUsedTiles( tile, renderer ) {
 
 	// skip a child of an additive tile if the parent already meets the error target in the child's
 	// region. This is an optimization included in cesium, though not referenced or implied by the
-	// specification.
+	// specification. It only holds when the parent draws something: a parent whose content is an
+	// external tileset or an implicit subtree renders nothing itself, and its child (the external
+	// root, or the subtree root's content tile) shares its geometric error, so the ratio is 1 and
+	// the whole subtree would be skipped as soon as that error meets the target.
 	const parent = tile.parent;
 	if (
 		parent &&
 		parent.refine === 'ADD' &&
+		! parent.internal.hasUnrenderableContent &&
 		tile.geometricError > 0 &&
 		tile.traversal.error * ( parent.geometricError / tile.geometricError ) <= renderer.errorTarget
 	) {
@@ -504,8 +508,8 @@ function toggleTiles( tile, renderer ) {
 
 		}
 
-		// ADD tiles are part of the display frontier alongside their children
-		if ( tile.internal.hasRenderableContent && tile.refine === 'ADD' ) {
+		// ADD tiles are displayed alongside their children
+		if ( tile.refine === 'ADD' ) {
 
 			tile.traversal.active = true;
 
@@ -615,9 +619,8 @@ function toggleTiles( tile, renderer ) {
 
 		} else if ( ! tile.internal.hasRenderableContent ) {
 
-			// For non-renderable tiles, notify plugins when the tile becomes or stops being a traversal leaf so we
-			// can display "empty" tiles in plugins like the DebugTilesPlugin.
-			setVisible = tile.traversal.isLeaf;
+			// notify plugins when an empty tile is displayed so they can visualize it
+			setVisible = tile.traversal.active && tile.traversal.inFrustum;
 			if ( tile.traversal.wasSetVisible !== setVisible ) {
 
 				renderer.invokeOnePlugin( plugin => plugin.setEmptyTileVisible && plugin.setEmptyTileVisible( tile, setVisible ) );

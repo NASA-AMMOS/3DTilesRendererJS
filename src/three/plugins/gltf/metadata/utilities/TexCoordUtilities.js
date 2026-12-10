@@ -1,4 +1,4 @@
-import { Vector2 } from 'three';
+import { Vector2, MathUtils, RepeatWrapping, MirroredRepeatWrapping } from 'three';
 
 const _uv0 = /* @__PURE__ */ new Vector2();
 const _uv1 = /* @__PURE__ */ new Vector2();
@@ -59,13 +59,32 @@ export function getTexCoord( geometry, texCoord, barycoord, indices, target ) {
 
 }
 
-// gets the x, y index of the pixel at the given uv coordinate
-export function getTexelIndices( uv, width, height, target ) {
+// returns the texture coordinate wrapped to the [0, 1] range based on the texture wrap mode
+function wrapTexCoord( value, wrap ) {
 
-	const fx = uv.x - Math.floor( uv.x );
-	const fy = uv.y - Math.floor( uv.y );
-	const px = Math.floor( ( fx * width ) % width );
-	const py = Math.floor( ( fy * height ) % height );
+	if ( wrap === RepeatWrapping ) {
+
+		return value - Math.floor( value );
+
+	} else if ( wrap === MirroredRepeatWrapping ) {
+
+		const mirrored = value - 2 * Math.floor( value / 2 );
+		return mirrored > 1 ? 2 - mirrored : mirrored;
+
+	} else {
+
+		return MathUtils.clamp( value, 0, 1 );
+
+	}
+
+}
+
+// gets the x, y index of the pixel of the texture at the given uv coordinate
+export function getTexelIndices( uv, texture, target ) {
+
+	const { width, height } = texture.image;
+	const px = Math.min( Math.floor( wrapTexCoord( uv.x, texture.wrapS ) * width ), width - 1 );
+	const py = Math.min( Math.floor( wrapTexCoord( uv.y, texture.wrapT ) * height ), height - 1 );
 	target.set( px, py );
 	return target;
 

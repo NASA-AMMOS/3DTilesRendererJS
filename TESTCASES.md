@@ -339,3 +339,23 @@ Verify that the total geometries in the render stats display is still "220".
 #### expected
 
 Verify correct depth is returned when clicking the tiles.
+
+## Verify tile fade transitions
+
+#### steps
+
+1. Run `npm start`.
+1. Open `three/fadingTiles.html` and wait for the terrain to load.
+1. Disable `useFade` and zoom in and out to observe immediate LOD changes.
+1. Enable `useFade`, set `fadeDuration` to 2 seconds, and zoom in to trigger
+   a slow dither transition.
+1. Reverse the zoom direction before the transition completes.
+1. Stop moving and confirm `fadingGroundTiles` returns to zero.
+1. Trigger another transition and disable `useFade` while it is in progress.
+
+#### expected
+
+With fading enabled, the outgoing LOD is retained during the opaque dither
+transition, reversal doesn't make tiles disappear, and only the selected LOD is
+visible once settled. Disabling fading completes any pending transition on the
+next update, and `fadingGroundTiles` returns to zero.
