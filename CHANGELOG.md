@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - LRUCache, TilesRenderer: Add "resourceTracker", which tracks the memory each tile uses with a label and a dispose callback per resource, and disposes it with the tile. Plugins can track and release their own resources against a tile.
 - TilesetMetadataPlugin: Add a plugin for reading 3D Tiles 1.1 tileset, tile, content, and group metadata from the tileset JSON, resolved against the metadata schema.
 - TilesRenderer: Add a plugin "preprocessTileset" function, which can return a promise to load data a tileset depends on before the tileset is added, and keep each tileset on its root tile as "internal.tileset". "preprocessTileset" is now async and resolves once the plugin "preprocessTileset" functions have finished.
+- MVTAnnotationsPlugin: Add 3D buildings extruded from polygon features and settled onto the surface.
 
 ### Changed
 - LRUCache: Memory is now read from "resourceTracker", and items are evicted one at a time until the tracked total is within the byte limits, since resources may be shared between items.
