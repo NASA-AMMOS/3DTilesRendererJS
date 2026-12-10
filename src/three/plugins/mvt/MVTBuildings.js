@@ -232,6 +232,26 @@ export class MVTBuildings {
 		// entirely within a tile are placed on their own.
 		this._itemsById = new Map();
 
+		// polygons that were moved to a new height by the last update
+		this.moved = [];
+
+	}
+
+	// whether any building settled to a new height that it hasn't been placed at yet
+	get hasPendingWork() {
+
+		for ( const item of this._meshes.keys() ) {
+
+			if ( item.needsUpdate ) {
+
+				return true;
+
+			}
+
+		}
+
+		return false;
+
 	}
 
 	/**
@@ -245,6 +265,7 @@ export class MVTBuildings {
 
 		const { _meshes, _itemsById, group, getHeight, getMinHeight, material } = this;
 		const changedIds = new Set();
+		this.moved.length = 0;
 
 		_meshes.forEach( ( mesh, item ) => {
 
@@ -398,6 +419,13 @@ export class MVTBuildings {
 
 	// the mesh sits at the surface frame raised to the base height
 	_placeMesh( mesh, item, baseHeight ) {
+
+		// a newly added building isn't in the map yet so it doesn't count as moved
+		if ( this._meshes.has( item ) && item.placedBaseHeight !== baseHeight ) {
+
+			this.moved.push( item );
+
+		}
 
 		item.placedBaseHeight = baseHeight;
 		_up.setFromMatrixColumn( item.frame, 2 );
