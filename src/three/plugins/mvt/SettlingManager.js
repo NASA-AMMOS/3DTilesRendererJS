@@ -216,6 +216,7 @@ export class SettlingManager {
 
 	}
 
+	// returns false if no tile data covers the point, in which case it settles to the bare surface
 	_settleSample( lat, lon, target, threshold ) {
 
 		const { tiles, performSettleRaycast, elevationSource } = this;
@@ -232,7 +233,7 @@ export class SettlingManager {
 
 			}
 
-			return;
+			return height !== null;
 
 		}
 
@@ -281,6 +282,8 @@ export class SettlingManager {
 			target.copy( _hit );
 
 		}
+
+		return hit;
 
 	}
 
@@ -473,7 +476,8 @@ export class SettlingManager {
 
 		} else if ( item instanceof PolygonAnnotation ) {
 
-			// settle the footprint to its lowest exterior vertex so the building doesn't tilt or float
+			// settle the footprint to its lowest exterior vertex so the building doesn't tilt or float,
+			// skipping vertices without tile data so they don't drag it to the bare surface
 			const { _items } = this;
 			const { lat, lon } = item.rings[ 0 ];
 			const { frame } = item;
@@ -483,8 +487,11 @@ export class SettlingManager {
 			let minHeight = Infinity;
 			for ( let i = 0, l = lat.length; i < l; i ++ ) {
 
-				this._settleSample( lat[ i ], lon[ i ], _sample.set( 0, 0, 0 ), 0 );
-				minHeight = Math.min( minHeight, _up.dot( _sample.sub( _base ) ) );
+				if ( this._settleSample( lat[ i ], lon[ i ], _sample.set( 0, 0, 0 ), 0 ) ) {
+
+					minHeight = Math.min( minHeight, _up.dot( _sample.sub( _base ) ) );
+
+				}
 
 				if ( this._deadlineExpired() ) {
 
@@ -500,7 +507,7 @@ export class SettlingManager {
 
 			}
 
-			if ( Math.abs( minHeight - item.baseHeight ) > threshold ) {
+			if ( minHeight !== Infinity && Math.abs( minHeight - item.baseHeight ) > threshold ) {
 
 				item.baseHeight = minHeight;
 				item.needsUpdate = true;
