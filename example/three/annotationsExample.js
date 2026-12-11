@@ -44,6 +44,7 @@ const params = {
 	drawMode: MVTGlyphs.DrawMode.OVERLAY,
 	displayIcons: true,
 	displayPaths: true,
+	displayBuildings: true,
 	horizonCutoff: 0.1,
 	errorFalloff: 0,
 	terrainRGB: false,
@@ -163,6 +164,7 @@ function initTiles() {
 
 	// debug displays
 	const annotationsPlugin = tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' );
+	annotationsPlugin.buildings.group.visible = params.displayBuildings;
 	annotationsPlugin.debug.occupancy.enabled = params.occupancyGrid;
 	annotationsPlugin.debug.hierarchy.enabled = params.tileHierarchy;
 	applyPathVisualization();
@@ -216,45 +218,52 @@ function init() {
 
 	// GUI
 	const gui = new GUI();
-	gui.add( params, 'language', LANGUAGES ).onChange( v => {
-
-		driver.language = v;
-		driver.needsUpdate = true;
-		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
-
-	} );
-	gui.add( params, 'drawMode', MVTIconGlyphs.DrawMode ).onChange( v => {
-
-		driver.annotationPoints.drawMode = v;
-		driver.characterPoints.drawMode = v;
-
-	} );
-	gui.add( params, 'displayIcons' ).onChange( v => {
-
-		driver.displayIcons = v;
-		driver.needsUpdate = true;
-		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
-
-	} );
-	gui.add( params, 'displayPaths' ).onChange( v => {
-
-		driver.displayPaths = v;
-		driver.needsUpdate = true;
-		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
-
-	} );
-	gui.add( params, 'horizonCutoff', 0, 0.75, 0.01 ).onChange( v => {
-
-		tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).horizonCutoff = v;
-
-	} );
+	gui.add( params, 'terrainRGB' ).onChange( initTiles );
 	gui.add( params, 'errorFalloff', 0, 50 ).onChange( v => {
 
 		tiles.errorFalloff = v;
 		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
 
 	} );
-	gui.add( params, 'terrainRGB' ).onChange( initTiles );
+
+	const annotationsFolder = gui.addFolder( 'Annotations' );
+	annotationsFolder.add( params, 'language', LANGUAGES ).onChange( v => {
+
+		driver.language = v;
+		driver.needsUpdate = true;
+		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
+
+	} );
+	annotationsFolder.add( params, 'drawMode', MVTIconGlyphs.DrawMode ).onChange( v => {
+
+		driver.annotationPoints.drawMode = v;
+		driver.characterPoints.drawMode = v;
+
+	} );
+	annotationsFolder.add( params, 'displayIcons' ).onChange( v => {
+
+		driver.displayIcons = v;
+		driver.needsUpdate = true;
+		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
+
+	} );
+	annotationsFolder.add( params, 'displayPaths' ).onChange( v => {
+
+		driver.displayPaths = v;
+		driver.needsUpdate = true;
+		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
+
+	} );
+	annotationsFolder.add( params, 'displayBuildings' ).onChange( v => {
+
+		tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).buildings.group.visible = v;
+
+	} );
+	annotationsFolder.add( params, 'horizonCutoff', 0, 0.75, 0.01 ).onChange( v => {
+
+		tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).horizonCutoff = v;
+
+	} );
 
 	const debugFolder = gui.addFolder( 'Debug' );
 	debugFolder.add( params, 'occupancyGrid' ).onChange( v => {
