@@ -71,6 +71,16 @@ function getRaycastMesh() {
 
 }
 
+// the tile mesh vertex matching a surface vertex of the raycast mesh for the given region
+function getMeshVertex( regionVertex, region ) {
+
+	const regionCols = RAYCAST_REGION_SIZE + 1;
+	const col = region % RAYCAST_SPLIT * RAYCAST_REGION_SIZE + regionVertex % regionCols;
+	const row = Math.floor( region / RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE + Math.floor( regionVertex / regionCols );
+	return row * ( MESH_SIZE + 1 ) + col;
+
+}
+
 function distanceSort( a, b ) {
 
 	return a.distance - b.distance;
@@ -130,6 +140,8 @@ function sampleGrid( grid, tu, tv ) {
  * @note Debug bounding volume visualizations, such as those from DebugTilesPlugin, may not display
  * correctly after changing the height scale since they are not rebuilt when the tile bounding
  * volumes update.
+ * @warn Raycast hits do not report triangle indices: `faceIndex` and `face.a`, `face.b`, and `face.c`
+ * are `null` since the tiles are raycast with a separate mesh.
  * @param {Object} [options]
  * @param {string} options.url XYZ url template, e.g. `.../{z}/{x}/{y}.png`.
  * @param {number} [options.tileDimension=256] Source tile pixel size.
@@ -483,13 +495,11 @@ export class TerrainRGBMeshPlugin {
 		_candidates.sort( distanceSort );
 
 		const raycastMesh = getRaycastMesh();
-		const position = raycastMesh.geometry.attributes.position;
+		const { position, normal, uv } = raycastMesh.geometry.attributes;
 		const { surfaceVertexCount, skirtSourceIndices } = raycastMesh.geometry;
 		const basePosition = mesh.geometry.attributes.position;
 		const baseNormal = mesh.geometry.attributes.normal;
 		const baseUv = mesh.geometry.attributes.uv;
-		const meshCols = MESH_SIZE + 1;
-		const regionCols = RAYCAST_REGION_SIZE + 1;
 		let closestHit = Infinity;
 		for ( let i = 0, l = _candidates.length; i < l; i ++ ) {
 
@@ -501,23 +511,18 @@ export class TerrainRGBMeshPlugin {
 
 			}
 
-			const startCol = ( region % RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
-			const startRow = Math.floor( region / RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
-
 			// displace the vertices along the normals to match the gpu result
-			for ( let row = 0; row < regionCols; row ++ ) {
+			for ( let i = 0; i < surfaceVertexCount; i ++ ) {
 
-				for ( let col = 0; col < regionCols; col ++ ) {
+				const v = getMeshVertex( i, region );
+				const height = sampleGrid( grid, baseUv.getX( v ), baseUv.getY( v ) ) * heightScale;
 
-					const v = ( startRow + row ) * meshCols + startCol + col;
-					const height = sampleGrid( grid, baseUv.getX( v ), baseUv.getY( v ) ) * heightScale;
-
-					_pos.fromBufferAttribute( basePosition, v );
-					_norm.fromBufferAttribute( baseNormal, v );
-					_pos.addScaledVector( _norm, height );
-					position.setXYZ( row * regionCols + col, _pos.x, _pos.y, _pos.z );
-
-				}
+				_pos.fromBufferAttribute( basePosition, v );
+				_norm.fromBufferAttribute( baseNormal, v );
+				_pos.addScaledVector( _norm, height );
+				position.setXYZ( i, _pos.x, _pos.y, _pos.z );
+				normal.setXYZ( i, _norm.x, _norm.y, _norm.z );
+				uv.setXY( i, baseUv.getX( v ), baseUv.getY( v ) );
 
 			}
 
@@ -525,12 +530,14 @@ export class TerrainRGBMeshPlugin {
 			for ( let j = 0, l = skirtSourceIndices.length; j < l; j ++ ) {
 
 				const source = skirtSourceIndices[ j ];
-				const v = ( startRow + Math.floor( source / regionCols ) ) * meshCols + startCol + source % regionCols;
+				const skirt = surfaceVertexCount + j;
 
 				_pos.fromBufferAttribute( position, source );
-				_norm.fromBufferAttribute( baseNormal, v );
+				_norm.fromBufferAttribute( normal, source );
 				_pos.addScaledVector( _norm, - skirtDepth );
-				position.setXYZ( surfaceVertexCount + j, _pos.x, _pos.y, _pos.z );
+				position.setXYZ( skirt, _pos.x, _pos.y, _pos.z );
+				normal.setXYZ( skirt, _norm.x, _norm.y, _norm.z );
+				uv.setXY( skirt, uv.getX( source ), uv.getY( source ) );
 
 			}
 
@@ -542,6 +549,10 @@ export class TerrainRGBMeshPlugin {
 
 				const hit = _hits[ h ];
 				hit.object = mesh;
+				hit.faceIndex = null;
+				hit.face.a = null;
+				hit.face.b = null;
+				hit.face.c = null;
 				intersects.push( hit );
 				closestHit = Math.min( closestHit, hit.distance );
 
