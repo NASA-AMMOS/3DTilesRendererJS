@@ -143,10 +143,6 @@ export class MVTHierarchy extends EventDispatcher {
 
 		// returns whether a loaded tile can replace other tiles
 		this.isTileReady = () => true;
-
-		// returns whether a loaded tile has nothing to display exclusively, so it's never exclusive
-		// and the tiles around it don't wait to replace it
-		this.isTileEmpty = () => false;
 		this._lastTime = - 1;
 
 		// when true the tiles replacing a tile always load as a full set of four
@@ -375,12 +371,6 @@ export class MVTHierarchy extends EventDispatcher {
 				setExclusive = loaded && ! ancestorExclusive && ( tile.settled || ! replacesTiles );
 				setVisible = loaded;
 				childHold = ! tile.ready;
-
-			}
-
-			if ( setExclusive && loaded && scope.isTileEmpty( tile.x, tile.y, tile.level ) ) {
-
-				setExclusive = false;
 
 			}
 
