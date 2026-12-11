@@ -982,7 +982,8 @@ export class MVTAnnotationsPlugin {
 
 		const process = vectorTile => {
 
-			// unloaded before the content arrived
+			// The tile was unloaded while downloading. The download is only aborted if nothing else,
+			// such as the overlay, holds the same tile in the shared cache, so it can still arrive.
 			if ( _tileContent.get( key ) !== info ) {
 
 				return null;
