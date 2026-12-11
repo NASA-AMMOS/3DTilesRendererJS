@@ -359,6 +359,8 @@ export class SettlingManager {
 			for ( const item of _queue ) {
 
 				const inFrustum = intersectingFrustum.has( item );
+				item.inFrustum = inFrustum;
+
 				let tier = 0;
 				if ( ! item.ready && inFrustum ) {
 
@@ -505,6 +507,13 @@ export class SettlingManager {
 			if ( minHeight !== Infinity && Math.abs( minHeight - item.baseHeight ) > threshold ) {
 
 				item.baseHeight = minHeight;
+				item.needsUpdate = true;
+
+			}
+
+			// refresh on the first settle so the pieces sharing a base height take this one into account
+			if ( ! item.ready ) {
+
 				item.needsUpdate = true;
 
 			}

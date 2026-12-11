@@ -388,8 +388,25 @@ export class MVTBuildings {
 
 		for ( const group of groups ) {
 
+			// pieces that haven't settled yet take the height of the ones that have rather than
+			// pulling them down to the bare surface
 			let baseHeight = Infinity;
-			group.forEach( item => baseHeight = Math.min( baseHeight, item.baseHeight ) );
+			group.forEach( item => {
+
+				if ( item.ready ) {
+
+					baseHeight = Math.min( baseHeight, item.baseHeight );
+
+				}
+
+			} );
+
+			if ( baseHeight === Infinity ) {
+
+				baseHeight = 0;
+
+			}
+
 			group.forEach( item => this._placeMesh( this._meshes.get( item ), item, baseHeight ) );
 
 		}
