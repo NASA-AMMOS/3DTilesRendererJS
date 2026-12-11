@@ -53,3 +53,9 @@ export const WGS84_FLATTENING = 1 / 298.257223563;
  * @type {number}
  */
 export const WGS84_HEIGHT = - ( WGS84_FLATTENING * WGS84_RADIUS - WGS84_RADIUS );
+
+/**
+ * WGS84 ellipsoid radii along the x, y and z axes in meters.
+ * @type {Array<number>}
+ */
+export const WGS84_RADII = [ WGS84_RADIUS, WGS84_RADIUS, WGS84_HEIGHT ];

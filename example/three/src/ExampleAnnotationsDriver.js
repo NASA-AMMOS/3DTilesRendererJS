@@ -159,6 +159,12 @@ export class ExampleAnnotationsDriver extends MVTAnnotationsDriver {
 
 	}
 
+	getStyle( layer, properties ) {
+
+		return { height: properties.height, minHeight: properties.min_height };
+
+	}
+
 	isAnnotationEnabled( layer, properties, type ) {
 
 		if ( type === 1 && this.displayIcons ) return true;
