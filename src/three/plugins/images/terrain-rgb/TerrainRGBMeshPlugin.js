@@ -1,8 +1,12 @@
 /** @import { ImageOverlay } from '../ImageOverlayPlugin.js' */
 import {
+	Box3,
+	Group,
 	Mesh,
 	MeshBasicMaterial,
 	MathUtils,
+	Matrix4,
+	Ray,
 	Vector3,
 	Sphere,
 } from 'three';
@@ -26,20 +30,30 @@ const OVERLAY_LEVEL = Symbol( 'OVERLAY_LEVEL' );
 // the raw measured elevation range of a tile, excluding height scale and padding
 const HEIGHT_RANGE = Symbol( 'HEIGHT_RANGE' );
 
-// mesh segments per tile
+// the bounds of a mesh's surface before displacement and its raw elevation range, used to derive
+// the bounds of the displaced surface when raycasting
+const RAYCAST_BOUNDS = Symbol( 'RAYCAST_BOUNDS' );
+
+// number of meshes along each side of a tile and the segments along each side of a mesh
+const MESH_SPLIT = 2;
 const MESH_SIZE = 32;
 
 // fixed elevation range used to initialize every bounding region, encapsulating earth terrain
 const MIN_ELEVATION = - 500;
 const MAX_ELEVATION = 9000;
 
-// number of tile tree levels sharing each fetched texture level
-const EXTRA_LEVELS = 2;
-
 const _pos = /* @__PURE__ */ new Vector3();
 const _norm = /* @__PURE__ */ new Vector3();
+const _normSum = /* @__PURE__ */ new Vector3();
+const _tangent = /* @__PURE__ */ new Vector3();
+const _bitangent = /* @__PURE__ */ new Vector3();
 const _sphere = /* @__PURE__ */ new Sphere();
+const _box = /* @__PURE__ */ new Box3();
+const _ray = /* @__PURE__ */ new Ray();
+const _matrix = /* @__PURE__ */ new Matrix4();
+const _invMatrix = /* @__PURE__ */ new Matrix4();
 const _hits = [];
+const _candidates = [];
 const _point = [ 0, 0 ];
 
 // shared scratch mesh for raycasting displaced vertices since all tiles use the same vertex layout
@@ -57,11 +71,17 @@ function getRaycastMesh() {
 
 }
 
-// The source tile level holding the texture a tile at the given level reads a subview of, clamped
-// to the deepest fetched level so the levels beyond it keep subdividing the finest textures.
+function distanceSort( a, b ) {
+
+	return a.distance - b.distance;
+
+}
+
+// The source tile level holding the texture a tile at the given level reads, clamped to the
+// deepest fetched level so the levels beyond it read a subview of the finest textures.
 function getSourceLevel( level, maxSourceLevel ) {
 
-	return Math.min( EXTRA_LEVELS * Math.floor( level / EXTRA_LEVELS ), maxSourceLevel );
+	return Math.min( level, maxSourceLevel );
 
 }
 
@@ -101,9 +121,9 @@ function sampleGrid( grid, tu, tv ) {
 }
 
 /**
- * Generates terrain tiles from raster Terrain-RGB elevation tiles. Each elevation texture is
- * shared by multiple layers of sub tiles that displace a smooth surface mesh on the GPU with a
- * subview of the texture, so elevation scale and seam updates only require texture changes.
+ * Generates terrain tiles from raster Terrain-RGB elevation tiles. Each tile is a set of smooth
+ * surface meshes displaced on the GPU with the tile's elevation texture, so elevation scale and
+ * seam updates only require texture changes.
  *
  * @note Enabling frustum culling on the tile meshes is not supported since the geometry bounds do not
  * include the gpu displacement. Culling is handled by the tile traversal.
@@ -229,13 +249,13 @@ export class TerrainRGBMeshPlugin {
 
 		}
 
-		// Options are fixed at this point. The tree extends past the last fetched texture level so
-		// its subview layers exist, and further down to the overlay's resolution when its texture is
-		// applied so the overlay data displays at full fidelity.
+		// Options are fixed at this point. The tree extends past the last fetched texture level down
+		// to the overlay's resolution when its texture is applied so the overlay data displays at
+		// full fidelity.
 		const { url, tileDimension, maxZoom, overlay, applyOverlayTexture } = this;
-		this._maxSourceLevel = EXTRA_LEVELS * Math.floor( maxZoom / EXTRA_LEVELS );
+		this._maxSourceLevel = maxZoom;
 
-		let maxLevel = this._maxSourceLevel + EXTRA_LEVELS - 1;
+		let maxLevel = maxZoom;
 		if ( overlay && applyOverlayTexture ) {
 
 			maxLevel = Math.max( maxLevel, overlay.tiling.maxLevel );
@@ -327,15 +347,16 @@ export class TerrainRGBMeshPlugin {
 		tile[ HEIGHT_GRID ] = grid;
 		tile[ SOURCE_TILE ] = [ sx, sy, sourceLevel ];
 
-		// Build the surface mesh displaced by the elevation texture, which also drives the bump map
+		// Build the surface meshes displaced by the elevation texture, which also drives the bump map
 		// normals. Clones share the texture upload while each tile disposes its own reference.
 		const subview = this._getSubview( tile );
-		const mesh = this._createTerrainMesh( tile, subview );
+		const material = this.unlit ? new TerrainBasicMaterial() : new TerrainLambertMaterial();
+		const scene = this._createTerrainScene( tile, subview, material );
 		const displacement = grid.clone();
-		mesh.material.displacementMap = displacement;
+		material.displacementMap = displacement;
 		if ( ! this.unlit ) {
 
-			mesh.material.bumpMap = displacement;
+			material.bumpMap = displacement;
 
 		}
 
@@ -399,8 +420,8 @@ export class TerrainRGBMeshPlugin {
 				texture.offset.set( uvRange[ 0 ] - tu0 * repeatX, uvRange[ 1 ] - tv0 * repeatY );
 				texture.repeat.set( repeatX, repeatY );
 
-				mesh.material.map = texture;
-				mesh.material.needsUpdate = true;
+				material.map = texture;
+				material.needsUpdate = true;
 
 			}
 
@@ -408,15 +429,15 @@ export class TerrainRGBMeshPlugin {
 
 		// assigned after the last await so a height scale change mid-parse cannot leave a stale
 		// scale on a material that "_updateHeightScale" has not seen yet
-		mesh.material.displacementScale = this._heightScale;
-		mesh.material.bumpScale = this._heightScale;
+		material.displacementScale = this._heightScale;
+		material.bumpScale = this._heightScale;
 
-		return mesh;
+		return scene;
 
 	}
 
 	// Raycast against a cpu-displaced copy of the tile geometry since the rendered vertices are
-	// displaced on the gpu.
+	// displaced on the gpu. Only the meshes the ray can hit are displaced.
 	// TODO: cache the displaced positions per tile rather than regenerating them per raycast
 	raycastTile( tile, scene, raycaster, intersects ) {
 
@@ -427,44 +448,109 @@ export class TerrainRGBMeshPlugin {
 
 		}
 
+		// find the meshes with displaced bounds the ray passes through
+		const { ray, firstHitOnly } = raycaster;
+		const heightScale = this._heightScale;
+		let count = 0;
 		scene.traverse( c => {
 
-			if ( c.isMesh ) {
+			const bounds = c[ RAYCAST_BOUNDS ];
+			if ( ! bounds ) {
 
-				const raycastMesh = getRaycastMesh();
-				const basePosition = c.geometry.attributes.position;
-				const baseNormal = c.geometry.attributes.normal;
-				const baseUv = c.geometry.attributes.uv;
-				const position = raycastMesh.geometry.attributes.position;
+				return;
 
-				// displace the vertices along the normals to match the gpu result
-				for ( let i = 0, l = position.count; i < l; i ++ ) {
+			}
 
-					const height = sampleGrid( grid, baseUv.getX( i ), baseUv.getY( i ) ) * this._heightScale;
+			// Extend the surface bounds along the normal axis by the displaced range, which reaches
+			// down to the bottom of the skirt. The normals vary across the surface so the bounds are
+			// padded by how far that can shift a vertex.
+			const { box, frame, normalDeviation, minHeight, maxHeight, skirtDepth } = bounds;
+			const low = Math.min( heightScale * minHeight, heightScale * maxHeight ) - skirtDepth;
+			const high = Math.max( heightScale * minHeight, heightScale * maxHeight );
+			_box.copy( box );
+			_box.min.z += low;
+			_box.max.z += high;
+			_box.expandByScalar( Math.max( Math.abs( low ), Math.abs( high ) ) * normalDeviation );
 
-					_pos.fromBufferAttribute( basePosition, i );
-					_norm.fromBufferAttribute( baseNormal, i );
-					_pos.addScaledVector( _norm, height );
-					position.setXYZ( i, _pos.x, _pos.y, _pos.z );
+			// check the ray in the frame of the bounds
+			_matrix.multiplyMatrices( c.matrixWorld, frame );
+			_invMatrix.copy( _matrix ).invert();
+			_ray.copy( ray ).applyMatrix4( _invMatrix );
+
+			const inside = _box.containsPoint( _ray.origin );
+			if ( inside || _ray.intersectBox( _box, _pos ) !== null ) {
+
+				if ( count === _candidates.length ) {
+
+					_candidates.push( { mesh: null, distance: 0 } );
 
 				}
 
-				raycastMesh.geometry.computeBoundingSphere();
-				raycastMesh.matrixWorld.copy( c.matrixWorld );
-
-				// remap the hits to the real mesh
-				_hits.length = 0;
-				raycastMesh.raycast( raycaster, _hits );
-				_hits.forEach( hit => {
-
-					hit.object = c;
-					intersects.push( hit );
-
-				} );
+				// the closest a hit on the mesh can be
+				const candidate = _candidates[ count ];
+				candidate.mesh = c;
+				candidate.distance = inside ? 0 : ray.origin.distanceTo( _pos.applyMatrix4( _matrix ) );
+				count ++;
 
 			}
 
 		} );
+
+		// check the closest meshes first
+		for ( let i = count, l = _candidates.length; i < l; i ++ ) {
+
+			_candidates[ i ].mesh = null;
+			_candidates[ i ].distance = Infinity;
+
+		}
+
+		_candidates.sort( distanceSort );
+
+		let closestHit = Infinity;
+		for ( let i = 0; i < count; i ++ ) {
+
+			// the remaining meshes are all farther than the closest hit
+			const { mesh, distance } = _candidates[ i ];
+			if ( firstHitOnly && distance > closestHit ) {
+
+				break;
+
+			}
+
+			const raycastMesh = getRaycastMesh();
+			const basePosition = mesh.geometry.attributes.position;
+			const baseNormal = mesh.geometry.attributes.normal;
+			const baseUv = mesh.geometry.attributes.uv;
+			const position = raycastMesh.geometry.attributes.position;
+
+			// displace the vertices along the normals to match the gpu result
+			for ( let v = 0, l = position.count; v < l; v ++ ) {
+
+				const height = sampleGrid( grid, baseUv.getX( v ), baseUv.getY( v ) ) * heightScale;
+
+				_pos.fromBufferAttribute( basePosition, v );
+				_norm.fromBufferAttribute( baseNormal, v );
+				_pos.addScaledVector( _norm, height );
+				position.setXYZ( v, _pos.x, _pos.y, _pos.z );
+
+			}
+
+			raycastMesh.geometry.computeBoundingSphere();
+			raycastMesh.matrixWorld.copy( mesh.matrixWorld );
+
+			// remap the hits to the real mesh
+			_hits.length = 0;
+			raycastMesh.raycast( raycaster, _hits );
+			for ( let h = 0, l = _hits.length; h < l; h ++ ) {
+
+				const hit = _hits[ h ];
+				hit.object = mesh;
+				intersects.push( hit );
+				closestHit = Math.min( closestHit, hit.distance );
+
+			}
+
+		}
 
 		return true;
 
@@ -489,7 +575,7 @@ export class TerrainRGBMeshPlugin {
 		const { projection } = tiling;
 		const [ nx, ny ] = projection.fromCartographicToNormalized( lon, lat, _point );
 
-		for ( let level = this._maxSourceLevel; level >= 0; level -= EXTRA_LEVELS ) {
+		for ( let level = this._maxSourceLevel; level >= 0; level -- ) {
 
 			const [ x, y ] = tiling.getTileAtPoint( nx, ny, level, true );
 			const grid = this._gridCache.get( x, y, level );
@@ -587,36 +673,96 @@ export class TerrainRGBMeshPlugin {
 
 	}
 
-	_createTerrainMesh( tile, subview ) {
+	// Creates the tile's meshes, which split the tile into a grid so a raycast only has to displace
+	// and check the meshes the ray passes through
+	_createTerrainScene( tile, subview, material ) {
 
-		const { tiles, endCaps, unlit, _heightScale, _tiling } = this;
+		// position the meshes relative to the tile bounding sphere center
+		const scene = new Group();
+		tile.engineData.boundingVolume.getSphere( _sphere );
+		scene.position.copy( _sphere.center );
+
+		let minHeight = Infinity;
+		let maxHeight = - Infinity;
+		for ( let meshX = 0; meshX < MESH_SPLIT; meshX ++ ) {
+
+			for ( let meshY = 0; meshY < MESH_SPLIT; meshY ++ ) {
+
+				const mesh = this._createTerrainMesh( tile, subview, material, meshX, meshY, scene.position );
+				minHeight = Math.min( minHeight, mesh[ RAYCAST_BOUNDS ].minHeight );
+				maxHeight = Math.max( maxHeight, mesh[ RAYCAST_BOUNDS ].maxHeight );
+				scene.add( mesh );
+
+			}
+
+		}
+
+		// drop the skirt vertices along the surface normal, far enough to cover the height
+		// mismatches with neighboring levels, which are bounded by the tile's elevation range
+		const skirtDepth = tile.geometricError + ( maxHeight - minHeight ) * this._heightScale;
+		scene.children.forEach( mesh => {
+
+			const { position, normal, uv } = mesh.geometry.attributes;
+			const { surfaceVertexCount, skirtSourceIndices } = mesh.geometry;
+			mesh[ RAYCAST_BOUNDS ].skirtDepth = skirtDepth;
+			for ( let i = 0, l = skirtSourceIndices.length; i < l; i ++ ) {
+
+				const src = skirtSourceIndices[ i ];
+				const dst = surfaceVertexCount + i;
+				_pos.fromBufferAttribute( position, src );
+				_norm.fromBufferAttribute( normal, src );
+				_pos.addScaledVector( _norm, - skirtDepth );
+
+				position.setXYZ( dst, _pos.x, _pos.y, _pos.z );
+				normal.setXYZ( dst, _norm.x, _norm.y, _norm.z );
+				uv.setXY( dst, uv.getX( src ), uv.getY( src ) );
+
+			}
+
+		} );
+
+		tile[ HEIGHT_RANGE ] = { min: minHeight, max: maxHeight };
+		this._updateBoundingVolume( tile );
+		return scene;
+
+	}
+
+	// Creates the mesh at the given index of the tile's mesh grid with the surface vertices
+	// positioned relative to "center". The skirt vertices are left to the caller.
+	_createTerrainMesh( tile, subview, material, meshX, meshY, center ) {
+
+		const { tiles, endCaps, _tiling } = this;
 		const { surface } = tiles;
 		const { projection } = _tiling;
 		const level = tile[ TILE_LEVEL ];
 		const x = tile[ TILE_X ];
 		const y = tile[ TILE_Y ];
 
-		const [ , south, , north ] = _tiling.getTileBounds( x, y, level );
-		const [ minU, minV, maxU, maxV ] = _tiling.getTileBounds( x, y, level, true, true );
+		// the normalized bounds of the tile and of the mesh within it
+		const [ tileMinU, tileMinV, tileMaxU, tileMaxV ] = _tiling.getTileBounds( x, y, level, true, true );
+		const minU = MathUtils.lerp( tileMinU, tileMaxU, meshX / MESH_SPLIT );
+		const maxU = MathUtils.lerp( tileMinU, tileMaxU, ( meshX + 1 ) / MESH_SPLIT );
+		const minV = MathUtils.lerp( tileMinV, tileMaxV, meshY / MESH_SPLIT );
+		const maxV = MathUtils.lerp( tileMinV, tileMaxV, ( meshY + 1 ) / MESH_SPLIT );
+		const south = projection.fromNormalizedToCartographic( minU, minV, _point )[ 1 ];
+		const north = projection.fromNormalizedToCartographic( minU, maxV, _point )[ 1 ];
 
 		const grid = tile[ HEIGHT_GRID ];
 		const [ tu0, tv0, tu1, tv1 ] = getSubviewUVBounds( grid, subview );
 
-		// new geometry positioned at the tile bounding sphere center
 		const geometry = new SkirtedPlaneGeometry( 1, 1, MESH_SIZE, MESH_SIZE );
-		const mesh = new Mesh( geometry, unlit ? new TerrainBasicMaterial() : new TerrainLambertMaterial() );
-		tile.engineData.boundingVolume.getSphere( _sphere );
-		mesh.position.copy( _sphere.center );
+		const mesh = new Mesh( geometry, material );
 
 		// skip the pole snapping when the displayed projection cannot represent the poles
 		const snapToPoles = endCaps && ! ( surface.projection && surface.projection.isMercator );
 
 		// position the surface vertices on the surface, tracking the raw elevation range
 		const { position, normal, uv } = geometry.attributes;
-		const { surfaceVertexCount, skirtSourceIndices } = geometry;
+		const { surfaceVertexCount } = geometry;
 		const cols = MESH_SIZE + 1;
 		let minHeight = Infinity;
 		let maxHeight = - Infinity;
+		_normSum.set( 0, 0, 0 );
 		for ( let i = 0; i < surfaceVertexCount; i ++ ) {
 
 			const col = i % cols;
@@ -676,8 +822,8 @@ export class TerrainRGBMeshPlugin {
 			// derive uvs from the final adjusted lat / lon, mapped into the elevation texture's
 			// subview so they sample the correct portion of the texture directly
 			const [ normU, normV ] = projection.fromCartographicToNormalized( lon, lat, _point );
-			const u = MathUtils.mapLinear( normU, minU, maxU, 0, 1 );
-			const v = MathUtils.mapLinear( normV, minV, maxV, 0, 1 );
+			const u = MathUtils.mapLinear( normU, tileMinU, tileMaxU, 0, 1 );
+			const v = MathUtils.mapLinear( normV, tileMinV, tileMaxV, 0, 1 );
 			const tu = MathUtils.mapLinear( u, 0, 1, tu0, tu1 );
 			const tv = MathUtils.mapLinear( v, 0, 1, tv0, tv1 );
 
@@ -685,8 +831,9 @@ export class TerrainRGBMeshPlugin {
 			const height = sampleGrid( grid, tu, tv );
 			if ( height < minHeight ) minHeight = height;
 			if ( height > maxHeight ) maxHeight = height;
-			surface.getCartographicToPosition( lat, lon, 0, _pos ).sub( _sphere.center );
+			surface.getCartographicToPosition( lat, lon, 0, _pos ).sub( center );
 			surface.getCartographicToNormal( lat, lon, _norm );
+			_normSum.add( _norm );
 
 			// update the geometry
 			position.setXYZ( i, _pos.x, _pos.y, _pos.z );
@@ -695,25 +842,33 @@ export class TerrainRGBMeshPlugin {
 
 		}
 
-		// drop the skirt vertices along the surface normal, far enough to cover the height
-		// mismatches with neighboring levels, which are bounded by the tile's elevation range
-		const skirtDepth = tile.geometricError + ( maxHeight - minHeight ) * _heightScale;
-		for ( let i = 0, l = skirtSourceIndices.length; i < l; i ++ ) {
+		// The box bounding the surface in a frame with z along the average normal, and how far the
+		// normals stray from that normal.
+		_normSum.normalize();
+		_tangent.set( 0, 0, 1 );
+		if ( Math.abs( _normSum.z ) > Math.abs( _normSum.x ) ) {
 
-			const src = skirtSourceIndices[ i ];
-			const dst = surfaceVertexCount + i;
-			_pos.fromBufferAttribute( position, src );
-			_norm.fromBufferAttribute( normal, src );
-			_pos.addScaledVector( _norm, - skirtDepth );
-
-			position.setXYZ( dst, _pos.x, _pos.y, _pos.z );
-			normal.setXYZ( dst, _norm.x, _norm.y, _norm.z );
-			uv.setXY( dst, uv.getX( src ), uv.getY( src ) );
+			_tangent.set( 1, 0, 0 );
 
 		}
 
-		tile[ HEIGHT_RANGE ] = { min: minHeight, max: maxHeight };
-		this._updateBoundingVolume( tile );
+		_bitangent.crossVectors( _normSum, _tangent ).normalize();
+		_tangent.crossVectors( _bitangent, _normSum );
+
+		const frame = new Matrix4().makeBasis( _tangent, _bitangent, _normSum );
+		const box = new Box3();
+		let normalDeviation = 0;
+		_invMatrix.copy( frame ).invert();
+		for ( let i = 0; i < surfaceVertexCount; i ++ ) {
+
+			_pos.fromBufferAttribute( position, i ).applyMatrix4( _invMatrix );
+			_norm.fromBufferAttribute( normal, i );
+			box.expandByPoint( _pos );
+			normalDeviation = Math.max( normalDeviation, _norm.distanceTo( _normSum ) );
+
+		}
+
+		mesh[ RAYCAST_BOUNDS ] = { box, frame, normalDeviation, minHeight, maxHeight, skirtDepth: 0 };
 		return mesh;
 
 	}
@@ -846,8 +1001,8 @@ export class TerrainRGBMeshPlugin {
 
 	}
 
-	// the content of every tile is the url of the texture it reads a subview of, so the levels
-	// between fetch levels inherit the ancestor texture url
+	// the content of every tile is the url of the texture it reads, so the levels past the last
+	// fetched level inherit the ancestor texture url
 	getUrl( x, y, level ) {
 
 		const sourceLevel = getSourceLevel( level, this._maxSourceLevel );
@@ -1000,8 +1155,7 @@ export class TerrainRGBMeshPlugin {
 			const [ minU, minV, maxU, maxV ] = tiling.getTileBounds( x, y, level, true );
 			const { tilePixelWidth, tilePixelHeight } = tiling.getLevel( level );
 
-			// one pixel width in uv space, so the error ladder halves per level and the inserted
-			// layers interpolate between the fetched texture levels
+			// one pixel width in uv space
 			const tileUWidth = ( maxU - minU ) / tilePixelWidth;
 			const tileVWidth = ( maxV - minV ) / tilePixelHeight;
 
