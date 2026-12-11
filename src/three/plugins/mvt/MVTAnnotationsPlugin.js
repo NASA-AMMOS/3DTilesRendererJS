@@ -136,30 +136,6 @@ export class MVTAnnotationsDriver {
 	}
 
 	/**
-	 * Height in meters a polygon feature is extruded to.
-	 * @param {string} layer - The MVT layer name the feature belongs to.
-	 * @param {Object} properties - The feature's property map.
-	 * @returns {number} The extrusion height.
-	 */
-	getBuildingHeight( layer, properties ) {
-
-		return properties.height ?? 10;
-
-	}
-
-	/**
-	 * Height in meters a polygon feature is extruded from.
-	 * @param {string} layer - The MVT layer name the feature belongs to.
-	 * @param {Object} properties - The feature's property map.
-	 * @returns {number} The extrusion base height.
-	 */
-	getBuildingMinHeight( layer, properties ) {
-
-		return properties.min_height ?? 0;
-
-	}
-
-	/**
 	 * Placement priority for an annotation. Lower values are placed first and win collisions.
 	 * Values are clamped to the [ 0, 4095 ] integer range.
 	 * @param {Object} annotation - The annotation to prioritize.
@@ -550,13 +526,18 @@ export class MVTAnnotationsPlugin {
 		this.parseTileQueue = new DeadlineTaskQueue();
 
 		/**
-		 * Extruded buildings generated from the polygon features the driver includes.
+		 * Extruded buildings generated from the polygon features the driver includes. They are
+		 * styled by the overlay's "getStyle" function.
 		 * @type {MVTBuildings}
 		 * @readonly
 		 */
 		this.buildings = new MVTBuildings( {
-			getHeight: ( layer, properties ) => this.driver.getBuildingHeight( layer, properties ),
-			getMinHeight: ( layer, properties ) => this.driver.getBuildingMinHeight( layer, properties ),
+			getStyle: ( layer, properties ) => {
+
+				const { getStyle } = this.overlay.imageSource;
+				return getStyle ? getStyle( layer, properties ) : null;
+
+			},
 		} );
 
 		// polygon visibility changes accumulated from the tile toggles and applied once per frame

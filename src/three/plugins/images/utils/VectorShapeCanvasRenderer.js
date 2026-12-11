@@ -6,6 +6,8 @@
  * @property {number} [radius=2] Point radius in pixels.
  * @property {number} [order=0] Layer draw order; lower values are drawn first.
  * @property {boolean} [visible=true] Whether the feature is rendered.
+ * @property {number} [height=10] Height in meters a building is extruded to. Used by the `MVTAnnotationsPlugin` buildings, which also use `fill` as their color.
+ * @property {number} [minHeight=0] Height in meters a building is extruded from. Used by the `MVTAnnotationsPlugin` buildings.
  */
 
 

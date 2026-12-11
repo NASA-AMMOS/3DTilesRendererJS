@@ -1,5 +1,6 @@
 /** @import { Material } from 'three' */
 /** @import { PolygonAnnotation } from './annotations/PolygonAnnotation.js' */
+/** @import { MVTGetStyleCallback } from '../images/MVTOverlay.js' */
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, ShapeUtils, Vector3 } from 'three';
 import { ColorManager } from './debug/ColorManager.js';
 
@@ -14,12 +15,9 @@ const _pos = /* @__PURE__ */ new Vector3();
 const _up = /* @__PURE__ */ new Vector3();
 const _color = /* @__PURE__ */ new Color();
 
-/**
- * @callback MVTGetHeightCallback
- * @param {string} layer - The MVT layer the feature belongs to.
- * @param {Object} properties - The feature's property map.
- * @returns {number} Height in meters.
- */
+// extrusion heights in meters used when the style doesn't provide them
+const DEFAULT_HEIGHT = 10;
+const DEFAULT_MIN_HEIGHT = 0;
 
 // Indexed extrusion of the footprint rings between the two heights, with flat shaded walls and a
 // top cap. The rings hold 2d points in the annotation's local frame, and walls along the tile
@@ -167,15 +165,14 @@ export class MVTBuildings {
 
 	/**
 	 * @param {Object} [options]
-	 * @param {MVTGetHeightCallback} [options.getHeight] - Height of the extrusion.
-	 * @param {MVTGetHeightCallback} [options.getMinHeight] - Base of the extrusion.
+	 * @param {MVTGetStyleCallback} [options.getStyle] - Per-feature style callback. The `height`,
+	 * `minHeight` and `fill` fields are used.
 	 * @param {Material} [options.material] - Material shared by every building.
 	 */
 	constructor( options = {} ) {
 
 		const {
-			getHeight = () => 0,
-			getMinHeight = () => 0,
+			getStyle = () => null,
 			material = new MeshStandardMaterial(),
 		} = options;
 
@@ -185,8 +182,7 @@ export class MVTBuildings {
 		 */
 		this.group = new Group();
 
-		this.getHeight = getHeight;
-		this.getMinHeight = getMinHeight;
+		this.getStyle = getStyle;
 
 		/**
 		 * Material shared by every building.
@@ -218,7 +214,7 @@ export class MVTBuildings {
 	 */
 	update( added, removed ) {
 
-		const { _meshes, _itemsById, group, getHeight, getMinHeight, material } = this;
+		const { _meshes, _itemsById, group, getStyle, material } = this;
 		const changedIds = new Set();
 
 		_meshes.forEach( ( mesh, item ) => {
@@ -265,8 +261,17 @@ export class MVTBuildings {
 
 		for ( const item of added ) {
 
-			const { layer, properties } = item;
-			const geometry = extrudeRings( item.rings, getMinHeight( layer, properties ), getHeight( layer, properties ) );
+			const style = getStyle( item.layer, item.properties );
+			let height = DEFAULT_HEIGHT;
+			let minHeight = DEFAULT_MIN_HEIGHT;
+			if ( style ) {
+
+				height = style.height ?? height;
+				minHeight = style.minHeight ?? minHeight;
+
+			}
+
+			const geometry = extrudeRings( item.rings, minHeight, height );
 			const mesh = new Mesh( geometry, material );
 			mesh.matrixAutoUpdate = false;
 			mesh.userData.annotation = item;
@@ -406,9 +411,20 @@ export class MVTBuildings {
 				ColorManager.getColor( item.tileKey, _color );
 				break;
 
-			default:
-				mesh.material = this.material;
-				return;
+			default: {
+
+				// the style's fill color, or the shared material when it has none
+				const style = this.getStyle( item.layer, item.properties );
+				if ( ! style || style.fill === undefined ) {
+
+					mesh.material = this.material;
+					return;
+
+				}
+
+				_color.set( style.fill );
+
+			}
 
 		}
 
