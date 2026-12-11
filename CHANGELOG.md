@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesetMetadataPlugin: Add a plugin for reading 3D Tiles 1.1 tileset, tile, content, and group metadata from the tileset JSON, resolved against the metadata schema.
 - TilesRenderer: Add a plugin "preprocessTileset" function, which can return a promise to load data a tileset depends on before the tileset is added, and keep each tileset on its root tile as "internal.tileset". "preprocessTileset" is now async and resolves once the plugin "preprocessTileset" functions have finished.
 - QuantizedMeshLoaderBase: Add a static "getAcceptHeader" function, which returns the "Accept" header for quantized-mesh tile requests with the given extensions.
+- PointCloudEffectsPlugin: Add "adaptivePointSize" and "pointScale" options, sizing the points of implicit octree tile sets with additive refinement by the deepest active tile at their position, as PotreePlugin does.
 
 ### Changed
 - LRUCache: Memory is now read from "resourceTracker", and items are evicted one at a time until the tracked total is within the byte limits, since resources may be shared between items.
