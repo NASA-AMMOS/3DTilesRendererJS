@@ -889,7 +889,13 @@ export class MVTAnnotationsPlugin {
 
 					} else if ( type === 3 ) {
 
-						parsePolygonFeature( feature, layerName, level, tileBounds, tiling, tiles.surface, annotations );
+						// skip the buildings the style hides
+						const style = this.buildings.getStyle( layerName, feature.properties );
+						if ( ! style || style.visible !== false ) {
+
+							parsePolygonFeature( feature, layerName, level, tileBounds, tiling, tiles.surface, annotations );
+
+						}
 
 					}
 
