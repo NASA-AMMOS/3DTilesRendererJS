@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { QuantizedMeshLoader } from './loaders/QuantizedMeshLoader.js';
+import { QuantizedMeshLoaderBase } from '3d-tiles-renderer/core/plugins';
 import { TilingScheme } from './images/utils/TilingScheme.js';
 import { ProjectionScheme } from './images/utils/ProjectionScheme.js';
 import { QuantizedMeshClipper } from './utilities/QuantizedMeshClipper.js';
@@ -124,7 +125,7 @@ export class QuantizedMeshPlugin {
 
 		// TODO: should we avoid setting this globally?
 		tiles.fetchOptions.headers = tiles.fetchOptions.headers || {};
-		tiles.fetchOptions.headers.Accept = 'application/vnd.quantized-mesh,application/octet-stream;q=0.9';
+		tiles.fetchOptions.headers.Accept = QuantizedMeshLoaderBase.getAcceptHeader();
 
 		if ( this.useRecommendedSettings ) {
 
@@ -175,11 +176,7 @@ export class QuantizedMeshPlugin {
 				}
 
 				// extensions
-				if ( extensions.length > 0 ) {
-
-					tiles.fetchOptions.headers[ 'Accept' ] += `;extensions=${ extensions.join( '-' ) }`;
-
-				}
+				tiles.fetchOptions.headers.Accept = QuantizedMeshLoaderBase.getAcceptHeader( extensions );
 
 				// initialize tiling, projection
 				projection.setScheme( layerProjection );
