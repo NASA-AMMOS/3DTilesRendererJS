@@ -143,6 +143,10 @@ export class MVTHierarchy extends EventDispatcher {
 
 		// returns whether a loaded tile can replace other tiles
 		this.isTileReady = () => true;
+
+		// returns whether a loaded tile has nothing to display exclusively, so it's never exclusive
+		// and the tiles around it don't wait to replace it
+		this.isTileEmpty = () => false;
 		this._lastTime = - 1;
 
 		// when true the tiles replacing a tile always load as a full set of four
@@ -353,7 +357,7 @@ export class MVTHierarchy extends EventDispatcher {
 				// the tile stays displayed and exclusive until the used tiles below are all ready
 				if ( ! tile.ready ) {
 
-					setExclusive = tile.settled && ! tile.subtreeExclusive && ! ancestorExclusive;
+					setExclusive = ( tile.settled || tile.exclusive ) && ! tile.subtreeExclusive && ! ancestorExclusive;
 
 					// an exclusive tile is always displayed. Otherwise a loaded tile stays displayed if
 					// it already is, and is displayed if it's targeted itself.
@@ -365,10 +369,18 @@ export class MVTHierarchy extends EventDispatcher {
 
 			} else if ( tile.used ) {
 
-				// the tile is displayed once loaded and exclusive once ready
-				setExclusive = tile.settled && ! ancestorExclusive;
+				// The tile is displayed once loaded. It's exclusive right away when there are no
+				// exclusive tiles in its area to replace, and otherwise once it's ready to replace them.
+				const replacesTiles = ancestorExclusive || tile.subtreeExclusive;
+				setExclusive = loaded && ! ancestorExclusive && ( tile.settled || ! replacesTiles );
 				setVisible = loaded;
 				childHold = ! tile.ready;
+
+			}
+
+			if ( setExclusive && loaded && scope.isTileEmpty( tile.x, tile.y, tile.level ) ) {
+
+				setExclusive = false;
 
 			}
 

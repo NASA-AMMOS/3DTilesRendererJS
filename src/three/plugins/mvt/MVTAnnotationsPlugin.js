@@ -604,6 +604,14 @@ export class MVTAnnotationsPlugin {
 
 		};
 
+		// a tile without buildings has nothing to display exclusively
+		hierarchy.isTileEmpty = ( x, y, level ) => {
+
+			const { annotations } = this._tileContent.get( `${ x }_${ y }_${ level }` );
+			return ! annotations.some( ann => ann instanceof PolygonAnnotation );
+
+		};
+
 		// ensure the overlay is initialized
 		overlay.init();
 

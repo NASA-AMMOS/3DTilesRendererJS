@@ -126,7 +126,7 @@ export class PolygonAnnotation {
 		this.lon = 0;
 		this.frame = new Matrix4();
 
-		// height of the lowest exterior vertex above the frame, found during settling
+		// height of the ground at the center above the frame, found during settling
 		this.baseHeight = 0;
 
 		this.enabled = true;
