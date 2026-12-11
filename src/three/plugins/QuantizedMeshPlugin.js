@@ -1,5 +1,6 @@
 import { Vector3 } from 'three';
 import { QuantizedMeshLoader } from './loaders/QuantizedMeshLoader.js';
+import { QuantizedMeshLoaderBase } from '3d-tiles-renderer/core/plugins';
 import { TilingScheme } from './images/utils/TilingScheme.js';
 import { ProjectionScheme } from './images/utils/ProjectionScheme.js';
 import { QuantizedMeshClipper } from './utilities/QuantizedMeshClipper.js';
@@ -66,17 +67,6 @@ function getTileHasMetadata( tile, layer ) {
 
 }
 
-// Constructs the Accept header for tile requests. Requested extensions are a parameter of the
-// quantized-mesh media type, as in the quantized-mesh spec and CesiumJS. Appended to the end of the
-// header they land on the octet-stream fallback instead, and servers that read them from the
-// quantized-mesh type then send tiles without them (eg no metadata, so no child availability).
-function getAcceptHeader( extensions = [] ) {
-
-	const extensionsParameter = extensions.length > 0 ? `;extensions=${ extensions.join( '-' ) }` : '';
-	return `application/vnd.quantized-mesh${ extensionsParameter },application/octet-stream;q=0.9`;
-
-}
-
 // Constructs the url for the given tile content
 function getContentUrl( x, y, level, version, layer ) {
 
@@ -135,7 +125,7 @@ export class QuantizedMeshPlugin {
 
 		// TODO: should we avoid setting this globally?
 		tiles.fetchOptions.headers = tiles.fetchOptions.headers || {};
-		tiles.fetchOptions.headers.Accept = getAcceptHeader();
+		tiles.fetchOptions.headers.Accept = QuantizedMeshLoaderBase.getAcceptHeader();
 
 		if ( this.useRecommendedSettings ) {
 
@@ -186,7 +176,7 @@ export class QuantizedMeshPlugin {
 				}
 
 				// extensions
-				tiles.fetchOptions.headers.Accept = getAcceptHeader( extensions );
+				tiles.fetchOptions.headers.Accept = QuantizedMeshLoaderBase.getAcceptHeader( extensions );
 
 				// initialize tiling, projection
 				projection.setScheme( layerProjection );

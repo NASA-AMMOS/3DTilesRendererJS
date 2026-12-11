@@ -15,12 +15,26 @@ function zigZagDecode( value ) {
  */
 export class QuantizedMeshLoaderBase extends LoaderBase {
 
+	/**
+	 * Returns the `Accept` header for quantized-mesh tile requests. Requested extensions are a
+	 * parameter of the quantized-mesh media type, as in the quantized-mesh spec and CesiumJS, so
+	 * servers that read them from that type send the extension data.
+	 * @param {string[]} [extensions=[]] The extension names to request, such as "metadata".
+	 * @returns {string}
+	 */
+	static getAcceptHeader( extensions = [] ) {
+
+		const extensionsParameter = extensions.length > 0 ? `;extensions=${ extensions.join( '-' ) }` : '';
+		return `application/vnd.quantized-mesh${ extensionsParameter },application/octet-stream;q=0.9`;
+
+	}
+
 	constructor( ...args ) {
 
 		super( ...args );
 
-		this.fetchOptions.header = {
-			Accept: 'application/vnd.quantized-mesh,application/octet-stream;q=0.9',
+		this.fetchOptions.headers = {
+			Accept: QuantizedMeshLoaderBase.getAcceptHeader(),
 		};
 
 	}
@@ -28,9 +42,8 @@ export class QuantizedMeshLoaderBase extends LoaderBase {
 	loadAsync( ...args ) {
 
 		const { fetchOptions } = this;
-		fetchOptions.header = fetchOptions.header || {};
-		fetchOptions.header[ 'Accept' ] = 'application/vnd.quantized-mesh,application/octet-stream;q=0.9';
-		fetchOptions.header[ 'Accept' ] += ';extensions=octvertexnormals-watermask-metadata';
+		fetchOptions.headers = fetchOptions.headers || {};
+		fetchOptions.headers.Accept = QuantizedMeshLoaderBase.getAcceptHeader( [ 'octvertexnormals', 'watermask', 'metadata' ] );
 
 		return super.loadAsync( ...args );
 
