@@ -9,7 +9,7 @@ import {
 	Vector3,
 } from 'three';
 import { TilesRenderer, EnvironmentControls } from '3d-tiles-renderer';
-import { DebugTilesPlugin, PotreePlugin } from '3d-tiles-renderer/plugins';
+import { DebugTilesPlugin, ImplicitTilingPlugin, PotreePlugin, PointCloudEffectsPlugin } from '3d-tiles-renderer/plugins';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 
 const POTREE_POINTCLOUDS = 'https://raw.githubusercontent.com/potree/potree/refs/heads/develop/pointclouds/';
@@ -19,9 +19,10 @@ const DATASETS = {
 	'heidentor': 'http://5.9.65.151/mschuetz/potree/resources/pointclouds/archpro/heidentor/cloud.js',
 	'retz': 'http://5.9.65.151/mschuetz/potree/resources/pointclouds/riegl/retz/cloud.js',
 	'vol total': `${ POTREE_POINTCLOUDS }vol_total/cloud.js`,
+	'lion 3d tiles': 'https://jo-chemla.github.io/3dtiles-samples/lion_takanawa/implicit-octree/tileset.json',
 };
 
-let camera, perspectiveCamera, orthographicCamera, controls, scene, renderer, tiles, potreePlugin;
+let camera, perspectiveCamera, orthographicCamera, controls, scene, renderer, tiles, pointsPlugin;
 
 const _mouse = new Vector2();
 
@@ -29,6 +30,7 @@ const params = {
 	orthographic: false,
 	enable: true,
 	errorTarget: 1,
+	adaptivePointSize: true,
 	pointScale: 1,
 	pointShape: 'sphere',
 	edl: true,
@@ -130,29 +132,34 @@ function init() {
 
 	} );
 	const pointsFolder = gui.addFolder( 'points' );
+	pointsFolder.add( params, 'adaptivePointSize' ).name( 'adaptive size' ).onChange( v => {
+
+		pointsPlugin.adaptivePointSize = v;
+
+	} );
 	pointsFolder.add( params, 'pointScale', 0.25, 4 ).name( 'point scale' ).onChange( v => {
 
-		potreePlugin.pointScale = v;
+		pointsPlugin.pointScale = v;
 
 	} );
 	pointsFolder.add( params, 'pointShape', [ 'square', 'round', 'sphere' ] ).name( 'point shape' ).onChange( v => {
 
-		potreePlugin.pointShape = v;
+		pointsPlugin.pointShape = v;
 
 	} );
 	pointsFolder.add( params, 'edl' ).name( 'edl' ).onChange( v => {
 
-		potreePlugin.edlStrength = v ? params.edlStrength : 0;
+		pointsPlugin.edlStrength = v ? params.edlStrength : 0;
 
 	} );
 	pointsFolder.add( params, 'edlStrength', 0.05, 2 ).name( 'edl strength' ).onChange( v => {
 
-		if ( params.edl ) potreePlugin.edlStrength = v;
+		if ( params.edl ) pointsPlugin.edlStrength = v;
 
 	} );
 	pointsFolder.add( params, 'edlRadius', 1, 4, 0.01 ).name( 'edl radius' ).onChange( v => {
 
-		potreePlugin.edlRadius = v;
+		pointsPlugin.edlRadius = v;
 
 	} );
 
@@ -164,7 +171,7 @@ function init() {
 	} );
 	debugFolder.add( params, 'debugColorMode', [ 'none', 'node', 'depth', 'tile' ] ).name( 'color mode' ).onChange( v => {
 
-		potreePlugin.debugColorMode = v;
+		pointsPlugin.debugColorMode = v;
 
 	} );
 
@@ -182,16 +189,23 @@ function initTiles() {
 	}
 
 	// tiles
-	tiles = new TilesRenderer();
-	potreePlugin = new PotreePlugin( {
-		url: DATASETS[ params.dataset ],
+	const url = DATASETS[ params.dataset ];
+	const isPotree = /cloud\.js$|metadata\.json$/.test( url );
+	const options = {
+		adaptivePointSize: params.adaptivePointSize,
 		pointScale: params.pointScale,
 		pointShape: params.pointShape,
 		debugColorMode: params.debugColorMode,
 		edlStrength: params.edl ? params.edlStrength : 0,
 		edlRadius: params.edlRadius,
-	} );
-	tiles.registerPlugin( potreePlugin );
+	};
+
+	// PotreePlugin is a PointCloudEffectsPlugin that also loads the potree format
+	pointsPlugin = isPotree ? new PotreePlugin( options ) : new PointCloudEffectsPlugin( options );
+
+	tiles = new TilesRenderer( url );
+	tiles.registerPlugin( new ImplicitTilingPlugin() );
+	tiles.registerPlugin( pointsPlugin );
 	tiles.registerPlugin( new DebugTilesPlugin( { displayBoxBounds: params.displayBoxBounds } ) );
 	tiles.errorTarget = params.errorTarget;
 	tiles.setCamera( camera );
