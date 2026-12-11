@@ -49,12 +49,10 @@ class MVTTile {
 		// - wanted: the tile is targeted, lingering, or completing a set of four
 		// - used: the tile is wanted or a tile below it is
 		// - ready: the tile, or the used tiles below that replace it, can be displayed
-		// - subtreeVisible: a tile below it is displayed
 		this.wanted = false;
 		this.used = false;
 		this.hasUsedChildren = false;
 		this.ready = false;
-		this.subtreeVisible = false;
 
 		this._key = null;
 		this._index = null;
@@ -145,9 +143,9 @@ export class MVTHierarchy extends EventDispatcher {
 
 	}
 
-	// Displayed tiles never overlap. A tile is displayed until every used tile below it is ready
-	// and then they replace it together, and displayed tiles stay until the tile replacing them
-	// has loaded.
+	// A tile is displayed as soon as it has loaded. The tile above it stays displayed until every
+	// used tile below is ready, so the two overlap until then, and displayed tiles stay until the
+	// tile replacing them has loaded.
 	update() {
 
 		const now = performance.now();
@@ -184,7 +182,6 @@ export class MVTHierarchy extends EventDispatcher {
 			}
 
 			let used = tile.linger > 0;
-			let subtreeVisible = false;
 			const { children } = tile;
 			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
@@ -193,14 +190,12 @@ export class MVTHierarchy extends EventDispatcher {
 
 					updateUsed( child );
 					used = used || child.used;
-					subtreeVisible = subtreeVisible || child.visible || child.subtreeVisible;
 
 				}
 
 			}
 
 			tile.used = used;
-			tile.subtreeVisible = subtreeVisible;
 
 		}
 
@@ -330,48 +325,34 @@ export class MVTHierarchy extends EventDispatcher {
 
 		}
 
-		// "ancestorDisplayed" is set below a displayed tile, so nothing below it displays. "hold" is
-		// set below a wanted tile that is still loading, so the tiles displayed there stay until it
-		// can replace them.
-		function updateVisibility( tile, ancestorDisplayed, hold ) {
+		// "ancestorCovers" is set below a displayed tile, so the tiles between it and the targeted
+		// tiles don't display as well. "hold" is set below a wanted tile that is still loading, so
+		// the tiles displayed there stay until it can replace them.
+		function updateVisibility( tile, ancestorCovers, hold ) {
 
 			const { children } = tile;
 			const loaded = tile.loadingState === LOADED;
 			let setVisible = false;
-			let childAncestorDisplayed = ancestorDisplayed;
 			let childHold = hold;
 
-			if ( ancestorDisplayed ) {
-
-				setVisible = false;
-
-			} else if ( hold ) {
+			if ( hold ) {
 
 				setVisible = tile.visible;
 
 			} else if ( tile.hasUsedChildren ) {
 
-				// display this tile until the used tiles below are all ready, unless some of them
-				// are already displayed
+				// display this tile until the used tiles below are all ready and replace it
 				if ( ! tile.ready ) {
 
-					setVisible = loaded && ! tile.subtreeVisible;
-					childAncestorDisplayed = setVisible;
+					setVisible = loaded && ( tile.linger > 0 || ! ancestorCovers );
 
 				}
 
 			} else if ( tile.wanted ) {
 
-				if ( tile.ready ) {
-
-					setVisible = loaded;
-					childAncestorDisplayed = true;
-
-				} else {
-
-					childHold = true;
-
-				}
+				// display the tile as soon as it has loaded
+				setVisible = loaded;
+				childHold = ! tile.ready;
 
 			}
 
@@ -381,7 +362,7 @@ export class MVTHierarchy extends EventDispatcher {
 				const child = children[ i ];
 				if ( child !== null ) {
 
-					tileRequired = updateVisibility( child, childAncestorDisplayed, childHold ) || tileRequired;
+					tileRequired = updateVisibility( child, ancestorCovers || setVisible, childHold ) || tileRequired;
 
 				}
 
