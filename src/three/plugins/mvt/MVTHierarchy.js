@@ -157,7 +157,7 @@ export class MVTHierarchy extends EventDispatcher {
 		updateReady( root );
 
 		// fourth pass: resolve visibility, only swapping a tile for the set below once it is all ready
-		updateVisibility( root, false, false );
+		updateVisibility( root, false, false, false );
 
 		_toPrune.forEach( tile => this._deleteTile( tile ) );
 		_toPrune.clear();
@@ -327,8 +327,8 @@ export class MVTHierarchy extends EventDispatcher {
 		}
 
 		// A tile with a wanted descendant is replaced by the set below it, so it is ready once all
-		// four children are. Otherwise it is ready once its own load has finished, failed tiles
-		// included so a set can display with missing content.
+		// four children are. Otherwise it is ready once it is wanted and its own load has finished,
+		// failed tiles included so a set can display with missing content.
 		function updateReady( tile ) {
 
 			const targeted = tile.target > 0 || tile.siblingForced;
@@ -355,7 +355,16 @@ export class MVTHierarchy extends EventDispatcher {
 
 			tile.descendantWanted = descendantWanted;
 			tile.subtreeVisible = subtreeVisible;
-			tile.displayReady = descendantWanted ? childrenReady : tile.loadingState === LOADED || tile.loadingState === FAILED;
+			if ( descendantWanted ) {
+
+				tile.displayReady = childrenReady;
+
+			} else {
+
+				const loadFinished = tile.loadingState === LOADED || tile.loadingState === FAILED;
+				tile.displayReady = tile.wanted && loadFinished;
+
+			}
 
 			return tile.displayReady;
 
@@ -364,8 +373,9 @@ export class MVTHierarchy extends EventDispatcher {
 		// "ancestorDisplayed" is set below a tile standing in for a set that is still loading, so
 		// nothing below it displays until the whole set swaps in. "hold" is set below a wanted
 		// tile that is still loading, so the tiles currently displayed there stay until it can
-		// replace them.
-		function updateVisibility( tile, ancestorDisplayed, hold ) {
+		// replace them. "ancestorWanted" is set below a wanted tile that is not displayed, so a
+		// displayed tile that is no longer wanted stays until that tile replaces it.
+		function updateVisibility( tile, ancestorDisplayed, hold, ancestorWanted ) {
 
 			const targeted = tile.target > 0 || tile.siblingForced;
 			const { children } = tile;
@@ -404,6 +414,18 @@ export class MVTHierarchy extends EventDispatcher {
 
 				}
 
+			} else if ( ancestorWanted ) {
+
+				setVisible = tile.visible;
+				childAncestorDisplayed = setVisible;
+
+			}
+
+			let childAncestorWanted = ancestorWanted;
+			if ( ( targeted || tile.wanted ) && ! setVisible ) {
+
+				childAncestorWanted = true;
+
 			}
 
 			// showTimer > 0 keeps tiles with in-flight loads from being pruned mid-hysteresis
@@ -413,7 +435,7 @@ export class MVTHierarchy extends EventDispatcher {
 				const child = children[ i ];
 				if ( child !== null ) {
 
-					tileRequired = updateVisibility( child, childAncestorDisplayed, childHold ) || tileRequired;
+					tileRequired = updateVisibility( child, childAncestorDisplayed, childHold, childAncestorWanted ) || tileRequired;
 
 				}
 
