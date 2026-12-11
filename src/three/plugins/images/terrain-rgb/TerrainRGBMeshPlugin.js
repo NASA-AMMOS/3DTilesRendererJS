@@ -49,7 +49,8 @@ const _sphere = /* @__PURE__ */ new Sphere();
 const _ray = /* @__PURE__ */ new Ray();
 const _invMatrix = /* @__PURE__ */ new Matrix4();
 const _hits = [];
-const _candidates = [];
+const _regionOrder = [];
+const _regionDistances = [];
 const _point = [ 0, 0 ];
 
 // shared scratch mesh filled with the displaced vertices of the region being raycast
@@ -71,9 +72,9 @@ function getRaycastMesh() {
 
 }
 
-function distanceSort( a, b ) {
+function regionDistanceSort( a, b ) {
 
-	return a.distance - b.distance;
+	return _regionDistances[ a ] - _regionDistances[ b ];
 
 }
 
@@ -444,79 +445,57 @@ export class TerrainRGBMeshPlugin {
 
 		}
 
-		// find the regions the ray passes through
+		// the closest a hit in each region can be, or infinity if the ray misses its bounds
+		const mesh = scene;
 		const { ray, firstHitOnly } = raycaster;
 		const heightScale = this._heightScale;
-		let count = 0;
-		scene.traverse( c => {
+		this._updateRaycastBounds( mesh, grid );
+		_invMatrix.copy( mesh.matrixWorld ).invert();
+		_ray.copy( ray ).applyMatrix4( _invMatrix );
 
-			const bounds = c[ RAYCAST_BOUNDS ];
-			if ( ! bounds ) {
+		const { boxes, skirtDepth } = mesh[ RAYCAST_BOUNDS ];
+		for ( let r = 0, l = boxes.length; r < l; r ++ ) {
 
-				return;
+			_regionOrder[ r ] = r;
+			if ( boxes[ r ].containsPoint( _ray.origin ) ) {
 
-			}
+				_regionDistances[ r ] = 0;
 
-			this._updateRaycastBounds( c, grid );
-			_invMatrix.copy( c.matrixWorld ).invert();
-			_ray.copy( ray ).applyMatrix4( _invMatrix );
+			} else if ( _ray.intersectBox( boxes[ r ], _pos ) !== null ) {
 
-			const { boxes } = bounds;
-			for ( let r = 0, l = boxes.length; r < l; r ++ ) {
+				_regionDistances[ r ] = ray.origin.distanceTo( _pos.applyMatrix4( mesh.matrixWorld ) );
 
-				const box = boxes[ r ];
-				const inside = box.containsPoint( _ray.origin );
-				if ( inside || _ray.intersectBox( box, _pos ) !== null ) {
+			} else {
 
-					if ( count === _candidates.length ) {
-
-						_candidates.push( { mesh: null, region: 0, distance: 0 } );
-
-					}
-
-					// the closest a hit in the region can be
-					const candidate = _candidates[ count ];
-					candidate.mesh = c;
-					candidate.region = r;
-					candidate.distance = inside ? 0 : ray.origin.distanceTo( _pos.applyMatrix4( c.matrixWorld ) );
-					count ++;
-
-				}
+				_regionDistances[ r ] = Infinity;
 
 			}
-
-		} );
-
-		// check the closest regions first
-		for ( let i = count, l = _candidates.length; i < l; i ++ ) {
-
-			_candidates[ i ].mesh = null;
-			_candidates[ i ].distance = Infinity;
 
 		}
 
-		_candidates.sort( distanceSort );
+		// check the closest regions first
+		_regionOrder.sort( regionDistanceSort );
 
 		const raycastMesh = getRaycastMesh();
 		const position = raycastMesh.geometry.attributes.position;
 		const { surfaceVertexCount, skirtSourceIndices } = raycastMesh.geometry;
+		const basePosition = mesh.geometry.attributes.position;
+		const baseNormal = mesh.geometry.attributes.normal;
+		const baseUv = mesh.geometry.attributes.uv;
 		const meshCols = MESH_SIZE + 1;
 		const regionCols = RAYCAST_REGION_SIZE + 1;
 		let closestHit = Infinity;
-		for ( let i = 0; i < count; i ++ ) {
+		for ( let i = 0, l = _regionOrder.length; i < l; i ++ ) {
 
-			// the remaining regions are all farther than the closest hit
-			const { mesh, region, distance } = _candidates[ i ];
-			if ( firstHitOnly && distance > closestHit ) {
+			// the remaining regions are all missed or farther than the closest hit
+			const region = _regionOrder[ i ];
+			const distance = _regionDistances[ region ];
+			if ( distance === Infinity || firstHitOnly && distance > closestHit ) {
 
 				break;
 
 			}
 
-			const basePosition = mesh.geometry.attributes.position;
-			const baseNormal = mesh.geometry.attributes.normal;
-			const baseUv = mesh.geometry.attributes.uv;
-			const { skirtDepth } = mesh[ RAYCAST_BOUNDS ];
 			const startCol = ( region % RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
 			const startRow = Math.floor( region / RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
 
