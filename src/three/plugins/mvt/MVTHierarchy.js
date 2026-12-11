@@ -31,6 +31,7 @@ class MVTTile {
 		this.childCount = 0;
 
 		this.loadingState = UNLOADED;
+		this.loadPromise = null;
 		this.visible = false;
 		this.target = 0;
 		this.showTimer = 0;
@@ -124,7 +125,11 @@ export class MVTHierarchy extends EventDispatcher {
 		this.cache = {
 			[ this.root.getKey() ]: this.root,
 		};
-		this.contentCache = null;
+
+		// Functions taking a tile's x, y, level. "loadTile" returns the content, a promise for it, or
+		// null when the tile has none. "unloadTile" is called once the tile is no longer needed.
+		this.loadTile = null;
+		this.unloadTile = null;
 		this._lastTime = - 1;
 
 		// When true a targeted tile pulls in its full sibling set, and the set only displays once
@@ -187,7 +192,7 @@ export class MVTHierarchy extends EventDispatcher {
 					// their content so it is ready when the tile is displayed again.
 					if ( tile.loadingState !== UNLOADED && tile.prefetch === 0 ) {
 
-						scope.contentCache.release( tile.x, tile.y, tile.level );
+						scope.unloadTile( tile.x, tile.y, tile.level );
 						tile.loadingState = UNLOADED;
 
 					}
@@ -203,7 +208,7 @@ export class MVTHierarchy extends EventDispatcher {
 			// nothing to wind down and the content is released here instead
 			if ( ! targeted && ! forcedTarget && tile.prefetch === 0 && tile.showTimer === 0 && tile.loadingState !== UNLOADED ) {
 
-				scope.contentCache.release( tile.x, tile.y, tile.level );
+				scope.unloadTile( tile.x, tile.y, tile.level );
 				tile.loadingState = UNLOADED;
 
 			}
@@ -215,13 +220,15 @@ export class MVTHierarchy extends EventDispatcher {
 				tile.loadingState = LOADING;
 
 				const { x, y, level } = tile;
-				const result = scope.contentCache.lock( x, y, level );
+				const result = scope.loadTile( x, y, level );
 				if ( result instanceof Promise ) {
 
+					// the result is ignored if the tile has been unloaded or loaded again since
+					tile.loadPromise = result;
 					result
 						.then( res => {
 
-							if ( tile.loadingState === LOADING ) {
+							if ( tile.loadingState === LOADING && tile.loadPromise === result ) {
 
 								tile.loadingState = LOADED;
 
@@ -230,7 +237,7 @@ export class MVTHierarchy extends EventDispatcher {
 						} )
 						.catch( err => {
 
-							if ( tile.loadingState === LOADING ) {
+							if ( tile.loadingState === LOADING && tile.loadPromise === result ) {
 
 								tile.loadingState = err.name === 'AbortError' ? UNLOADED : FAILED;
 
