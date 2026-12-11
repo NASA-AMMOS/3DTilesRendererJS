@@ -372,13 +372,13 @@ export class MVTAnnotationsPlugin {
 	 */
 	get maxParseTimeMs() {
 
-		return this.toggleTileQueue.maxUpdateTimeMs;
+		return this.parseTileQueue.maxUpdateTimeMs;
 
 	}
 
 	set maxParseTimeMs( v ) {
 
-		this.toggleTileQueue.maxUpdateTimeMs = v;
+		this.parseTileQueue.maxUpdateTimeMs = v;
 
 	}
 
@@ -521,7 +521,7 @@ export class MVTAnnotationsPlugin {
 		// Parsed content per loaded vector tile, keyed like the hierarchy tiles. A tile only reports
 		// loaded to the hierarchy once its annotations are parsed so tiles swap in ready to display.
 		this._tileContent = new Map();
-		this.toggleTileQueue = new DeadlineTaskQueue();
+		this.parseTileQueue = new DeadlineTaskQueue();
 
 		// debug overlays
 		this.debug = {
@@ -554,7 +554,7 @@ export class MVTAnnotationsPlugin {
 			settlingManager,
 			pointManager,
 			anchorManager,
-			toggleTileQueue,
+			parseTileQueue,
 		} = this;
 
 		// init debug
@@ -655,7 +655,7 @@ export class MVTAnnotationsPlugin {
 
 			// update all sub managers
 			hierarchy.update();
-			toggleTileQueue.update();
+			parseTileQueue.update();
 
 			// point annotations
 			pointManager.update();
@@ -733,7 +733,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || toggleTileQueue.hasPendingWork ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
@@ -746,7 +746,7 @@ export class MVTAnnotationsPlugin {
 						// be done.
 						occupancy.needsUpdate = occupancy.needsUpdate || settlingManager.hasPendingWork;
 
-						toggleTileQueue.update( deadline.timeRemaining() * 0.9 );
+						parseTileQueue.update( deadline.timeRemaining() * 0.9 );
 						settlingManager.update( deadline.timeRemaining() * 0.9 );
 						occupancy.update( deadline.timeRemaining() * 0.9 );
 
@@ -795,7 +795,7 @@ export class MVTAnnotationsPlugin {
 		};
 
 		// parse a loaded tile's features over multiple frames before the tile is reported loaded
-		toggleTileQueue.callback = function* ( { x, y, level, vectorTile, info }, isDeadlineComplete ) {
+		parseTileQueue.callback = function* ( { x, y, level, vectorTile, info, resolve }, isDeadlineComplete ) {
 
 			const { _filterAnnotation } = this;
 			const { tiling } = overlay;
@@ -845,7 +845,7 @@ export class MVTAnnotationsPlugin {
 			}
 
 			info.annotations = annotations;
-			info.resolve( info );
+			resolve( info );
 			tiles.dispatchEvent( { type: 'needs-update' } );
 
 		}.bind( this );
@@ -874,7 +874,7 @@ export class MVTAnnotationsPlugin {
 
 	dispose() {
 
-		const { debug, tiles, hierarchy, driver, settlingManager, toggleTileQueue, tileLoadState } = this;
+		const { debug, tiles, hierarchy, driver, settlingManager, parseTileQueue, tileLoadState } = this;
 		debug.occupancy.dispose();
 		debug.paths.dispose();
 
@@ -900,7 +900,7 @@ export class MVTAnnotationsPlugin {
 
 		} );
 
-		toggleTileQueue.clear();
+		parseTileQueue.clear();
 		this._tileContent.clear();
 
 		// cancel any pending idle callback so it can't run against the disposed plugin
@@ -975,34 +975,35 @@ export class MVTAnnotationsPlugin {
 	// hierarchy only displays tiles that are ready.
 	_loadVectorTile( x, y, level ) {
 
-		const { contentCache, _tileContent, toggleTileQueue } = this;
+		const { contentCache, _tileContent, parseTileQueue } = this;
 		const key = `${ x }_${ y }_${ level }`;
-		const info = { annotations: null, resolve: null, promise: null };
-		info.promise = new Promise( resolve => info.resolve = resolve );
+		const info = { annotations: null };
 		_tileContent.set( key, info );
 
 		const process = vectorTile => {
 
-			// Released before the content arrived. The promise never settles so this stale lock can't
-			// mark a newer lock of the same tile as loaded before its content is processed.
+			// unloaded before the content arrived
 			if ( _tileContent.get( key ) !== info ) {
 
-				return new Promise( () => {} );
+				return null;
 
 			}
 
 			if ( vectorTile ) {
 
-				toggleTileQueue.add( key, { x, y, level, vectorTile, info } );
+				// resolves once the tile has been parsed
+				return new Promise( resolve => {
+
+					parseTileQueue.add( key, { x, y, level, vectorTile, info, resolve } );
+
+				} );
 
 			} else {
 
 				info.annotations = [];
-				info.resolve( info );
+				return info;
 
 			}
-
-			return info.promise;
 
 		};
 
@@ -1026,10 +1027,10 @@ export class MVTAnnotationsPlugin {
 
 	_unloadVectorTile( x, y, level ) {
 
-		const { contentCache, _tileContent, toggleTileQueue } = this;
+		const { contentCache, _tileContent, parseTileQueue } = this;
 		const key = `${ x }_${ y }_${ level }`;
 		_tileContent.delete( key );
-		toggleTileQueue.delete( key );
+		parseTileQueue.delete( key );
 
 		contentCache.release( x, y, level );
 
@@ -1038,15 +1039,17 @@ export class MVTAnnotationsPlugin {
 	// register the processed annotations of a displayed vector tile
 	_showVectorTile( key ) {
 
-		const { driver, vectorTileInfo, settlingManager, anchorManager, pointManager, _tileContent, _measureChar } = this;
-		const info = _tileContent.get( key );
-		if ( ! info || ! info.annotations || vectorTileInfo.has( key ) ) {
+		const {
+			driver,
+			vectorTileInfo,
+			settlingManager,
+			anchorManager,
+			pointManager,
+			_tileContent,
+			_measureChar,
+		} = this;
 
-			return;
-
-		}
-
-		const { annotations } = info;
+		const { annotations } = _tileContent.get( key );
 		const lines = [];
 		for ( const ann of annotations ) {
 
@@ -1077,12 +1080,6 @@ export class MVTAnnotationsPlugin {
 	_hideVectorTile( key ) {
 
 		const { vectorTileInfo, settlingManager, anchorManager, pointManager } = this;
-		if ( ! vectorTileInfo.has( key ) ) {
-
-			return;
-
-		}
-
 		const { annotations } = vectorTileInfo.get( key );
 		vectorTileInfo.delete( key );
 

@@ -31,6 +31,7 @@ class MVTTile {
 		this.childCount = 0;
 
 		this.loadingState = UNLOADED;
+		this.loadPromise = null;
 		this.visible = false;
 		this.target = 0;
 		this.showTimer = 0;
@@ -222,10 +223,12 @@ export class MVTHierarchy extends EventDispatcher {
 				const result = scope.loadTile( x, y, level );
 				if ( result instanceof Promise ) {
 
+					// the result is ignored if the tile has been unloaded or loaded again since
+					tile.loadPromise = result;
 					result
 						.then( res => {
 
-							if ( tile.loadingState === LOADING ) {
+							if ( tile.loadingState === LOADING && tile.loadPromise === result ) {
 
 								tile.loadingState = LOADED;
 
@@ -234,7 +237,7 @@ export class MVTHierarchy extends EventDispatcher {
 						} )
 						.catch( err => {
 
-							if ( tile.loadingState === LOADING ) {
+							if ( tile.loadingState === LOADING && tile.loadPromise === result ) {
 
 								tile.loadingState = err.name === 'AbortError' ? UNLOADED : FAILED;
 
