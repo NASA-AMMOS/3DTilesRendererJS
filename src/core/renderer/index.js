@@ -14,6 +14,7 @@ export * from './utilities/DownloadPriorityQueue.js';
 export * from './utilities/urlExtension.js';
 export * as TraversalUtils from './utilities/TraversalUtils.js';
 export * as LoaderUtils from './utilities/LoaderUtils.js';
+export * as RegionUtils from './utilities/RegionUtils.js';
 export * from './utilities/BatchTable.js';
 export * from './utilities/FeatureTable.js';
 export * from './utilities/Scheduler.js';

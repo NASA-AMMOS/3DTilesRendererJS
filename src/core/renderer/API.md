@@ -77,6 +77,14 @@ WGS84_HEIGHT: number
 
 WGS84 ellipsoid height offset (difference between equatorial and polar radii) in meters.
 
+### WGS84_RADII
+
+```js
+WGS84_RADII: Array<number>
+```
+
+WGS84 ellipsoid radii along the x, y and z axes in meters.
+
 ## LoaderBase
 
 Base class for all 3D Tiles content loaders. Handles fetching and parsing tile content.
