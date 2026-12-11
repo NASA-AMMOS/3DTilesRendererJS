@@ -1,7 +1,6 @@
 /** @import { ImageOverlay } from '../ImageOverlayPlugin.js' */
 import {
 	Box3,
-	BufferAttribute,
 	Mesh,
 	MeshBasicMaterial,
 	MathUtils,
@@ -60,93 +59,19 @@ const _hits = [];
 const _candidates = [];
 const _point = [ 0, 0 ];
 
-// Shared scratch mesh for raycasting displaced vertices since all tiles use the same vertex layout.
-// The triangles are ordered by raycast region, including the skirt along the region's outer edges,
-// so a single region can be raycast by setting the draw range. "regions" lists the index range,
-// vertices, and the original triangle indices of each one.
+// Shared scratch mesh the size of one raycast region, filled with the displaced vertices of the
+// region being raycast.
 let _raycastMesh = null;
 function getRaycastMesh() {
 
 	if ( _raycastMesh === null ) {
 
-		const geometry = new SkirtedPlaneGeometry( 1, 1, MESH_SIZE, MESH_SIZE );
-		const { skirtSourceIndices } = geometry;
-		const sourceIndex = geometry.index.array;
-		const index = new Uint32Array( sourceIndex.length );
-		const cols = MESH_SIZE + 1;
-		const skirtOffset = 6 * MESH_SIZE * MESH_SIZE;
-		const skirtCount = skirtSourceIndices.length;
-		const regions = [];
-		let offset = 0;
-		for ( let regionY = 0; regionY < RAYCAST_SPLIT; regionY ++ ) {
-
-			for ( let regionX = 0; regionX < RAYCAST_SPLIT; regionX ++ ) {
-
-				const start = offset;
-				const vertices = new Set();
-				const faces = [];
-				const addQuad = sourceOffset => {
-
-					faces.push( sourceOffset / 3, sourceOffset / 3 + 1 );
-					for ( let i = 0; i < 6; i ++ ) {
-
-						index[ offset ] = sourceIndex[ sourceOffset + i ];
-						vertices.add( index[ offset ] );
-						offset ++;
-
-					}
-
-				};
-
-				// surface quads
-				for ( let y = 0; y < RAYCAST_REGION_SIZE; y ++ ) {
-
-					for ( let x = 0; x < RAYCAST_REGION_SIZE; x ++ ) {
-
-						const col = regionX * RAYCAST_REGION_SIZE + x;
-						const row = regionY * RAYCAST_REGION_SIZE + y;
-						addQuad( 6 * ( row * MESH_SIZE + col ) );
-
-					}
-
-				}
-
-				// skirt quads hanging from the surface quads on the edge of the mesh
-				for ( let e = 0; e < skirtCount; e ++ ) {
-
-					const a = skirtSourceIndices[ e ];
-					const b = skirtSourceIndices[ ( e + 1 ) % skirtCount ];
-					const col = Math.min( a % cols, b % cols, MESH_SIZE - 1 );
-					const row = Math.min( Math.floor( a / cols ), Math.floor( b / cols ), MESH_SIZE - 1 );
-					if (
-						Math.floor( col / RAYCAST_REGION_SIZE ) === regionX &&
-						Math.floor( row / RAYCAST_REGION_SIZE ) === regionY
-					) {
-
-						addQuad( skirtOffset + 6 * e );
-
-					}
-
-				}
-
-				regions.push( {
-					start,
-					count: offset - start,
-					vertices: new Uint32Array( [ ...vertices ] ),
-					faces: new Uint32Array( faces ),
-				} );
-
-			}
-
-		}
-
 		// the regions are culled by their own bounds so the geometry bounds are left unbounded
-		geometry.setIndex( new BufferAttribute( index, 1 ) );
+		const geometry = new SkirtedPlaneGeometry( 1, 1, RAYCAST_REGION_SIZE, RAYCAST_REGION_SIZE );
 		geometry.boundingSphere = new Sphere( new Vector3(), Infinity );
 
 		_raycastMesh = new Mesh( geometry, new MeshBasicMaterial() );
 		_raycastMesh.matrixAutoUpdate = false;
-		_raycastMesh.regions = regions;
 
 	}
 
@@ -596,6 +521,9 @@ export class TerrainRGBMeshPlugin {
 
 		const raycastMesh = getRaycastMesh();
 		const position = raycastMesh.geometry.attributes.position;
+		const { surfaceVertexCount, skirtSourceIndices } = raycastMesh.geometry;
+		const meshCols = MESH_SIZE + 1;
+		const regionCols = RAYCAST_REGION_SIZE + 1;
 		let closestHit = Infinity;
 		for ( let i = 0; i < count; i ++ ) {
 
@@ -610,32 +538,48 @@ export class TerrainRGBMeshPlugin {
 			const basePosition = mesh.geometry.attributes.position;
 			const baseNormal = mesh.geometry.attributes.normal;
 			const baseUv = mesh.geometry.attributes.uv;
-			const { start, count: indexCount, vertices, faces } = raycastMesh.regions[ region ];
+			const { skirtDepth } = mesh[ RAYCAST_BOUNDS ];
+			const startCol = ( region % RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
+			const startRow = Math.floor( region / RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
 
 			// displace the vertices of the region along the normals to match the gpu result
-			for ( let j = 0, l = vertices.length; j < l; j ++ ) {
+			for ( let row = 0; row < regionCols; row ++ ) {
 
-				const v = vertices[ j ];
-				const height = sampleGrid( grid, baseUv.getX( v ), baseUv.getY( v ) ) * heightScale;
+				for ( let col = 0; col < regionCols; col ++ ) {
 
-				_pos.fromBufferAttribute( basePosition, v );
-				_norm.fromBufferAttribute( baseNormal, v );
-				_pos.addScaledVector( _norm, height );
-				position.setXYZ( v, _pos.x, _pos.y, _pos.z );
+					const v = ( startRow + row ) * meshCols + startCol + col;
+					const height = sampleGrid( grid, baseUv.getX( v ), baseUv.getY( v ) ) * heightScale;
+
+					_pos.fromBufferAttribute( basePosition, v );
+					_norm.fromBufferAttribute( baseNormal, v );
+					_pos.addScaledVector( _norm, height );
+					position.setXYZ( row * regionCols + col, _pos.x, _pos.y, _pos.z );
+
+				}
 
 			}
 
-			raycastMesh.geometry.setDrawRange( start, indexCount );
+			// drop a skirt from every edge of the region
+			for ( let j = 0, l = skirtSourceIndices.length; j < l; j ++ ) {
+
+				const source = skirtSourceIndices[ j ];
+				const v = ( startRow + Math.floor( source / regionCols ) ) * meshCols + startCol + source % regionCols;
+
+				_pos.fromBufferAttribute( position, source );
+				_norm.fromBufferAttribute( baseNormal, v );
+				_pos.addScaledVector( _norm, - skirtDepth );
+				position.setXYZ( surfaceVertexCount + j, _pos.x, _pos.y, _pos.z );
+
+			}
+
 			raycastMesh.matrixWorld.copy( mesh.matrixWorld );
 
-			// remap the hits to the real mesh and its triangle order
 			_hits.length = 0;
 			raycastMesh.raycast( raycaster, _hits );
 			for ( let h = 0, l = _hits.length; h < l; h ++ ) {
 
 				const hit = _hits[ h ];
 				hit.object = mesh;
-				hit.faceIndex = faces[ hit.faceIndex - start / 3 ];
 				intersects.push( hit );
 				closestHit = Math.min( closestHit, hit.distance );
 
