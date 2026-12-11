@@ -626,8 +626,9 @@ export class MVTAnnotationsPlugin {
 		// a simple comparison cascade rather than a packed value.
 		occupancy.sortValueCallback = item => {
 
-			// currently visible items are prioritized first
-			const visible = occupancy.visible.has( item ) ? 0 : 1;
+			// Items that are or are about to be displayed are prioritized first. The displayed set
+			// alone can't be used since it trails the placement result by the show and hide delays.
+			const visible = occupancy.isVisible( item ) ? 0 : 1;
 
 			// user-provided rank
 			const rank = Math.min( Math.max( Math.floor( this.driver.getAnnotationRank( item ) ), 0 ), MAX_ANNOTATION_RANK );
