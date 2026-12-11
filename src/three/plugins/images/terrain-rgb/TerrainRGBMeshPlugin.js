@@ -47,13 +47,8 @@ const MAX_ELEVATION = 9000;
 
 const _pos = /* @__PURE__ */ new Vector3();
 const _norm = /* @__PURE__ */ new Vector3();
-const _normSum = /* @__PURE__ */ new Vector3();
-const _tangent = /* @__PURE__ */ new Vector3();
-const _bitangent = /* @__PURE__ */ new Vector3();
 const _sphere = /* @__PURE__ */ new Sphere();
-const _box = /* @__PURE__ */ new Box3();
 const _ray = /* @__PURE__ */ new Ray();
-const _matrix = /* @__PURE__ */ new Matrix4();
 const _invMatrix = /* @__PURE__ */ new Matrix4();
 const _hits = [];
 const _candidates = [];
@@ -468,27 +463,17 @@ export class TerrainRGBMeshPlugin {
 
 			}
 
-			const { regions, skirtDepth } = bounds;
-			for ( let r = 0, l = regions.length; r < l; r ++ ) {
+			// check the ray in the frame of the mesh
+			this._updateRaycastBounds( c, grid );
+			_invMatrix.copy( c.matrixWorld ).invert();
+			_ray.copy( ray ).applyMatrix4( _invMatrix );
 
-				// Extend the surface bounds along the normal axis by the displaced range, which
-				// reaches down to the bottom of the skirt. The normals vary across the surface so
-				// the bounds are padded by how far that can shift a vertex.
-				const { box, frame, normalDeviation, minHeight, maxHeight } = regions[ r ];
-				const low = Math.min( heightScale * minHeight, heightScale * maxHeight ) - skirtDepth;
-				const high = Math.max( heightScale * minHeight, heightScale * maxHeight );
-				_box.copy( box );
-				_box.min.z += low;
-				_box.max.z += high;
-				_box.expandByScalar( Math.max( Math.abs( low ), Math.abs( high ) ) * normalDeviation );
+			const { boxes } = bounds;
+			for ( let r = 0, l = boxes.length; r < l; r ++ ) {
 
-				// check the ray in the frame of the bounds
-				_matrix.multiplyMatrices( c.matrixWorld, frame );
-				_invMatrix.copy( _matrix ).invert();
-				_ray.copy( ray ).applyMatrix4( _invMatrix );
-
-				const inside = _box.containsPoint( _ray.origin );
-				if ( inside || _ray.intersectBox( _box, _pos ) !== null ) {
+				const box = boxes[ r ];
+				const inside = box.containsPoint( _ray.origin );
+				if ( inside || _ray.intersectBox( box, _pos ) !== null ) {
 
 					if ( count === _candidates.length ) {
 
@@ -500,7 +485,7 @@ export class TerrainRGBMeshPlugin {
 					const candidate = _candidates[ count ];
 					candidate.mesh = c;
 					candidate.region = r;
-					candidate.distance = inside ? 0 : ray.origin.distanceTo( _pos.applyMatrix4( _matrix ) );
+					candidate.distance = inside ? 0 : ray.origin.distanceTo( _pos.applyMatrix4( c.matrixWorld ) );
 					count ++;
 
 				}
@@ -833,84 +818,59 @@ export class TerrainRGBMeshPlugin {
 
 		}
 
-		// the bounds of each raycast region
-		const regions = [];
-		for ( let regionY = 0; regionY < RAYCAST_SPLIT; regionY ++ ) {
+		// the bounds of each raycast region, generated on the first raycast
+		const boxes = [];
+		for ( let i = 0; i < RAYCAST_SPLIT * RAYCAST_SPLIT; i ++ ) {
 
-			for ( let regionX = 0; regionX < RAYCAST_SPLIT; regionX ++ ) {
-
-				regions.push( this._createRaycastRegion( grid, geometry, regionX, regionY ) );
-
-			}
+			boxes.push( new Box3() );
 
 		}
 
-		mesh[ RAYCAST_BOUNDS ] = { regions, skirtDepth };
+		mesh[ RAYCAST_BOUNDS ] = { boxes, skirtDepth, heightScale: null };
 		tile[ HEIGHT_RANGE ] = { min: minHeight, max: maxHeight };
 		this._updateBoundingVolume( tile );
 		return mesh;
 
 	}
 
-	// Returns the bounds of the given raycast region of the undisplaced surface: a box in a frame
-	// with z along the average normal, how far the normals stray from that normal, and the raw
-	// elevation range.
-	_createRaycastRegion( grid, geometry, regionX, regionY ) {
+	// Updates the bounds of each raycast region of the mesh to enclose its displaced surface and
+	// skirts at the current height scale.
+	_updateRaycastBounds( mesh, grid ) {
 
-		const { position, normal, uv } = geometry.attributes;
+		const bounds = mesh[ RAYCAST_BOUNDS ];
+		const heightScale = this._heightScale;
+		if ( bounds.heightScale === heightScale ) {
+
+			return;
+
+		}
+
+		const { position, normal, uv } = mesh.geometry.attributes;
+		const { boxes, skirtDepth } = bounds;
 		const cols = MESH_SIZE + 1;
-		const startCol = regionX * RAYCAST_REGION_SIZE;
-		const startRow = regionY * RAYCAST_REGION_SIZE;
+		for ( let r = 0, l = boxes.length; r < l; r ++ ) {
 
-		// average normal and elevation range
-		let minHeight = Infinity;
-		let maxHeight = - Infinity;
-		_normSum.set( 0, 0, 0 );
-		for ( let row = startRow; row <= startRow + RAYCAST_REGION_SIZE; row ++ ) {
+			const box = boxes[ r ].makeEmpty();
+			const startCol = ( r % RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
+			const startRow = Math.floor( r / RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
+			for ( let row = startRow; row <= startRow + RAYCAST_REGION_SIZE; row ++ ) {
 
-			for ( let col = startCol; col <= startCol + RAYCAST_REGION_SIZE; col ++ ) {
+				for ( let col = startCol; col <= startCol + RAYCAST_REGION_SIZE; col ++ ) {
 
-				const i = row * cols + col;
-				const height = sampleGrid( grid, uv.getX( i ), uv.getY( i ) );
-				minHeight = Math.min( minHeight, height );
-				maxHeight = Math.max( maxHeight, height );
-				_normSum.add( _norm.fromBufferAttribute( normal, i ) );
+					const i = row * cols + col;
+					const height = sampleGrid( grid, uv.getX( i ), uv.getY( i ) ) * heightScale;
+					_norm.fromBufferAttribute( normal, i );
+					_pos.fromBufferAttribute( position, i ).addScaledVector( _norm, height );
+					box.expandByPoint( _pos );
+					box.expandByPoint( _pos.addScaledVector( _norm, - skirtDepth ) );
 
-			}
-
-		}
-
-		_normSum.normalize();
-		_tangent.set( 0, 0, 1 );
-		if ( Math.abs( _normSum.z ) > Math.abs( _normSum.x ) ) {
-
-			_tangent.set( 1, 0, 0 );
-
-		}
-
-		_bitangent.crossVectors( _normSum, _tangent ).normalize();
-		_tangent.crossVectors( _bitangent, _normSum );
-
-		// bounds in the frame
-		const frame = new Matrix4().makeBasis( _tangent, _bitangent, _normSum );
-		const box = new Box3();
-		let normalDeviation = 0;
-		_invMatrix.copy( frame ).invert();
-		for ( let row = startRow; row <= startRow + RAYCAST_REGION_SIZE; row ++ ) {
-
-			for ( let col = startCol; col <= startCol + RAYCAST_REGION_SIZE; col ++ ) {
-
-				const i = row * cols + col;
-				_pos.fromBufferAttribute( position, i ).applyMatrix4( _invMatrix );
-				_norm.fromBufferAttribute( normal, i );
-				box.expandByPoint( _pos );
-				normalDeviation = Math.max( normalDeviation, _norm.distanceTo( _normSum ) );
+				}
 
 			}
 
 		}
 
-		return { box, frame, normalDeviation, minHeight, maxHeight };
+		bounds.heightScale = heightScale;
 
 	}
 
