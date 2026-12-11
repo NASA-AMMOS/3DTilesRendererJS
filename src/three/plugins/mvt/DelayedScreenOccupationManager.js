@@ -195,6 +195,13 @@ export class DelayedScreenOccupationManager extends EventDispatcher {
 
 	}
 
+	// whether the item is displayed or waiting on the show delay to be displayed
+	isVisible( item ) {
+
+		return this.visible.has( item ) || this._showTimers.has( item );
+
+	}
+
 	// complete any in-flight update pass on the underlying occupation manager immediately
 	flush() {
 
