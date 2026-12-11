@@ -519,10 +519,8 @@ export class MVTAnnotationsPlugin {
 		this.vectorTileInfo = new Map();
 
 		// Parsed content per loaded vector tile, keyed like the hierarchy tiles. A tile only reports
-		// loaded to the hierarchy once its annotations are parsed and settled so tiles swap in ready
-		// to display.
+		// loaded to the hierarchy once its annotations are parsed so tiles swap in ready to display.
 		this._tileContent = new Map();
-		this._pendingSettle = new Set();
 		this.toggleTileQueue = new DeadlineTaskQueue();
 
 		// debug overlays
@@ -706,19 +704,6 @@ export class MVTAnnotationsPlugin {
 				tiles.plugins.find( plugin => plugin.sampleCartographicElevation ) || null;
 			settlingManager.update();
 
-			// report the tiles whose annotations have all settled as loaded
-			this._pendingSettle.forEach( info => {
-
-				if ( info.settleItems.every( item => item.ready ) ) {
-
-					this._pendingSettle.delete( info );
-					info.resolve( info );
-					tiles.dispatchEvent( { type: 'needs-update' } );
-
-				}
-
-			} );
-
 			// occupancy
 			occupancy.camera = camera;
 			occupancy.update();
@@ -750,7 +735,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || toggleTileQueue.hasPendingWork || this._pendingSettle.size > 0 ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || toggleTileQueue.hasPendingWork ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
@@ -781,8 +766,8 @@ export class MVTAnnotationsPlugin {
 
 		};
 
-		// the content is parsed and settled before the hierarchy displays it, so toggling only
-		// registers or unregisters the annotations
+		// the content is parsed before the hierarchy displays it, so toggling only registers or
+		// unregisters the annotations
 		this._onVectorTileToggle = ( { x, y, level, visible } ) => {
 
 			tiles.dispatchEvent( { type: 'needs-update' } );
@@ -811,11 +796,10 @@ export class MVTAnnotationsPlugin {
 
 		};
 
-		// parse a loaded tile's features over multiple frames, then settle the lines before the tile
-		// is reported loaded
+		// parse a loaded tile's features over multiple frames before the tile is reported loaded
 		toggleTileQueue.callback = function* ( { x, y, level, vectorTile, info }, isDeadlineComplete ) {
 
-			const { settlingManager, _filterAnnotation } = this;
+			const { _filterAnnotation } = this;
 			const { tiling } = overlay;
 
 			// parse the annotations one feature at a time so each is only decoded once
@@ -862,31 +846,9 @@ export class MVTAnnotationsPlugin {
 
 			}
 
-			// lines settle while the tile is held loaded, points settle per canonical instance once
-			// displayed
-			const settleItems = [];
-			for ( const ann of annotations ) {
-
-				if ( ann instanceof LineAnnotation ) {
-
-					settleItems.push( ann );
-					settlingManager.register( ann );
-
-				}
-
-			}
-
 			info.annotations = annotations;
-			info.settleItems = settleItems;
-			if ( settleItems.length === 0 ) {
-
-				info.resolve( info );
-
-			} else {
-
-				this._pendingSettle.add( info );
-
-			}
+			info.resolve( info );
+			tiles.dispatchEvent( { type: 'needs-update' } );
 
 		}.bind( this );
 
@@ -942,7 +904,6 @@ export class MVTAnnotationsPlugin {
 
 		toggleTileQueue.clear();
 		this._tileContent.clear();
-		this._pendingSettle.clear();
 
 		// cancel any pending idle callback so it can't run against the disposed plugin
 		if ( this._idleCallbackHandle !== - 1 ) {
@@ -1012,13 +973,13 @@ export class MVTAnnotationsPlugin {
 
 	//
 
-	// Lock the vector tile content and process it, resolving once the annotations are parsed and
-	// settled so the hierarchy only displays tiles that are ready.
+	// Lock the vector tile content and process it, resolving once the annotations are parsed so the
+	// hierarchy only displays tiles that are ready.
 	_lockVectorTile( x, y, level ) {
 
 		const { contentCache, _tileContent, toggleTileQueue } = this;
 		const key = `${ x }_${ y }_${ level }`;
-		const info = { annotations: null, settleItems: [], resolve: null, promise: null };
+		const info = { annotations: null, resolve: null, promise: null };
 		info.promise = new Promise( resolve => info.resolve = resolve );
 		_tileContent.set( key, info );
 
@@ -1067,17 +1028,10 @@ export class MVTAnnotationsPlugin {
 
 	_releaseVectorTile( x, y, level ) {
 
-		const { contentCache, _tileContent, _pendingSettle, toggleTileQueue, settlingManager } = this;
+		const { contentCache, _tileContent, toggleTileQueue } = this;
 		const key = `${ x }_${ y }_${ level }`;
-		const info = _tileContent.get( key );
-		if ( info ) {
-
-			_tileContent.delete( key );
-			_pendingSettle.delete( info );
-			toggleTileQueue.delete( key );
-			info.settleItems.forEach( item => settlingManager.unregister( item ) );
-
-		}
+		_tileContent.delete( key );
+		toggleTileQueue.delete( key );
 
 		contentCache.release( x, y, level );
 
@@ -1086,7 +1040,7 @@ export class MVTAnnotationsPlugin {
 	// register the processed annotations of a displayed vector tile
 	_showVectorTile( key ) {
 
-		const { driver, vectorTileInfo, anchorManager, pointManager, _tileContent, _measureChar } = this;
+		const { driver, vectorTileInfo, settlingManager, anchorManager, pointManager, _tileContent, _measureChar } = this;
 		const info = _tileContent.get( key );
 		if ( ! info || ! info.annotations || vectorTileInfo.has( key ) ) {
 
@@ -1103,6 +1057,7 @@ export class MVTAnnotationsPlugin {
 			if ( ann instanceof LineAnnotation ) {
 
 				lines.push( ann );
+				settlingManager.register( ann );
 				ann.enabled = driver.isAnnotationEnabled( ann.layer, ann.properties, 2 );
 				ann.text = driver.getText( ann.properties );
 				ann.updateCharacterWidthCache( _measureChar );
@@ -1123,7 +1078,7 @@ export class MVTAnnotationsPlugin {
 
 	_hideVectorTile( key ) {
 
-		const { vectorTileInfo, anchorManager, pointManager } = this;
+		const { vectorTileInfo, settlingManager, anchorManager, pointManager } = this;
 		if ( ! vectorTileInfo.has( key ) ) {
 
 			return;
@@ -1139,6 +1094,7 @@ export class MVTAnnotationsPlugin {
 			if ( item instanceof LineAnnotation ) {
 
 				lines.push( item );
+				settlingManager.unregister( item );
 
 			} else {
 
