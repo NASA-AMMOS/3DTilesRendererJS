@@ -190,7 +190,7 @@ export class PMTilesImageSource extends RegionImageSource {
 		} = options;
 
 		this._resolution = resolution;
-		this._getStyle = getStyle;
+		this.getStyle = getStyle;
 		this._contentCache = new PMTilesContentCache( options );
 		this._deferredSource = null;
 		this.isVectorTile = false;
@@ -208,7 +208,7 @@ export class PMTilesImageSource extends RegionImageSource {
 
 			this._deferredSource = new MVTImageSource( {
 				resolution: this._resolution,
-				getStyle: this._getStyle,
+				getStyle: this.getStyle,
 				contentCache: _contentCache,
 			} );
 

@@ -359,6 +359,8 @@ export class SettlingManager {
 			for ( const item of _queue ) {
 
 				const inFrustum = intersectingFrustum.has( item );
+				item.inFrustum = inFrustum;
+
 				let tier = 0;
 				if ( ! item.ready && inFrustum ) {
 
@@ -471,40 +473,27 @@ export class SettlingManager {
 
 		} else if ( item instanceof PolygonAnnotation ) {
 
-			// settle the footprint to its lowest exterior vertex so the building doesn't tilt or float,
-			// skipping vertices without tile data so they don't drag it to the bare surface
-			const { _items } = this;
-			const { lat, lon } = item.rings[ 0 ];
+			// settle the footprint to the ground at its center, keeping the current height when there
+			// is no tile data so it isn't dragged to the bare surface
 			const { frame } = item;
 			_base.setFromMatrixPosition( frame );
 			_up.setFromMatrixColumn( frame, 2 );
 
-			let minHeight = Infinity;
-			for ( let i = 0, l = lat.length; i < l; i ++ ) {
+			if ( this._settleSample( item.lat, item.lon, _sample.set( 0, 0, 0 ), 0 ) ) {
 
-				if ( this._settleSample( lat[ i ], lon[ i ], _sample.set( 0, 0, 0 ), 0 ) ) {
+				const baseHeight = _up.dot( _sample.sub( _base ) );
+				if ( Math.abs( baseHeight - item.baseHeight ) > threshold ) {
 
-					minHeight = Math.min( minHeight, _up.dot( _sample.sub( _base ) ) );
-
-				}
-
-				if ( this._deadlineExpired() ) {
-
-					yield;
-
-					if ( ! _items.has( item ) ) {
-
-						return;
-
-					}
+					item.baseHeight = baseHeight;
+					item.needsUpdate = true;
 
 				}
 
 			}
 
-			if ( minHeight !== Infinity && Math.abs( minHeight - item.baseHeight ) > threshold ) {
+			// refresh on the first settle so the pieces sharing a base height take this one into account
+			if ( ! item.ready ) {
 
-				item.baseHeight = minHeight;
 				item.needsUpdate = true;
 
 			}

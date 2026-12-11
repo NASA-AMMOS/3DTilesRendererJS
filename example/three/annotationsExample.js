@@ -46,7 +46,6 @@ const params = {
 	displayPaths: true,
 	horizonCutoff: 0.1,
 	errorFalloff: 0,
-	loadAncestors: true,
 	terrainRGB: false,
 
 	occupancyGrid: false,
@@ -82,7 +81,6 @@ function initTiles() {
 
 	// instantiate the tiles renderer
 	tiles = new TilesRenderer();
-	tiles.loadAncestors = params.loadAncestors;
 	tiles.registerPlugin( new UpdateOnChangePlugin() );
 	if ( params.terrainRGB ) {
 
@@ -120,6 +118,17 @@ function initTiles() {
 	const overlay = new PMTilesOverlay( {
 		// url: new URL( '../local-data/v4.pmtiles', import.meta.url ).toString(),
 		url: 'https://data.source.coop/protomaps/openstreetmap/v4.pmtiles',
+		getStyle: ( layer, properties ) => {
+
+			if ( layer === 'buildings' ) {
+
+				return { height: properties.height, minHeight: properties.min_height };
+
+			}
+
+			return null;
+
+		},
 	} );
 
 	// create the driver for rendering labels, icons
@@ -253,12 +262,6 @@ function init() {
 	gui.add( params, 'errorFalloff', 0, 50 ).onChange( v => {
 
 		tiles.errorFalloff = v;
-		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
-
-	} );
-	gui.add( params, 'loadAncestors' ).onChange( v => {
-
-		tiles.loadAncestors = v;
 		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
 
 	} );

@@ -136,30 +136,6 @@ export class MVTAnnotationsDriver {
 	}
 
 	/**
-	 * Height in meters a polygon feature is extruded to.
-	 * @param {string} layer - The MVT layer name the feature belongs to.
-	 * @param {Object} properties - The feature's property map.
-	 * @returns {number} The extrusion height.
-	 */
-	getBuildingHeight( layer, properties ) {
-
-		return properties.height ?? 10;
-
-	}
-
-	/**
-	 * Height in meters a polygon feature is extruded from.
-	 * @param {string} layer - The MVT layer name the feature belongs to.
-	 * @param {Object} properties - The feature's property map.
-	 * @returns {number} The extrusion base height.
-	 */
-	getBuildingMinHeight( layer, properties ) {
-
-		return properties.min_height ?? 0;
-
-	}
-
-	/**
 	 * Placement priority for an annotation. Lower values are placed first and win collisions.
 	 * Values are clamped to the [ 0, 4095 ] integer range.
 	 * @param {Object} annotation - The annotation to prioritize.
@@ -398,13 +374,13 @@ export class MVTAnnotationsPlugin {
 	 */
 	get maxParseTimeMs() {
 
-		return this.processTileQueue.maxUpdateTimeMs;
+		return this.parseTileQueue.maxUpdateTimeMs;
 
 	}
 
 	set maxParseTimeMs( v ) {
 
-		this.processTileQueue.maxUpdateTimeMs = v;
+		this.parseTileQueue.maxUpdateTimeMs = v;
 
 	}
 
@@ -545,20 +521,23 @@ export class MVTAnnotationsPlugin {
 		this.vectorTileInfo = new Map();
 
 		// Parsed content per loaded vector tile, keyed like the hierarchy tiles. A tile only reports
-		// loaded to the hierarchy once its annotations are parsed and settled so tiles swap in ready
-		// to display.
+		// loaded to the hierarchy once its annotations are parsed so tiles swap in ready to display.
 		this._tileContent = new Map();
-		this._pendingSettle = new Set();
-		this.processTileQueue = new DeadlineTaskQueue();
+		this.parseTileQueue = new DeadlineTaskQueue();
 
 		/**
-		 * Extruded buildings generated from the polygon features the driver includes.
+		 * Extruded buildings generated from the polygon features the driver includes. They are
+		 * styled by the overlay's "getStyle" function.
 		 * @type {MVTBuildings}
 		 * @readonly
 		 */
 		this.buildings = new MVTBuildings( {
-			getHeight: ( layer, properties ) => this.driver.getBuildingHeight( layer, properties ),
-			getMinHeight: ( layer, properties ) => this.driver.getBuildingMinHeight( layer, properties ),
+			getStyle: ( layer, properties ) => {
+
+				const { getStyle } = this.overlay.imageSource;
+				return getStyle ? getStyle( layer, properties ) : null;
+
+			},
 		} );
 
 		// polygon visibility changes accumulated from the tile toggles and applied once per frame
@@ -599,7 +578,7 @@ export class MVTAnnotationsPlugin {
 			settlingManager,
 			pointManager,
 			anchorManager,
-			processTileQueue,
+			parseTileQueue,
 		} = this;
 
 		// init debug
@@ -613,9 +592,24 @@ export class MVTAnnotationsPlugin {
 		settlingManager.tiles = tiles;
 
 		// the hierarchy loads through the plugin so processing counts toward a tile being loaded
-		hierarchy.contentCache = {
-			lock: ( x, y, level ) => this._lockVectorTile( x, y, level ),
-			release: ( x, y, level ) => this._releaseVectorTile( x, y, level ),
+		hierarchy.loadTile = ( x, y, level ) => this._loadVectorTile( x, y, level );
+		hierarchy.unloadTile = ( x, y, level ) => this._unloadVectorTile( x, y, level );
+
+		// a tile only replaces the tiles around it once its buildings in view have settled, since
+		// they start below the terrain
+		hierarchy.isTileReady = ( x, y, level ) => {
+
+			const { annotations } = this._tileContent.get( `${ x }_${ y }_${ level }` );
+			return annotations.every( ann => ! ( ann instanceof PolygonAnnotation ) || ann.ready || ann.inFrustum === false );
+
+		};
+
+		// a tile without buildings has nothing to display exclusively
+		hierarchy.isTileEmpty = ( x, y, level ) => {
+
+			const { annotations } = this._tileContent.get( `${ x }_${ y }_${ level }` );
+			return ! annotations.some( ann => ann instanceof PolygonAnnotation );
+
 		};
 
 		// ensure the overlay is initialized
@@ -640,8 +634,9 @@ export class MVTAnnotationsPlugin {
 		// a simple comparison cascade rather than a packed value.
 		occupancy.sortValueCallback = item => {
 
-			// currently visible items are prioritized first
-			const visible = occupancy.visible.has( item ) ? 0 : 1;
+			// Items that are or are about to be displayed are prioritized first. The displayed set
+			// alone can't be used since it trails the placement result by the show and hide delays.
+			const visible = occupancy.isVisible( item ) ? 0 : 1;
 
 			// user-provided rank
 			const rank = Math.min( Math.max( Math.floor( this.driver.getAnnotationRank( item ) ), 0 ), MAX_ANNOTATION_RANK );
@@ -702,7 +697,7 @@ export class MVTAnnotationsPlugin {
 
 			// update all sub managers
 			hierarchy.update();
-			processTileQueue.update();
+			parseTileQueue.update();
 
 			// point annotations
 			pointManager.update();
@@ -749,19 +744,6 @@ export class MVTAnnotationsPlugin {
 				tiles.plugins.find( plugin => plugin.sampleCartographicElevation ) || null;
 			settlingManager.update();
 
-			// report the tiles whose annotations have all settled as loaded
-			this._pendingSettle.forEach( info => {
-
-				if ( info.settleItems.every( item => item.ready ) ) {
-
-					this._pendingSettle.delete( info );
-					info.resolve( info );
-					tiles.dispatchEvent( { type: 'needs-update' } );
-
-				}
-
-			} );
-
 			// occupancy
 			occupancy.camera = camera;
 			occupancy.update();
@@ -796,7 +778,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || processTileQueue.hasPendingWork || this._pendingSettle.size > 0 ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
@@ -809,7 +791,7 @@ export class MVTAnnotationsPlugin {
 						// be done.
 						occupancy.needsUpdate = occupancy.needsUpdate || settlingManager.hasPendingWork;
 
-						processTileQueue.update( deadline.timeRemaining() * 0.9 );
+						parseTileQueue.update( deadline.timeRemaining() * 0.9 );
 						settlingManager.update( deadline.timeRemaining() * 0.9 );
 						occupancy.update( deadline.timeRemaining() * 0.9 );
 
@@ -827,8 +809,8 @@ export class MVTAnnotationsPlugin {
 
 		};
 
-		// the content is parsed and settled before the hierarchy displays it, so toggling only
-		// registers or unregisters the annotations
+		// the content is parsed before the hierarchy displays it, so toggling only registers or
+		// unregisters the annotations
 		this._onVectorTileToggle = ( { x, y, level, visible } ) => {
 
 			tiles.dispatchEvent( { type: 'needs-update' } );
@@ -846,6 +828,25 @@ export class MVTAnnotationsPlugin {
 
 		};
 
+		// buildings are only displayed for exclusive tiles so the levels of detail never overlap
+		this._onVectorTileExclusiveToggle = ( { x, y, level, exclusive } ) => {
+
+			tiles.dispatchEvent( { type: 'needs-update' } );
+
+			const { annotations } = this.vectorTileInfo.get( `${ x }_${ y }_${ level }` );
+			const target = exclusive ? this._polygonsAdded : this._polygonsRemoved;
+			for ( const ann of annotations ) {
+
+				if ( ann instanceof PolygonAnnotation ) {
+
+					target.push( ann );
+
+				}
+
+			}
+
+		};
+
 		this._onTileDownloadStart = ( { tile, url } ) => {
 
 			// skip external tileset files since they are not geometry tiles
@@ -857,13 +858,11 @@ export class MVTAnnotationsPlugin {
 
 		};
 
-		// parse a loaded tile's features over multiple frames, then settle the lines and polygons
-		// before the tile is reported loaded
-		processTileQueue.callback = function* ( { x, y, level, vectorTile, info }, isDeadlineComplete ) {
+		// parse a loaded tile's features over multiple frames before the tile is reported loaded
+		parseTileQueue.callback = function* ( { x, y, level, vectorTile, info, resolve }, isDeadlineComplete ) {
 
-			const { settlingManager, _filterAnnotation } = this;
+			const { _filterAnnotation } = this;
 			const { tiling } = overlay;
-			const key = `${ x }_${ y }_${ level }`;
 
 			// parse the annotations one feature at a time so each is only decoded once
 			const annotations = [];
@@ -899,7 +898,13 @@ export class MVTAnnotationsPlugin {
 
 					} else if ( type === 3 ) {
 
-						parsePolygonFeature( feature, layerName, level, tileBounds, tiling, tiles.surface, annotations );
+						// skip the buildings the style hides
+						const style = this.buildings.getStyle( layerName, feature.properties );
+						if ( ! style || style.visible !== false ) {
+
+							parsePolygonFeature( feature, layerName, level, tileBounds, tiling, tiles.surface, annotations );
+
+						}
 
 					}
 
@@ -907,37 +912,15 @@ export class MVTAnnotationsPlugin {
 
 			}
 
-			// lines and polygons settle while the tile is held loaded, points settle per canonical
-			// instance once displayed
-			const settleItems = [];
-			for ( const ann of annotations ) {
-
-				ann.tileKey = key;
-				if ( ann instanceof LineAnnotation || ann instanceof PolygonAnnotation ) {
-
-					settleItems.push( ann );
-					settlingManager.register( ann );
-
-				}
-
-			}
-
 			info.annotations = annotations;
-			info.settleItems = settleItems;
-			if ( settleItems.length === 0 ) {
-
-				info.resolve( info );
-
-			} else {
-
-				this._pendingSettle.add( info );
-
-			}
+			resolve( info );
+			tiles.dispatchEvent( { type: 'needs-update' } );
 
 		}.bind( this );
 
 		// register events
 		hierarchy.addEventListener( 'toggle', this._onVectorTileToggle );
+		hierarchy.addEventListener( 'toggle-exclusive', this._onVectorTileExclusiveToggle );
 		tiles.addEventListener( 'update-after', this._onUpdateAfter );
 		tiles.addEventListener( 'tile-visibility-change', this._onVisibilityChange );
 		tiles.addEventListener( 'tile-download-start', this._onTileDownloadStart );
@@ -960,7 +943,7 @@ export class MVTAnnotationsPlugin {
 
 	dispose() {
 
-		const { debug, tiles, hierarchy, driver, settlingManager, processTileQueue, tileLoadState } = this;
+		const { debug, tiles, hierarchy, driver, settlingManager, parseTileQueue, tileLoadState } = this;
 		debug.occupancy.dispose();
 		debug.paths.dispose();
 
@@ -972,6 +955,7 @@ export class MVTAnnotationsPlugin {
 		this.buildings.dispose();
 
 		hierarchy.removeEventListener( 'toggle', this._onVectorTileToggle );
+		hierarchy.removeEventListener( 'toggle-exclusive', this._onVectorTileExclusiveToggle );
 		tiles.removeEventListener( 'update-after', this._onUpdateAfter );
 		tiles.removeEventListener( 'tile-visibility-change', this._onVisibilityChange );
 		tiles.removeEventListener( 'tile-download-start', this._onTileDownloadStart );
@@ -989,9 +973,8 @@ export class MVTAnnotationsPlugin {
 
 		} );
 
-		processTileQueue.clear();
+		parseTileQueue.clear();
 		this._tileContent.clear();
-		this._pendingSettle.clear();
 
 		// cancel any pending idle callback so it can't run against the disposed plugin
 		if ( this._idleCallbackHandle !== - 1 ) {
@@ -1061,38 +1044,40 @@ export class MVTAnnotationsPlugin {
 
 	//
 
-	// Lock the vector tile content and process it, resolving once the annotations are parsed and
-	// settled so the hierarchy only displays tiles that are ready.
-	_lockVectorTile( x, y, level ) {
+	// Lock the vector tile content and process it, resolving once the annotations are parsed so the
+	// hierarchy only displays tiles that are ready.
+	_loadVectorTile( x, y, level ) {
 
-		const { contentCache, _tileContent, processTileQueue } = this;
+		const { contentCache, _tileContent, parseTileQueue } = this;
 		const key = `${ x }_${ y }_${ level }`;
-		const info = { annotations: null, settleItems: [], resolve: null, promise: null };
-		info.promise = new Promise( resolve => info.resolve = resolve );
+		const info = { annotations: null };
 		_tileContent.set( key, info );
 
 		const process = vectorTile => {
 
-			// Released before the content arrived. The promise never settles so this stale lock can't
-			// mark a newer lock of the same tile as loaded before its content is processed.
+			// The tile was unloaded while downloading. The download is only aborted if nothing else,
+			// such as the overlay, holds the same tile in the shared cache, so it can still arrive.
 			if ( _tileContent.get( key ) !== info ) {
 
-				return new Promise( () => {} );
+				return null;
 
 			}
 
 			if ( vectorTile ) {
 
-				processTileQueue.add( key, { x, y, level, vectorTile, info } );
+				// resolves once the tile has been parsed
+				return new Promise( resolve => {
+
+					parseTileQueue.add( key, { x, y, level, vectorTile, info, resolve } );
+
+				} );
 
 			} else {
 
 				info.annotations = [];
-				info.resolve( info );
+				return info;
 
 			}
-
-			return info.promise;
 
 		};
 
@@ -1114,19 +1099,12 @@ export class MVTAnnotationsPlugin {
 
 	}
 
-	_releaseVectorTile( x, y, level ) {
+	_unloadVectorTile( x, y, level ) {
 
-		const { contentCache, _tileContent, _pendingSettle, processTileQueue, settlingManager } = this;
+		const { contentCache, _tileContent, parseTileQueue } = this;
 		const key = `${ x }_${ y }_${ level }`;
-		const info = _tileContent.get( key );
-		if ( info ) {
-
-			_tileContent.delete( key );
-			_pendingSettle.delete( info );
-			processTileQueue.delete( key );
-			info.settleItems.forEach( item => settlingManager.unregister( item ) );
-
-		}
+		_tileContent.delete( key );
+		parseTileQueue.delete( key );
 
 		contentCache.release( x, y, level );
 
@@ -1135,21 +1113,24 @@ export class MVTAnnotationsPlugin {
 	// register the processed annotations of a displayed vector tile
 	_showVectorTile( key ) {
 
-		const { driver, vectorTileInfo, anchorManager, pointManager, _tileContent, _measureChar } = this;
-		const info = _tileContent.get( key );
-		if ( ! info || ! info.annotations || vectorTileInfo.has( key ) ) {
+		const {
+			driver,
+			vectorTileInfo,
+			settlingManager,
+			anchorManager,
+			pointManager,
+			_tileContent,
+			_measureChar,
+		} = this;
 
-			return;
-
-		}
-
-		const { annotations } = info;
+		const { annotations } = _tileContent.get( key );
 		const lines = [];
 		for ( const ann of annotations ) {
 
 			if ( ann instanceof PolygonAnnotation ) {
 
-				this._polygonsAdded.push( ann );
+				ann.tileKey = key;
+				settlingManager.register( ann );
 				continue;
 
 			}
@@ -1159,6 +1140,7 @@ export class MVTAnnotationsPlugin {
 			if ( ann instanceof LineAnnotation ) {
 
 				lines.push( ann );
+				settlingManager.register( ann );
 				ann.enabled = driver.isAnnotationEnabled( ann.layer, ann.properties, 2 );
 				ann.text = driver.getText( ann.properties );
 				ann.updateCharacterWidthCache( _measureChar );
@@ -1179,13 +1161,7 @@ export class MVTAnnotationsPlugin {
 
 	_hideVectorTile( key ) {
 
-		const { vectorTileInfo, anchorManager, pointManager } = this;
-		if ( ! vectorTileInfo.has( key ) ) {
-
-			return;
-
-		}
-
+		const { vectorTileInfo, settlingManager, anchorManager, pointManager } = this;
 		const { annotations } = vectorTileInfo.get( key );
 		vectorTileInfo.delete( key );
 
@@ -1195,10 +1171,11 @@ export class MVTAnnotationsPlugin {
 			if ( item instanceof LineAnnotation ) {
 
 				lines.push( item );
+				settlingManager.unregister( item );
 
 			} else if ( item instanceof PolygonAnnotation ) {
 
-				this._polygonsRemoved.push( item );
+				settlingManager.unregister( item );
 
 			} else {
 

@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Deprecate "getBytesUsed", "recalculateBytesUsed", and the plugin "calculateBytesUsed" function. Use "resourceTracker.getBytes" to read a tile's memory. Plugins must track their memory with "resourceTracker" instead.
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
 - TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
-- MVTAnnotationsPlugin: Displayed vector tiles no longer overlap. A tile is only replaced once the full set of tiles below it is ready, and stays displayed while its replacement loads.
-- MVTAnnotationsPlugin: Vector tiles are parsed and settled before they are displayed, so annotations and buildings appear in place.
+- MVTAnnotationsPlugin: Vector tiles are parsed before they are displayed.
+- MVTAnnotationsPlugin: Vector tiles are displayed as soon as they load, and a tile stays displayed until the tiles replacing it are ready.
 
 ### Fixed
 - BatchedTilesPlugin: Fix the original tile geometry and materials not being disposed when "discardOriginalContent" is enabled.
@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - StructuralMetadata: Fix unknown enum values throwing instead of returning an empty string.
 - EnvironmentControls, GlobeControls: Fix the camera jittering and drifting off target when zooming slowly, caused by floating point error in the camera rotation growing each frame.
 - TilesRenderer: Fix relative tile content URLs resolving with a double slash for tile sets at the root of a domain or loaded with a "./" relative URL, and against the wrong path for tile set URLs like "tileset.json" or "/tileset.json".
+- MVTAnnotationsPlugin: Fix annotations flipping between displayed and hidden while the camera is still.
 
 ## [0.5.4] - 2026.11.03
 ### Added

@@ -1,6 +1,7 @@
 /** @import { Material } from 'three' */
 /** @import { PolygonAnnotation } from './annotations/PolygonAnnotation.js' */
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, ShapeUtils, Vector3 } from 'three';
+/** @import { MVTGetStyleCallback } from '../images/MVTOverlay.js' */
+import { BatchedMesh, BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, MeshStandardMaterial, ShapeUtils, Vector3 } from 'three';
 import { ColorManager } from './debug/ColorManager.js';
 
 const ColorMode = {
@@ -12,36 +13,28 @@ const ColorMode = {
 
 const _pos = /* @__PURE__ */ new Vector3();
 const _up = /* @__PURE__ */ new Vector3();
+const _matrix = /* @__PURE__ */ new Matrix4();
 const _color = /* @__PURE__ */ new Color();
+const _baseColor = /* @__PURE__ */ new Color();
 
-/**
- * @callback MVTGetHeightCallback
- * @param {string} layer - The MVT layer the feature belongs to.
- * @param {Object} properties - The feature's property map.
- * @returns {number} Height in meters.
- */
+// extrusion heights in meters used when the style doesn't provide them
+const DEFAULT_HEIGHT = 10;
+const DEFAULT_MIN_HEIGHT = 0;
 
-// Indexed extrusion of the footprint rings between the two heights, with flat shaded walls and a
-// top cap. The rings hold 2d points in the annotation's local frame, and walls along the tile
-// boundary are skipped so the pieces of a clipped building join without a seam.
-function extrudeRings( rings, minHeight, height ) {
+// brightness of the wall color at the ground relative to the fill color, used when the style
+// doesn't provide a base color
+const DEFAULT_BASE_FILL_SCALE = 0.85;
 
-	let vertexCount = 0;
-	for ( const { points, boundary } of rings ) {
+// distance in meters the walls that start at the ground extend below it, so a building placed
+// at the ground height of its center doesn't float on a slope
+const GROUND_BUFFER_HEIGHT = 10;
 
-		// walls use four vertices per edge, the cap one per point
-		vertexCount += points.length;
-		for ( let i = 0, l = points.length; i < l; i ++ ) {
-
-			if ( ! boundary[ i ] ) {
-
-				vertexCount += 4;
-
-			}
-
-		}
-
-	}
+// Indexed extrusion of the footprint rings between the two heights, with flat shaded walls, a
+// roof, and an underside when it starts above the ground. The rings hold 2d points in the
+// annotation's local frame, and walls along the tile boundary are skipped so the pieces of a
+// clipped building join without a seam. The vertices are colored so the walls fade from
+// "baseColor" at the bottom to "topColor" at the top.
+function extrudeRings( rings, minHeight, height, topColor, baseColor ) {
 
 	const contour = rings[ 0 ].points;
 	const holes = [];
@@ -52,13 +45,14 @@ function extrudeRings( rings, minHeight, height ) {
 	}
 
 	const faces = ShapeUtils.triangulateShape( contour, holes );
-	const position = new Float32Array( vertexCount * 3 );
-	const normal = new Float32Array( vertexCount * 3 );
+	const position = [];
+	const normal = [];
+	const color = [];
 	const index = [];
 
 	// wall normals point away from the solid, so the exterior winding sets their side
 	const flip = ShapeUtils.isClockWise( contour );
-	let v = 0;
+	const wallBottom = minHeight > 0 ? minHeight : - GROUND_BUFFER_HEIGHT;
 	for ( const { points, boundary } of rings ) {
 
 		for ( let i = 0, l = points.length; i < l; i ++ ) {
@@ -77,18 +71,16 @@ function extrudeRings( rings, minHeight, height ) {
 			const nx = ( flip ? - dy : dy ) / len;
 			const ny = ( flip ? dx : - dx ) / len;
 
-			position.set( [
-				p0.x, p0.y, minHeight,
-				p1.x, p1.y, minHeight,
+			const v = position.length / 3;
+			position.push(
+				p0.x, p0.y, wallBottom,
+				p1.x, p1.y, wallBottom,
 				p1.x, p1.y, height,
 				p0.x, p0.y, height,
-			], v * 3 );
-
-			for ( let j = 0; j < 4; j ++ ) {
-
-				normal.set( [ nx, ny, 0 ], ( v + j ) * 3 );
-
-			}
+			);
+			normal.push( nx, ny, 0, nx, ny, 0, nx, ny, 0, nx, ny, 0 );
+			addColor( baseColor, 2 );
+			addColor( topColor, 2 );
 
 			if ( flip ) {
 
@@ -100,61 +92,82 @@ function extrudeRings( rings, minHeight, height ) {
 
 			}
 
-			v += 4;
+		}
+
+	}
+
+	// the roof, and an underside when the extrusion starts above the ground
+	addCap( height, 1, topColor );
+	if ( minHeight > 0 ) {
+
+		addCap( minHeight, - 1, baseColor );
+
+	}
+
+	function addColor( vertexColor, count ) {
+
+		for ( let i = 0; i < count; i ++ ) {
+
+			color.push( vertexColor.r, vertexColor.g, vertexColor.b );
 
 		}
 
 	}
 
-	// cap
-	const capStart = v;
-	for ( const { points } of rings ) {
+	function addCap( z, normalZ, capColor ) {
 
-		for ( let i = 0, l = points.length; i < l; i ++ ) {
+		const capStart = position.length / 3;
+		for ( const { points } of rings ) {
 
-			position.set( [ points[ i ].x, points[ i ].y, height ], v * 3 );
-			normal.set( [ 0, 0, 1 ], v * 3 );
-			v ++;
+			for ( let i = 0, l = points.length; i < l; i ++ ) {
+
+				position.push( points[ i ].x, points[ i ].y, z );
+				normal.push( 0, 0, normalZ );
+				addColor( capColor, 1 );
+
+			}
 
 		}
 
-	}
+		// the triangulation indexes the contour and holes consecutively, matching the cap layout
+		for ( const [ a, b, c ] of faces ) {
 
-	// the triangulation indexes the contour and holes consecutively, matching the cap layout
-	for ( const [ a, b, c ] of faces ) {
+			const ax = position[ ( capStart + a ) * 3 ];
+			const ay = position[ ( capStart + a ) * 3 + 1 ];
+			const bx = position[ ( capStart + b ) * 3 ];
+			const by = position[ ( capStart + b ) * 3 + 1 ];
+			const cx = position[ ( capStart + c ) * 3 ];
+			const cy = position[ ( capStart + c ) * 3 + 1 ];
 
-		const ax = position[ ( capStart + a ) * 3 ];
-		const ay = position[ ( capStart + a ) * 3 + 1 ];
-		const bx = position[ ( capStart + b ) * 3 ];
-		const by = position[ ( capStart + b ) * 3 + 1 ];
-		const cx = position[ ( capStart + c ) * 3 ];
-		const cy = position[ ( capStart + c ) * 3 + 1 ];
+			// wind the triangles counter clockwise to face up and clockwise to face down
+			const counterClockwise = ( bx - ax ) * ( cy - ay ) - ( by - ay ) * ( cx - ax ) > 0;
+			if ( counterClockwise === ( normalZ > 0 ) ) {
 
-		// wind the cap triangles counter clockwise so they face up
-		if ( ( bx - ax ) * ( cy - ay ) - ( by - ay ) * ( cx - ax ) < 0 ) {
+				index.push( capStart + a, capStart + b, capStart + c );
 
-			index.push( capStart + a, capStart + c, capStart + b );
+			} else {
 
-		} else {
+				index.push( capStart + a, capStart + c, capStart + b );
 
-			index.push( capStart + a, capStart + b, capStart + c );
+			}
 
 		}
 
 	}
 
 	const geometry = new BufferGeometry();
-	geometry.setAttribute( 'position', new BufferAttribute( position, 3 ) );
-	geometry.setAttribute( 'normal', new BufferAttribute( normal, 3 ) );
+	geometry.setAttribute( 'position', new Float32BufferAttribute( position, 3 ) );
+	geometry.setAttribute( 'normal', new Float32BufferAttribute( normal, 3 ) );
+	geometry.setAttribute( 'color', new Float32BufferAttribute( color, 3 ) );
 	geometry.setIndex( index );
 	return geometry;
 
 }
 
 /**
- * Manages the extruded building meshes for polygon annotations, one mesh per polygon under
- * `group`. Each mesh carries its annotation in `userData.annotation` so raycast hits can be
- * traced back to the feature.
+ * Manages the extruded building meshes for polygon annotations, one `BatchedMesh` per vector
+ * tile under `group` with an instance per polygon. Each mesh lists its annotations by instance
+ * id in `userData.annotations` so raycast hits can be traced back to the feature.
  */
 export class MVTBuildings {
 
@@ -184,7 +197,7 @@ export class MVTBuildings {
 		if ( value !== this._colorMode ) {
 
 			this._colorMode = value;
-			this._meshes.forEach( ( mesh, item ) => this._applyColor( mesh, item ) );
+			this._instanceIds.forEach( ( instanceId, item ) => this._applyColor( item ) );
 
 		}
 
@@ -192,15 +205,14 @@ export class MVTBuildings {
 
 	/**
 	 * @param {Object} [options]
-	 * @param {MVTGetHeightCallback} [options.getHeight] - Height of the extrusion.
-	 * @param {MVTGetHeightCallback} [options.getMinHeight] - Base of the extrusion.
+	 * @param {MVTGetStyleCallback} [options.getStyle] - Per-feature style callback. The `height`,
+	 * `minHeight`, `fill` and `baseFill` fields are used.
 	 * @param {Material} [options.material] - Material shared by every building.
 	 */
 	constructor( options = {} ) {
 
 		const {
-			getHeight = () => 0,
-			getMinHeight = () => 0,
+			getStyle = () => null,
 			material = new MeshStandardMaterial(),
 		} = options;
 
@@ -210,8 +222,7 @@ export class MVTBuildings {
 		 */
 		this.group = new Group();
 
-		this.getHeight = getHeight;
-		this.getMinHeight = getMinHeight;
+		this.getStyle = getStyle;
 
 		/**
 		 * Material shared by every building.
@@ -221,11 +232,12 @@ export class MVTBuildings {
 
 		this._colorMode = ColorMode.NONE;
 
-		// Map<annotation, Mesh>
-		this._meshes = new Map();
+		// Map<tile key, BatchedMesh> and Map<annotation, instance id in its tile's mesh>
+		this._batches = new Map();
+		this._instanceIds = new Map();
 
-		// Map<hex, Material> tinted copies of the material used by the debug color modes
-		this._coloredMaterials = new Map();
+		// copy of the material that draws the vertex colors
+		this._vertexColorMaterial = null;
 
 		// Map<id, Set<annotation>> of the pieces of a building cut by tile boundaries, which share
 		// the lowest base height among them so they meet at the boundary. Polygons that lie
@@ -243,21 +255,23 @@ export class MVTBuildings {
 	 */
 	update( added, removed ) {
 
-		const { _meshes, _itemsById, group, getHeight, getMinHeight, material } = this;
+		const { _batches, _instanceIds, _itemsById, group, getStyle, material } = this;
 		const changedIds = new Set();
 
-		_meshes.forEach( ( mesh, item ) => {
+		_instanceIds.forEach( ( instanceId, item ) => {
 
 			if ( item.needsUpdate ) {
 
+				// a building is displayed once it has settled, since it starts below the terrain
 				item.needsUpdate = false;
+				_batches.get( item.tileKey ).setVisibleAt( instanceId, item.ready );
 				if ( item.onBoundary ) {
 
 					changedIds.add( item.id );
 
 				} else {
 
-					this._placeMesh( mesh, item, item.baseHeight );
+					this._placeInstance( item, item.baseHeight );
 
 				}
 
@@ -265,16 +279,19 @@ export class MVTBuildings {
 
 		} );
 
+		// the polygons of a tile are added and removed together, so its mesh is removed whole
 		for ( const item of removed ) {
 
-			const mesh = _meshes.get( item );
-			if ( mesh ) {
+			const batch = _batches.get( item.tileKey );
+			if ( batch ) {
 
-				group.remove( mesh );
-				mesh.geometry.dispose();
-				_meshes.delete( item );
+				group.remove( batch );
+				batch.dispose();
+				_batches.delete( item.tileKey );
 
 			}
+
+			_instanceIds.delete( item );
 
 			if ( item.onBoundary ) {
 
@@ -292,39 +309,113 @@ export class MVTBuildings {
 
 		}
 
+		// build the geometry of the added polygons per tile so each tile's mesh can be sized
+		const geometriesByTile = new Map();
 		for ( const item of added ) {
 
-			const { layer, properties } = item;
-			const geometry = extrudeRings( item.rings, getMinHeight( layer, properties ), getHeight( layer, properties ) );
-			const mesh = new Mesh( geometry, material );
-			mesh.matrixAutoUpdate = false;
-			mesh.userData.annotation = item;
-			item.needsUpdate = false;
+			const style = getStyle( item.layer, item.properties );
+			let height = DEFAULT_HEIGHT;
+			let minHeight = DEFAULT_MIN_HEIGHT;
+			let fill;
+			let baseFill;
+			if ( style ) {
 
-			if ( this._colorMode !== ColorMode.NONE ) {
-
-				this._applyColor( mesh, item );
+				height = style.height ?? height;
+				minHeight = style.minHeight ?? minHeight;
+				fill = style.fill;
+				baseFill = style.baseFill;
 
 			}
 
-			group.add( mesh );
-			this._placeMesh( mesh, item, item.baseHeight );
-			_meshes.set( item, mesh );
+			const topColor = _color.copy( material.color );
+			if ( fill !== undefined ) {
 
-			if ( item.onBoundary ) {
+				topColor.set( fill );
 
-				if ( ! _itemsById.has( item.id ) ) {
+			}
 
-					_itemsById.set( item.id, new Set() );
+			// the base color defaults to a darker shade of the fill color, scaled in sRGB
+			const baseColor = _baseColor;
+			if ( baseFill !== undefined ) {
+
+				baseColor.set( baseFill );
+
+			} else {
+
+				baseColor.copy( topColor ).convertLinearToSRGB().multiplyScalar( DEFAULT_BASE_FILL_SCALE ).convertSRGBToLinear();
+
+			}
+
+			// The base color is at the ground and fades to the fill color at the top, so a building
+			// that starts above the ground starts part of the way through the fade.
+			if ( minHeight > 0 && height > 0 ) {
+
+				baseColor.lerp( topColor, Math.min( minHeight / height, 1 ) );
+
+			}
+
+			if ( ! geometriesByTile.has( item.tileKey ) ) {
+
+				geometriesByTile.set( item.tileKey, new Map() );
+
+			}
+
+			geometriesByTile.get( item.tileKey ).set( item, extrudeRings( item.rings, minHeight, height, topColor, baseColor ) );
+
+		}
+
+		geometriesByTile.forEach( ( geometries, tileKey ) => {
+
+			let vertexCount = 0;
+			let indexCount = 0;
+			let origin = null;
+			geometries.forEach( ( geometry, item ) => {
+
+				vertexCount += geometry.attributes.position.count;
+				indexCount += geometry.index.count;
+				origin = origin || item.frame;
+
+			} );
+
+			// The mesh sits at the frame of one of its buildings and the instances are placed
+			// relative to it, since the instance matrices are stored as 32 bit floats.
+			const batch = new BatchedMesh( geometries.size, vertexCount, indexCount, this._getVertexColorMaterial() );
+			batch.sortObjects = false;
+			batch.matrixAutoUpdate = false;
+			batch.matrix.copy( origin );
+			batch.userData.matrixInverse = new Matrix4().copy( origin ).invert();
+			batch.userData.annotations = [];
+			group.add( batch );
+			batch.updateMatrixWorld( true );
+			_batches.set( tileKey, batch );
+
+			geometries.forEach( ( geometry, item ) => {
+
+				const instanceId = batch.addInstance( batch.addGeometry( geometry ) );
+				batch.userData.annotations[ instanceId ] = item;
+				batch.setVisibleAt( instanceId, item.ready );
+				_instanceIds.set( item, instanceId );
+				item.needsUpdate = false;
+
+				this._applyColor( item );
+				this._placeInstance( item, item.baseHeight );
+
+				if ( item.onBoundary ) {
+
+					if ( ! _itemsById.has( item.id ) ) {
+
+						_itemsById.set( item.id, new Set() );
+
+					}
+
+					_itemsById.get( item.id ).add( item );
+					changedIds.add( item.id );
 
 				}
 
-				_itemsById.get( item.id ).add( item );
-				changedIds.add( item.id );
+			} );
 
-			}
-
-		}
+		} );
 
 		changedIds.forEach( id => this._updatePieces( id ) );
 
@@ -336,16 +427,22 @@ export class MVTBuildings {
 	 */
 	dispose() {
 
-		this._meshes.forEach( mesh => {
+		this._batches.forEach( batch => {
 
-			this.group.remove( mesh );
-			mesh.geometry.dispose();
+			this.group.remove( batch );
+			batch.dispose();
 
 		} );
-		this._meshes.clear();
+		this._batches.clear();
+		this._instanceIds.clear();
 
-		this._coloredMaterials.forEach( material => material.dispose() );
-		this._coloredMaterials.clear();
+		if ( this._vertexColorMaterial !== null ) {
+
+			this._vertexColorMaterial.dispose();
+			this._vertexColorMaterial = null;
+
+		}
+
 		this.material.dispose();
 		this._itemsById.clear();
 
@@ -388,25 +485,48 @@ export class MVTBuildings {
 
 		for ( const group of groups ) {
 
+			// pieces that haven't settled yet take the height of the ones that have rather than
+			// pulling them down to the bare surface
 			let baseHeight = Infinity;
-			group.forEach( item => baseHeight = Math.min( baseHeight, item.baseHeight ) );
-			group.forEach( item => this._placeMesh( this._meshes.get( item ), item, baseHeight ) );
+			group.forEach( item => {
+
+				if ( item.ready ) {
+
+					baseHeight = Math.min( baseHeight, item.baseHeight );
+
+				}
+
+			} );
+
+			if ( baseHeight === Infinity ) {
+
+				baseHeight = 0;
+
+			}
+
+			group.forEach( item => this._placeInstance( item, baseHeight ) );
 
 		}
 
 	}
 
-	// the mesh sits at the surface frame raised to the base height
-	_placeMesh( mesh, item, baseHeight ) {
+	// the building sits at the surface frame raised to the base height
+	_placeInstance( item, baseHeight ) {
 
+		const batch = this._batches.get( item.tileKey );
 		_up.setFromMatrixColumn( item.frame, 2 );
 		_pos.setFromMatrixPosition( item.frame ).addScaledVector( _up, baseHeight );
-		mesh.matrix.copy( item.frame ).setPosition( _pos );
-		mesh.updateMatrixWorld( true );
+		_matrix.copy( item.frame ).setPosition( _pos ).premultiply( batch.userData.matrixInverse );
+		batch.setMatrixAt( this._instanceIds.get( item ), _matrix );
+
+		// the bounds are computed again from the moved instances when they're next needed
+		batch.boundingBox = null;
+		batch.boundingSphere = null;
 
 	}
 
-	_applyColor( mesh, item ) {
+	// the debug color modes tint the building, which is otherwise colored by its vertex colors
+	_applyColor( item ) {
 
 		switch ( this._colorMode ) {
 
@@ -423,22 +543,26 @@ export class MVTBuildings {
 				break;
 
 			default:
-				mesh.material = this.material;
-				return;
+				_color.set( 0xffffff );
 
 		}
 
-		const { _coloredMaterials } = this;
-		const hex = _color.getHex();
-		if ( ! _coloredMaterials.has( hex ) ) {
+		this._batches.get( item.tileKey ).setColorAt( this._instanceIds.get( item ), _color );
 
-			const material = this.material.clone();
-			material.color.setHex( hex );
-			_coloredMaterials.set( hex, material );
+	}
+
+	// copy of the material that draws the vertex colors, which hold the style's colors
+	_getVertexColorMaterial() {
+
+		if ( this._vertexColorMaterial === null ) {
+
+			this._vertexColorMaterial = this.material.clone();
+			this._vertexColorMaterial.vertexColors = true;
+			this._vertexColorMaterial.color.set( 0xffffff );
 
 		}
 
-		mesh.material = _coloredMaterials.get( hex );
+		return this._vertexColorMaterial;
 
 	}
 
