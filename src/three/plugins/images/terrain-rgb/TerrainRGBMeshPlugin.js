@@ -225,7 +225,6 @@ export class TerrainRGBMeshPlugin {
 		this._source = null;
 		this._gridCache = new GridCache( this );
 		this._tiling = null;
-		this._maxSourceLevel = - 1;
 
 	}
 
@@ -253,8 +252,6 @@ export class TerrainRGBMeshPlugin {
 		// to the overlay's resolution when its texture is applied so the overlay data displays at
 		// full fidelity.
 		const { url, tileDimension, maxZoom, overlay, applyOverlayTexture } = this;
-		this._maxSourceLevel = maxZoom;
-
 		let maxLevel = maxZoom;
 		if ( overlay && applyOverlayTexture ) {
 
@@ -314,7 +311,7 @@ export class TerrainRGBMeshPlugin {
 		const level = tile[ TILE_LEVEL ];
 
 		// find the source tile that this render tile reads a subview of
-		const sourceLevel = getSourceLevel( level, this._maxSourceLevel );
+		const sourceLevel = getSourceLevel( level, this.maxZoom );
 		const scale = 2 ** ( level - sourceLevel );
 		const sx = Math.floor( x / scale );
 		const sy = Math.floor( y / scale );
@@ -591,7 +588,7 @@ export class TerrainRGBMeshPlugin {
 		const { projection } = tiling;
 		const [ nx, ny ] = projection.fromCartographicToNormalized( lon, lat, _point );
 
-		for ( let level = this._maxSourceLevel; level >= 0; level -- ) {
+		for ( let level = this.maxZoom; level >= 0; level -- ) {
 
 			const [ x, y ] = tiling.getTileAtPoint( nx, ny, level, true );
 			const grid = this._gridCache.get( x, y, level );
@@ -1001,7 +998,7 @@ export class TerrainRGBMeshPlugin {
 	// fetched level inherit the ancestor texture url
 	getUrl( x, y, level ) {
 
-		const sourceLevel = getSourceLevel( level, this._maxSourceLevel );
+		const sourceLevel = getSourceLevel( level, this.maxZoom );
 		const scale = 2 ** ( level - sourceLevel );
 		return this._source.getUrl( Math.floor( x / scale ), Math.floor( y / scale ), sourceLevel );
 
