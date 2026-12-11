@@ -658,6 +658,7 @@ export class MVTAnnotationsPlugin {
 			}
 
 			// update all sub managers
+			hierarchy.loadSiblings = tiles.loadSiblings;
 			hierarchy.update();
 			processTileQueue.update();
 

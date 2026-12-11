@@ -134,6 +134,11 @@ export class MVTHierarchy extends EventDispatcher {
 		this.contentCache = null;
 		this._lastTime = - 1;
 
+		// When true every level between a displayed tile and a targeted tile below it loads as a
+		// full set of four. When false only the targeted tiles load, and a full set only loads
+		// below a tile that is targeted itself so its area isn't left partially covered.
+		this.loadSiblings = true;
+
 	}
 
 	update() {
@@ -154,7 +159,7 @@ export class MVTHierarchy extends EventDispatcher {
 		updateState( root );
 
 		// third pass: readiness of each tile, or of the replacement set below it
-		updateReady( root );
+		updateReady( root, false );
 
 		// fourth pass: resolve visibility, only swapping a tile for the set below once it is all ready
 		updateVisibility( root, false, false, false );
@@ -288,6 +293,13 @@ export class MVTHierarchy extends EventDispatcher {
 
 			}
 
+			// without "loadSiblings" the full set is only needed below a targeted tile
+			if ( ! scope.loadSiblings && ! targeted ) {
+
+				anyChildTargeted = false;
+
+			}
+
 			if ( anyChildTargeted && tile.childCount < 4 ) {
 
 				for ( let cy = 0; cy <= 1; cy ++ ) {
@@ -329,15 +341,24 @@ export class MVTHierarchy extends EventDispatcher {
 		// A tile with a wanted descendant is replaced by the set below it, so it is ready once all
 		// four children are. Otherwise it is ready once it is wanted and its own load has finished,
 		// failed tiles included so a set can display with missing content.
-		function updateReady( tile ) {
+		function updateReady( tile, ancestorTargeted ) {
 
 			const targeted = tile.target > 0 || tile.siblingForced;
 
 			// wanted after the show delay, and through the hide delay so content doesn't flash
 			tile.wanted = targeted ? tile.showTimer === TIMER_DURATION : tile.showTimer > 0;
 
+			// the tile is replaced by all four children, or without "loadSiblings" by just the
+			// children that are needed unless the tile or a tile above it is targeted
 			const { children } = tile;
-			let childrenReady = tile.childCount === 4;
+			const fullSetRequired = scope.loadSiblings || targeted || ancestorTargeted;
+			let childrenReady = true;
+			if ( fullSetRequired && tile.childCount < 4 ) {
+
+				childrenReady = false;
+
+			}
+
 			let descendantWanted = false;
 			let subtreeVisible = false;
 			for ( let i = 0, l = children.length; i < l; i ++ ) {
@@ -345,7 +366,14 @@ export class MVTHierarchy extends EventDispatcher {
 				const child = children[ i ];
 				if ( child !== null ) {
 
-					childrenReady = updateReady( child ) && childrenReady;
+					const childReady = updateReady( child, targeted || ancestorTargeted );
+					const childNeeded = fullSetRequired || child.target > 0 || child.descendantTargeted || child.wanted || child.descendantWanted;
+					if ( childNeeded && ! childReady ) {
+
+						childrenReady = false;
+
+					}
+
 					descendantWanted = descendantWanted || child.wanted || child.descendantWanted;
 					subtreeVisible = subtreeVisible || child.visible || child.subtreeVisible;
 
@@ -414,8 +442,10 @@ export class MVTHierarchy extends EventDispatcher {
 
 				}
 
-			} else if ( ancestorWanted ) {
+			} else if ( ancestorWanted || targeted || tile.descendantTargeted ) {
 
+				// a displayed tile also stays while it or the tiles below it are targeted and waiting
+				// out their show delay
 				setVisible = tile.visible;
 				childAncestorDisplayed = setVisible;
 
