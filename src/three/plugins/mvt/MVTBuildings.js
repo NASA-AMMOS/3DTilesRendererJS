@@ -19,8 +19,8 @@ const _color = /* @__PURE__ */ new Color();
 const DEFAULT_HEIGHT = 10;
 const DEFAULT_MIN_HEIGHT = 0;
 
-// Indexed extrusion of the footprint rings between the two heights, with flat shaded walls and a
-// top cap. The rings hold 2d points in the annotation's local frame, and walls along the tile
+// Indexed extrusion of the footprint rings between the two heights, with flat shaded walls, a
+// roof, and an underside when it starts above the ground. The rings hold 2d points in the annotation's local frame, and walls along the tile
 // boundary are skipped so the pieces of a clipped building join without a seam.
 function extrudeRings( rings, minHeight, height ) {
 
@@ -80,37 +80,49 @@ function extrudeRings( rings, minHeight, height ) {
 
 	}
 
-	// cap
-	const capStart = position.length / 3;
-	for ( const { points } of rings ) {
+	// the roof, and an underside when the extrusion starts above the ground
+	addCap( height, 1 );
+	if ( minHeight > 0 ) {
 
-		for ( let i = 0, l = points.length; i < l; i ++ ) {
-
-			position.push( points[ i ].x, points[ i ].y, height );
-			normal.push( 0, 0, 1 );
-
-		}
+		addCap( minHeight, - 1 );
 
 	}
 
-	// the triangulation indexes the contour and holes consecutively, matching the cap layout
-	for ( const [ a, b, c ] of faces ) {
+	function addCap( z, normalZ ) {
 
-		const ax = position[ ( capStart + a ) * 3 ];
-		const ay = position[ ( capStart + a ) * 3 + 1 ];
-		const bx = position[ ( capStart + b ) * 3 ];
-		const by = position[ ( capStart + b ) * 3 + 1 ];
-		const cx = position[ ( capStart + c ) * 3 ];
-		const cy = position[ ( capStart + c ) * 3 + 1 ];
+		const capStart = position.length / 3;
+		for ( const { points } of rings ) {
 
-		// wind the cap triangles counter clockwise so they face up
-		if ( ( bx - ax ) * ( cy - ay ) - ( by - ay ) * ( cx - ax ) < 0 ) {
+			for ( let i = 0, l = points.length; i < l; i ++ ) {
 
-			index.push( capStart + a, capStart + c, capStart + b );
+				position.push( points[ i ].x, points[ i ].y, z );
+				normal.push( 0, 0, normalZ );
 
-		} else {
+			}
 
-			index.push( capStart + a, capStart + b, capStart + c );
+		}
+
+		// the triangulation indexes the contour and holes consecutively, matching the cap layout
+		for ( const [ a, b, c ] of faces ) {
+
+			const ax = position[ ( capStart + a ) * 3 ];
+			const ay = position[ ( capStart + a ) * 3 + 1 ];
+			const bx = position[ ( capStart + b ) * 3 ];
+			const by = position[ ( capStart + b ) * 3 + 1 ];
+			const cx = position[ ( capStart + c ) * 3 ];
+			const cy = position[ ( capStart + c ) * 3 + 1 ];
+
+			// wind the triangles counter clockwise to face up and clockwise to face down
+			const counterClockwise = ( bx - ax ) * ( cy - ay ) - ( by - ay ) * ( cx - ax ) > 0;
+			if ( counterClockwise === ( normalZ > 0 ) ) {
+
+				index.push( capStart + a, capStart + b, capStart + c );
+
+			} else {
+
+				index.push( capStart + a, capStart + c, capStart + b );
+
+			}
 
 		}
 
