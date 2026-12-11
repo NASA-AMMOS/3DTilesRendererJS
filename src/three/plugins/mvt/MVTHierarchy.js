@@ -40,10 +40,10 @@ class MVTTile {
 		this.prefetch = 0;
 
 		// how long the tile has been wanted, which must reach TIMER_DURATION before it loads
-		this.loadDelay = 0;
+		this.loadTimer = 0;
 
 		// how much longer the tile stays wanted after its last target is removed
-		this.linger = 0;
+		this.hideTimer = 0;
 
 		// state resolved each update:
 		// - used: the tile is wanted or a tile below it is
@@ -183,15 +183,15 @@ export class MVTHierarchy extends EventDispatcher {
 			// keep the tile wanted for a short time after its last target is removed so it doesn't flash
 			if ( tile.target > 0 ) {
 
-				tile.linger = TIMER_DURATION;
+				tile.hideTimer = TIMER_DURATION;
 
 			} else {
 
-				tile.linger = Math.max( tile.linger - dt, 0 );
+				tile.hideTimer = Math.max( tile.hideTimer - dt, 0 );
 
 			}
 
-			let used = tile.linger > 0;
+			let used = tile.hideTimer > 0;
 			let subtreeExclusive = false;
 			const { children } = tile;
 			for ( let i = 0, l = children.length; i < l; i ++ ) {
@@ -216,22 +216,22 @@ export class MVTHierarchy extends EventDispatcher {
 		// wanted tile.
 		function updateLoading( tile, completesSet, ancestorWanted ) {
 
-			// a tile is wanted when it's targeted, lingering, or completing a set of four
-			const wanted = tile.linger > 0 || completesSet;
+			// a tile is wanted when it's targeted, waiting to hide, or completing a set of four
+			const wanted = tile.hideTimer > 0 || completesSet;
 			if ( wanted ) {
 
 				tile.used = true;
-				tile.loadDelay = Math.min( tile.loadDelay + dt, TIMER_DURATION );
+				tile.loadTimer = Math.min( tile.loadTimer + dt, TIMER_DURATION );
 
 			} else {
 
-				tile.loadDelay = 0;
+				tile.loadTimer = 0;
 
 			}
 
 			// load the tile once it has been wanted for long enough, or right away if it's prefetched,
 			// and release it once nothing wants it and it's no longer displayed
-			const shouldLoad = tile.loadDelay === TIMER_DURATION || tile.prefetch > 0;
+			const shouldLoad = tile.loadTimer === TIMER_DURATION || tile.prefetch > 0;
 			const shouldRelease = ! wanted && ! tile.visible && tile.prefetch === 0;
 			if ( shouldLoad && tile.loadingState === UNLOADED ) {
 
@@ -366,7 +366,7 @@ export class MVTHierarchy extends EventDispatcher {
 				if ( ! tile.ready ) {
 
 					setExclusive = tile.settled && ! tile.subtreeExclusive && ! ancestorExclusive;
-					setVisible = setExclusive || loaded && ( tile.visible || tile.linger > 0 );
+					setVisible = setExclusive || loaded && ( tile.visible || tile.hideTimer > 0 );
 
 				}
 
