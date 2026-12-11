@@ -49,8 +49,7 @@ const _sphere = /* @__PURE__ */ new Sphere();
 const _ray = /* @__PURE__ */ new Ray();
 const _invMatrix = /* @__PURE__ */ new Matrix4();
 const _hits = [];
-const _regionOrder = [];
-const _regionDistances = [];
+const _candidates = [];
 const _point = [ 0, 0 ];
 
 // shared scratch mesh filled with the displaced vertices of the region being raycast
@@ -72,9 +71,9 @@ function getRaycastMesh() {
 
 }
 
-function regionDistanceSort( a, b ) {
+function distanceSort( a, b ) {
 
-	return _regionDistances[ a ] - _regionDistances[ b ];
+	return a.distance - b.distance;
 
 }
 
@@ -456,25 +455,32 @@ export class TerrainRGBMeshPlugin {
 		const { boxes, skirtDepth } = mesh[ RAYCAST_BOUNDS ];
 		for ( let r = 0, l = boxes.length; r < l; r ++ ) {
 
-			_regionOrder[ r ] = r;
+			if ( r === _candidates.length ) {
+
+				_candidates.push( { region: 0, distance: 0 } );
+
+			}
+
+			const candidate = _candidates[ r ];
+			candidate.region = r;
 			if ( boxes[ r ].containsPoint( _ray.origin ) ) {
 
-				_regionDistances[ r ] = 0;
+				candidate.distance = 0;
 
 			} else if ( _ray.intersectBox( boxes[ r ], _pos ) !== null ) {
 
-				_regionDistances[ r ] = ray.origin.distanceTo( _pos.applyMatrix4( mesh.matrixWorld ) );
+				candidate.distance = ray.origin.distanceTo( _pos.applyMatrix4( mesh.matrixWorld ) );
 
 			} else {
 
-				_regionDistances[ r ] = Infinity;
+				candidate.distance = Infinity;
 
 			}
 
 		}
 
 		// check the closest regions first
-		_regionOrder.sort( regionDistanceSort );
+		_candidates.sort( distanceSort );
 
 		const raycastMesh = getRaycastMesh();
 		const position = raycastMesh.geometry.attributes.position;
@@ -485,11 +491,10 @@ export class TerrainRGBMeshPlugin {
 		const meshCols = MESH_SIZE + 1;
 		const regionCols = RAYCAST_REGION_SIZE + 1;
 		let closestHit = Infinity;
-		for ( let i = 0, l = _regionOrder.length; i < l; i ++ ) {
+		for ( let i = 0, l = _candidates.length; i < l; i ++ ) {
 
 			// the remaining regions are all missed or farther than the closest hit
-			const region = _regionOrder[ i ];
-			const distance = _regionDistances[ region ];
+			const { region, distance } = _candidates[ i ];
 			if ( distance === Infinity || firstHitOnly && distance > closestHit ) {
 
 				break;
