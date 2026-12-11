@@ -241,13 +241,11 @@ export class PointCloudEffectsPlugin {
 		this._adaptivePointSize = adaptivePointSize;
 		this._pointScale = pointScale;
 
-		// The active nodes texture of each octree, keyed by the octree's root, with the loaded tiles
-		// using it so it is released with the last of them. Rebuilt after any frame that changes
-		// the active tile set.
+		// The active nodes texture of each octree and the loaded tiles using it, keyed by the octree
+		// root. Rebuilt after any frame that changes the active tile set.
 		this._activeNodesTextures = new Map();
 
-		// The octree root of each adaptively sized material, and its own size settings so adaptive
-		// sizing can be switched off again.
+		// The octree root and original size settings of each adaptively sized material
 		this._adaptiveMaterials = new WeakMap();
 		this._activeSetDirty = false;
 		this._onUpdateAfter = () => {
@@ -534,10 +532,8 @@ export class PointCloudEffectsPlugin {
 
 	}
 
-	// Encode the active tiles of every octree into its texture. Each tree is walked from its root,
-	// stopping at inactive tiles: with additive refinement the tiles above an active one are active
-	// too. Tiles without content are walked through but not encoded, so the points around them keep
-	// their parent's size.
+	// Encode the active tiles of every octree into its texture. With additive refinement every tile
+	// above an active one is active, so each walk stops at the first inactive tile.
 	_updateActiveNodes() {
 
 		const { activeTiles } = this.tiles;

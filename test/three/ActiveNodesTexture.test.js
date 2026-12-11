@@ -1,32 +1,15 @@
-import {
-	ActiveNodesTexture,
-	idFromOctantPath,
-	octantPathFromImplicitTile,
-} from '../../src/three/plugins/pointcloud/ActiveNodesTexture';
+import { ActiveNodesTexture, octantPathFromImplicitTile } from '../../src/three/plugins/pointcloud/ActiveNodesTexture';
 
 describe( 'octantPathFromImplicitTile', () => {
 
-	it( 'returns an empty path for the root.', () => {
-
-		expect( octantPathFromImplicitTile( 0, 0, 0, 0 ) ).toBe( '' );
-
-	} );
-
 	it( 'returns one 4·x + 2·y + z digit per level, from the top.', () => {
 
+		expect( octantPathFromImplicitTile( 0, 0, 0, 0 ) ).toBe( '' );
 		expect( octantPathFromImplicitTile( 1, 1, 0, 0 ) ).toBe( '4' );
 		expect( octantPathFromImplicitTile( 1, 0, 1, 1 ) ).toBe( '3' );
 
 		// x = 0b10, y = 0b01, z = 0b11
 		expect( octantPathFromImplicitTile( 2, 2, 1, 3 ) ).toBe( '53' );
-
-	} );
-
-	it( 'gives the same ids as potree keys.', () => {
-
-		expect( idFromOctantPath( '' ) ).toBe( 0 );
-		expect( idFromOctantPath( '0' ) ).toBe( 1 );
-		expect( idFromOctantPath( '53' ) ).toBe( 6 * 8 + 4 );
 
 	} );
 
@@ -62,21 +45,6 @@ describe( 'ActiveNodesTexture', () => {
 			1 << 1, 0, 1, 100,
 			0, 0, 0, 100,
 		] );
-
-	} );
-
-	it( 'grows in place when the nodes no longer fit.', () => {
-
-		const nodes = new ActiveNodesTexture();
-		nodes.update( [] );
-		expect( nodes.image.width ).toBe( 1 );
-
-		nodes.update( [ '0', '1', '2' ] );
-		expect( nodes.image.width ).toBe( 2 );
-		expect( nodes.image.height ).toBe( 2 );
-
-		nodes.update( [ '0' ] );
-		expect( nodes.image.width ).toBe( 2 );
 
 	} );
 

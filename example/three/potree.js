@@ -19,9 +19,7 @@ const DATASETS = {
 	'heidentor': 'http://5.9.65.151/mschuetz/potree/resources/pointclouds/archpro/heidentor/cloud.js',
 	'retz': 'http://5.9.65.151/mschuetz/potree/resources/pointclouds/riegl/retz/cloud.js',
 	'vol total': `${ POTREE_POINTCLOUDS }vol_total/cloud.js`,
-
-	// the lion converted to an implicit ADD octree 3D Tiles tile set, loaded without the potree plugin
-	'lion 3d tiles implicit': 'https://jo-chemla.github.io/3dtiles-samples/lion_takanawa/implicit-octree/tileset.json',
+	'lion 3d tiles': 'https://jo-chemla.github.io/3dtiles-samples/lion_takanawa/implicit-octree/tileset.json',
 };
 
 let camera, perspectiveCamera, orthographicCamera, controls, scene, renderer, tiles, pointsPlugin;
@@ -202,19 +200,11 @@ function initTiles() {
 		edlRadius: params.edlRadius,
 	};
 
-	if ( isPotree ) {
+	// PotreePlugin is a PointCloudEffectsPlugin that also loads the potree format
+	pointsPlugin = isPotree ? new PotreePlugin( options ) : new PointCloudEffectsPlugin( options );
 
-		tiles = new TilesRenderer();
-		pointsPlugin = new PotreePlugin( { url, ...options } );
-
-	} else {
-
-		tiles = new TilesRenderer( url );
-		tiles.registerPlugin( new ImplicitTilingPlugin() );
-		pointsPlugin = new PointCloudEffectsPlugin( options );
-
-	}
-
+	tiles = new TilesRenderer( url );
+	tiles.registerPlugin( new ImplicitTilingPlugin() );
 	tiles.registerPlugin( pointsPlugin );
 	tiles.registerPlugin( new DebugTilesPlugin( { displayBoxBounds: params.displayBoxBounds } ) );
 	tiles.errorTarget = params.errorTarget;
