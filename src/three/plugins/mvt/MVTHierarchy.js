@@ -204,7 +204,9 @@ export class MVTHierarchy extends EventDispatcher {
 
 		}
 
-		// "completesSet" is set for the tiles of a full set of four, "ancestorWanted" below a wanted tile
+		// - completesSet: the parent needs all four of its children, so this tile is wanted even if
+		// it isn't targeted
+		// - ancestorWanted: a tile above this one is wanted
 		function updateLoading( tile, completesSet, ancestorWanted ) {
 
 			const wanted = tile.hideTimer > 0 || completesSet;
@@ -230,7 +232,9 @@ export class MVTHierarchy extends EventDispatcher {
 				const result = scope.loadTile( x, y, level );
 				if ( result instanceof Promise ) {
 
-					// the result is ignored if the tile has been unloaded or loaded again since
+					// The result is ignored if the tile has been unloaded or loaded again since. Unloading
+					// leaves "loadPromise" in place, so "loadingState" is what catches an unloaded tile,
+					// and "loadPromise" catches one that has started a newer load.
 					tile.loadPromise = result;
 					result
 						.then( res => {
@@ -350,7 +354,12 @@ export class MVTHierarchy extends EventDispatcher {
 				if ( ! tile.ready ) {
 
 					setExclusive = tile.settled && ! tile.subtreeExclusive && ! ancestorExclusive;
-					setVisible = setExclusive || loaded && ( tile.visible || tile.hideTimer > 0 );
+
+					// an exclusive tile is always displayed. Otherwise a loaded tile stays displayed if
+					// it already is, and is displayed if it's targeted itself.
+					const keepVisible = loaded && tile.visible;
+					const targetedAndLoaded = loaded && tile.hideTimer > 0;
+					setVisible = setExclusive || keepVisible || targetedAndLoaded;
 
 				}
 
