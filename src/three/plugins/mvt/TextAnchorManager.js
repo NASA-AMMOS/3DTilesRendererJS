@@ -198,6 +198,9 @@ export class TextAnchorManager {
 
 			const id = line.id;
 
+			// detach the line from its anchors so it can be added again
+			line.anchorPositions.forEach( anchorPosition => anchorPosition.ref = null );
+
 			_linesById.get( id ).delete( line );
 			this.lines.delete( line );
 			if ( _linesById.get( id ).size === 0 ) {
