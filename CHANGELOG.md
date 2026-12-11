@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
 - MVTAnnotationsPlugin: Vector tiles are parsed before they are displayed.
 - MVTAnnotationsPlugin: Vector tiles are displayed as soon as they load, and a tile stays displayed until the tiles replacing it are ready.
+- TerrainRGBMeshPlugin, TerrariumMeshPlugin: Every elevation level up to "maxZoom" is now fetched and each tile is displayed with a 64 x 64 mesh, showing more of the elevation detail. Raycasts only displace the parts of a mesh the ray can hit.
 
 ### Fixed
 - BatchedTilesPlugin: Fix the original tile geometry and materials not being disposed when "discardOriginalContent" is enabled.
