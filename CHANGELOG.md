@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Deprecate "getBytesUsed", "recalculateBytesUsed", and the plugin "calculateBytesUsed" function. Use "resourceTracker.getBytes" to read a tile's memory. Plugins must track their memory with "resourceTracker" instead.
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
 - TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
-- MVTAnnotationsPlugin: Displayed vector tiles no longer overlap. A tile is only replaced once the full set of tiles below it is ready, and stays displayed while its replacement loads.
+- MVTAnnotationsPlugin: Displayed vector tiles no longer overlap. A tile is only replaced once the tiles below it are ready, and stays displayed while its replacement loads. The vector tiles follow the "loadSiblings" option of the tiles renderer.
 - MVTAnnotationsPlugin: Vector tiles are parsed and settled before they are displayed, so annotations appear in place.
 
 ### Fixed
