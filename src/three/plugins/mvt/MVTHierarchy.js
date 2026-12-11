@@ -34,20 +34,30 @@ class MVTTile {
 		this.loadPromise = null;
 		this.visible = false;
 		this.target = 0;
-		this.showTimer = 0;
-		this.hideTimer = 0;
-
-		// set when a sibling in this tile's quad is targeted and the hierarchy is displaying
-		// complete sibling sets, forcing this tile to load and display along with it
-		this.siblingForced = false;
-
-		// the "force" keep-alive state recorded by the last visibility pass, consumed by the next
-		// state pass to keep timers and loads alive while an ancestor target loads
-		this.forced = false;
 
 		// ref count of callers that want this tile's content loaded ahead of it being displayed.
 		// Prefetched tiles load and stay resident but never display on their own.
 		this.prefetch = 0;
+
+		// time the tile has been wanted, it loads at TIMER_DURATION
+		this.loadTimer = 0;
+
+		// time the tile stays wanted after its last target is removed
+		this.hideTimer = 0;
+
+		// state set each update:
+		// - used: this tile or a tile below it is wanted
+		// - settled: loaded and able to replace other tiles
+		// - ready: this tile, or the used tiles below it, can replace other tiles
+		// - subtreeExclusive: a tile below it is exclusive
+		this.used = false;
+		this.hasUsedChildren = false;
+		this.settled = false;
+		this.ready = false;
+		this.subtreeExclusive = false;
+
+		// displayed tiles can overlap, exclusive tiles never do
+		this.exclusive = false;
 
 		this._key = null;
 		this._index = null;
@@ -130,15 +140,18 @@ export class MVTHierarchy extends EventDispatcher {
 		// null when the tile has none. "unloadTile" is called once the tile is no longer needed.
 		this.loadTile = null;
 		this.unloadTile = null;
+
+		// returns whether a loaded tile can replace other tiles
+		this.isTileReady = () => true;
 		this._lastTime = - 1;
 
-		// When true a targeted tile pulls in its full sibling set, and the set only displays once
-		// every sibling has loaded - replacing the parent tile entirely so it never displays for
-		// coverage.
-		this.loadSiblings = true;
+		// when true the tiles replacing a tile always load as a full set of four
+		this.loadSiblings = false;
 
 	}
 
+	// Tiles are displayed as soon as they load, so they can overlap. Exclusive tiles never overlap:
+	// a tile stays exclusive until the tiles replacing it are all ready.
 	update() {
 
 		const now = performance.now();
@@ -149,73 +162,69 @@ export class MVTHierarchy extends EventDispatcher {
 		const { root } = this;
 		const scope = this;
 
-		// first pass: advance timers, maintain sibling sets, and kick off loads so the visibility
-		// pass sees this frame's final loading state - including synchronous cache-hit loads
-		updateState( root );
-
-		// second pass: resolve visibility now that every load for the frame has been started
-		updateVisibility( root );
+		// find the used tiles, load them, then choose the tiles to display
+		updateUsed( root );
+		updateLoading( root, false, false );
+		updateVisibility( root, false, false );
 
 		_toPrune.forEach( tile => this._deleteTile( tile ) );
 		_toPrune.clear();
 
-		function updateState( tile ) {
+		function updateUsed( tile ) {
 
-			// whether this tile's content is wanted - targeted directly or pulled in as part of a
-			// displayed sibling set. The keep-alive "forced" state comes from the last visibility
-			// pass, keeping timers and loads alive for visible tiles covering a loading ancestor.
-			const targeted = tile.target > 0 || tile.siblingForced;
-			const forcedTarget = tile.visible && tile.forced;
+			// keep the tile wanted briefly after its last target is removed so it doesn't flash
+			if ( tile.target > 0 ) {
 
-			// increment / decrement timers for determining whether to hide / show content
-			if ( targeted || forcedTarget ) {
+				tile.hideTimer = TIMER_DURATION;
 
-				tile.showTimer += dt;
-				tile.showTimer = Math.min( tile.showTimer, TIMER_DURATION );
-				if ( tile.showTimer === TIMER_DURATION ) {
+			} else {
 
-					tile.hideTimer = 0;
+				tile.hideTimer = Math.max( tile.hideTimer - dt, 0 );
 
-				}
+			}
 
-			} else if ( tile.visible || tile.showTimer > 0 ) {
+			let used = tile.hideTimer > 0;
+			let subtreeExclusive = false;
+			const { children } = tile;
+			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
-				tile.hideTimer += dt;
-				tile.hideTimer = Math.min( tile.hideTimer, TIMER_DURATION );
-				if ( tile.hideTimer === TIMER_DURATION ) {
+				const child = children[ i ];
+				if ( child !== null ) {
 
-					tile.showTimer = 0;
-					tile.hideTimer = 0;
-
-					// Release the content lock; reset synchronously so the tile is in a clean
-					// state before any async callbacks can observe it. Prefetched tiles keep
-					// their content so it is ready when the tile is displayed again.
-					if ( tile.loadingState !== UNLOADED && tile.prefetch === 0 ) {
-
-						scope.unloadTile( tile.x, tile.y, tile.level );
-						tile.loadingState = UNLOADED;
-
-					}
+					updateUsed( child );
+					used = used || child.used;
+					subtreeExclusive = subtreeExclusive || child.exclusive || child.subtreeExclusive;
 
 				}
 
 			}
 
-			// Active after show delay; stays active through the hide delay so visible tiles don't flash
-			const isTargetTile = ( targeted ? tile.showTimer === TIMER_DURATION : tile.showTimer > 0 ) || forcedTarget;
+			tile.used = used;
+			tile.subtreeExclusive = subtreeExclusive;
 
-			// A tile held only by prefetch runs no timers, so once the last caller lets go there is
-			// nothing to wind down and the content is released here instead
-			if ( ! targeted && ! forcedTarget && tile.prefetch === 0 && tile.showTimer === 0 && tile.loadingState !== UNLOADED ) {
+		}
 
-				scope.unloadTile( tile.x, tile.y, tile.level );
-				tile.loadingState = UNLOADED;
+		// - completesSet: the parent needs all four of its children, so this tile is wanted even if
+		// it isn't targeted
+		// - ancestorWanted: a tile above this one is wanted
+		function updateLoading( tile, completesSet, ancestorWanted ) {
+
+			const wanted = tile.hideTimer > 0 || completesSet;
+			if ( wanted ) {
+
+				tile.used = true;
+				tile.loadTimer = Math.min( tile.loadTimer + dt, TIMER_DURATION );
+
+			} else {
+
+				tile.loadTimer = 0;
 
 			}
 
-			// Kick off load once the show timer commits to this tile, or immediately when the tile
-			// is prefetched so the content is ready before it is ever displayed
-			if ( ( isTargetTile || tile.prefetch > 0 ) && tile.loadingState === UNLOADED ) {
+			// prefetched tiles load right away, and tiles unload once they're unwanted and hidden
+			const shouldLoad = tile.loadTimer === TIMER_DURATION || tile.prefetch > 0;
+			const shouldRelease = ! wanted && ! tile.visible && tile.prefetch === 0;
+			if ( shouldLoad && tile.loadingState === UNLOADED ) {
 
 				tile.loadingState = LOADING;
 
@@ -223,7 +232,9 @@ export class MVTHierarchy extends EventDispatcher {
 				const result = scope.loadTile( x, y, level );
 				if ( result instanceof Promise ) {
 
-					// the result is ignored if the tile has been unloaded or loaded again since
+					// The result is ignored if the tile has been unloaded or loaded again since. Unloading
+					// leaves "loadPromise" in place, so "loadingState" is what catches an unloaded tile,
+					// and "loadPromise" catches one that has started a newer load.
 					tile.loadPromise = result;
 					result
 						.then( res => {
@@ -251,59 +262,35 @@ export class MVTHierarchy extends EventDispatcher {
 
 				}
 
+			} else if ( shouldRelease && tile.loadingState !== UNLOADED ) {
+
+				scope.unloadTile( tile.x, tile.y, tile.level );
+				tile.loadingState = UNLOADED;
+
 			}
 
-			// when loadSiblings is true, a targeted child ensures all four siblings exist and forces
-			// them to load so this tile never has to display for partial coverage
 			const { children } = tile;
-			if ( scope.loadSiblings ) {
+			let hasUsedChildren = false;
+			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
-				let anyChildTargeted = false;
-				for ( let i = 0, l = children.length; i < l; i ++ ) {
+				const child = children[ i ];
+				if ( child !== null && child.used ) {
 
-					const child = children[ i ];
-					if ( child !== null && child.target > 0 ) {
-
-						anyChildTargeted = true;
-
-					}
+					hasUsedChildren = true;
 
 				}
 
-				if ( anyChildTargeted && tile.childCount < 4 ) {
+			}
 
-					for ( let cy = 0; cy <= 1; cy ++ ) {
+			// tiles below a wanted tile load as a full set of four so none of its area is left empty
+			const completeChildSet = hasUsedChildren && ( scope.loadSiblings || wanted || ancestorWanted );
+			if ( completeChildSet && tile.childCount < 4 ) {
 
-						for ( let cx = 0; cx <= 1; cx ++ ) {
+				for ( let cy = 0; cy <= 1; cy ++ ) {
 
-							scope._ensureTile( 2 * tile.x + cx, 2 * tile.y + cy, tile.level + 1 );
+					for ( let cx = 0; cx <= 1; cx ++ ) {
 
-						}
-
-					}
-
-				}
-
-				for ( let i = 0, l = children.length; i < l; i ++ ) {
-
-					const child = children[ i ];
-					if ( child !== null ) {
-
-						child.siblingForced = anyChildTargeted;
-
-					}
-
-				}
-
-			} else {
-
-				// clear any stale forcing when the sibling traversal is disabled
-				for ( let i = 0, l = children.length; i < l; i ++ ) {
-
-					const child = children[ i ];
-					if ( child !== null ) {
-
-						child.siblingForced = false;
+						scope._ensureTile( 2 * tile.x + cx, 2 * tile.y + cy, tile.level + 1 );
 
 					}
 
@@ -311,120 +298,97 @@ export class MVTHierarchy extends EventDispatcher {
 
 			}
 
+			let usedChildrenReady = true;
 			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
 				const child = children[ i ];
 				if ( child !== null ) {
 
-					updateState( child );
+					updateLoading( child, completeChildSet, wanted || ancestorWanted );
+					if ( child.used && ! child.ready ) {
+
+						usedChildrenReady = false;
+
+					}
 
 				}
+
+			}
+
+			// a tile stays settled once it has been ready
+			const loaded = tile.loadingState === LOADED;
+			tile.settled = loaded && ( tile.settled || scope.isTileReady( tile.x, tile.y, tile.level ) );
+
+			// failed tiles count as ready so the rest of a set can display without them
+			tile.hasUsedChildren = hasUsedChildren;
+			if ( hasUsedChildren ) {
+
+				tile.ready = usedChildrenReady;
+
+			} else {
+
+				tile.ready = tile.settled || tile.loadingState === FAILED;
 
 			}
 
 		}
 
-		function updateVisibility( tile, force = false, siblingsReady = true ) {
+		// "ancestorExclusive" is set below an exclusive tile. "hold" is set below a wanted tile that
+		// isn't ready, so the tiles there stay as they are until it can replace them.
+		function updateVisibility( tile, ancestorExclusive, hold ) {
 
-			const targeted = tile.target > 0 || tile.siblingForced;
-			const forcedTarget = tile.visible && force;
-
-			// record the keep-alive state for the next frame's state pass
-			tile.forced = force;
-
-			// Active after show delay; stays active through the hide delay so visible tiles don't flash
-			const isTargetTile = ( targeted ? tile.showTimer === TIMER_DURATION : tile.showTimer > 0 ) || forcedTarget;
-
-			let setVisible = false;
-			if ( targeted || forcedTarget ) {
-
-				// the tile can only display once loaded and, when displaying sibling sets, once the
-				// whole set is ready so the quad swaps in together. Tiles forced to stay visible
-				// bypass the sibling gate so already-displayed content isn't hidden mid-transition.
-				if ( tile.loadingState === LOADED && ( siblingsReady || forcedTarget ) ) {
-
-					setVisible = true;
-					force = false;
-
-				} else if ( isTargetTile ) {
-
-					force = true;
-
-				}
-
-			}
-
-			// the sibling set below is ready to display once every sibling has finished loading -
-			// failed tiles count as ready and display as missing content
 			const { children } = tile;
-			let childSiblingsReady = true;
-			if ( scope.loadSiblings ) {
+			const loaded = tile.loadingState === LOADED;
+			let setExclusive = false;
+			let setVisible = false;
+			let childHold = hold;
 
-				for ( let i = 0, l = children.length; i < l; i ++ ) {
+			if ( hold ) {
 
-					const child = children[ i ];
-					if ( child === null || ( child.loadingState !== LOADED && child.loadingState !== FAILED ) ) {
+				setExclusive = tile.exclusive && ! ancestorExclusive;
+				setVisible = tile.visible;
 
-						childSiblingsReady = false;
+			} else if ( tile.hasUsedChildren ) {
 
-					}
+				// the tile stays displayed and exclusive until the used tiles below are all ready
+				if ( ! tile.ready ) {
+
+					setExclusive = tile.settled && ! tile.subtreeExclusive && ! ancestorExclusive;
+
+					// an exclusive tile is always displayed. Otherwise a loaded tile stays displayed if
+					// it already is, and is displayed if it's targeted itself.
+					const keepVisible = loaded && tile.visible;
+					const targetedAndLoaded = loaded && tile.hideTimer > 0;
+					setVisible = setExclusive || keepVisible || targetedAndLoaded;
 
 				}
 
+			} else if ( tile.used ) {
+
+				// the tile is displayed once loaded and exclusive once ready
+				setExclusive = tile.settled && ! ancestorExclusive;
+				setVisible = loaded;
+				childHold = ! tile.ready;
+
 			}
 
-			// showTimer > 0 keeps tiles with in-flight loads from being pruned mid-hysteresis
-			let tileRequired = tile.visible || targeted || tile.showTimer > 0 || tile.prefetch > 0;
-			let childrenNeedCoverage = false;
-
+			let tileRequired = tile.visible || tile.used || tile.prefetch > 0 || tile.loadingState !== UNLOADED;
 			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
 				const child = children[ i ];
 				if ( child !== null ) {
 
-					tileRequired = updateVisibility( child, force, childSiblingsReady ) || tileRequired;
-
-					// failed tiles can never display, so they don't require coverage when sibling
-					// sets are displayed - the quad shows with missing content instead
-					const childTargeted = child.target > 0 || child.siblingForced;
-					const childBlocked = scope.loadSiblings && child.loadingState === FAILED;
-					childrenNeedCoverage = childrenNeedCoverage || ( childTargeted && ! child.visible && ! childBlocked );
+					tileRequired = updateVisibility( child, ancestorExclusive || setExclusive, childHold ) || tileRequired;
 
 				}
 
 			}
 
-			if ( childrenNeedCoverage && tile.loadingState === LOADED ) {
+			// an exclusive tile is always displayed, so exclusive is removed before hiding and set after showing
+			if ( tile.exclusive && ! setExclusive ) {
 
-				setVisible = true;
-
-			}
-
-			// when the full sibling set below this tile is displayed the children replace this
-			// tile's content entirely, so it doesn't display even when targeted. Failed children
-			// count as displayed as long as at least one sibling is actually visible.
-			if ( scope.loadSiblings && setVisible && tile.childCount === 4 ) {
-
-				let allDisplayed = true;
-				let anyVisible = false;
-				for ( let i = 0, l = children.length; i < l; i ++ ) {
-
-					const child = children[ i ];
-					if ( ! child.visible && child.loadingState !== FAILED ) {
-
-						allDisplayed = false;
-
-					}
-
-					anyVisible = anyVisible || child.visible;
-
-				}
-
-				if ( allDisplayed && anyVisible ) {
-
-					setVisible = false;
-
-				}
+				tile.exclusive = false;
+				scope.dispatchEvent( { type: 'toggle-exclusive', exclusive: false, x: tile.x, y: tile.y, level: tile.level } );
 
 			}
 
@@ -439,6 +403,13 @@ export class MVTHierarchy extends EventDispatcher {
 					y: tile.y,
 					level: tile.level,
 				} );
+
+			}
+
+			if ( setExclusive && ! tile.exclusive ) {
+
+				tile.exclusive = true;
+				scope.dispatchEvent( { type: 'toggle-exclusive', exclusive: true, x: tile.x, y: tile.y, level: tile.level } );
 
 			}
 
