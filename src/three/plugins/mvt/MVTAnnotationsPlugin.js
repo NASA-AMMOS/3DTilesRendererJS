@@ -1013,6 +1013,18 @@ export class MVTAnnotationsPlugin {
 
 	}
 
+	// A building hit is on its tile's mesh, and its annotation is "object.userData.annotations"
+	// at the hit's "batchId". Settling samples the tile geometry only.
+	raycast( raycaster, intersects ) {
+
+		if ( raycaster !== this.settlingManager.raycaster ) {
+
+			raycaster.intersectObject( this.buildings.group, true, intersects );
+
+		}
+
+	}
+
 	async processTileModel( scene, tile ) {
 
 		const { tiles, overlay } = this;
