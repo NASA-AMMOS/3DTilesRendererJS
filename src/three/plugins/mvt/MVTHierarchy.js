@@ -39,16 +39,16 @@ class MVTTile {
 		// Prefetched tiles load and stay resident but never display on their own.
 		this.prefetch = 0;
 
-		// how long the tile has been wanted, which must reach TIMER_DURATION before it loads
+		// time the tile has been wanted, it loads at TIMER_DURATION
 		this.loadTimer = 0;
 
-		// how much longer the tile stays wanted after its last target is removed
+		// time the tile stays wanted after its last target is removed
 		this.hideTimer = 0;
 
-		// state resolved each update:
-		// - used: the tile is wanted or a tile below it is
-		// - settled: the tile has loaded and its content is ready to replace other tiles
-		// - ready: the tile, or the used tiles below that replace it, can replace other tiles
+		// state set each update:
+		// - used: this tile or a tile below it is wanted
+		// - settled: loaded and able to replace other tiles
+		// - ready: this tile, or the used tiles below it, can replace other tiles
 		// - subtreeExclusive: a tile below it is exclusive
 		this.used = false;
 		this.hasUsedChildren = false;
@@ -56,8 +56,7 @@ class MVTTile {
 		this.ready = false;
 		this.subtreeExclusive = false;
 
-		// A displayed tile is exclusive when no tile above or below it is. Tiles are displayed as
-		// soon as they load so they can overlap, while exclusive tiles never do.
+		// displayed tiles can overlap, exclusive tiles never do
 		this.exclusive = false;
 
 		this._key = null;
@@ -142,20 +141,17 @@ export class MVTHierarchy extends EventDispatcher {
 		this.loadTile = null;
 		this.unloadTile = null;
 
-		// Returns whether a loaded tile is ready to replace the tiles displayed above and below it.
-		// The tile itself is displayed as soon as it has loaded.
+		// returns whether a loaded tile can replace other tiles
 		this.isTileReady = () => true;
 		this._lastTime = - 1;
 
-		// When true the tiles replacing a tile always load as a full set of four. When false only
-		// the tiles that are used load.
+		// when true the tiles replacing a tile always load as a full set of four
 		this.loadSiblings = false;
 
 	}
 
-	// A tile is displayed as soon as it has loaded, so displayed tiles can overlap. Exclusive tiles
-	// never overlap: a tile stays exclusive until every used tile below it is ready and then they
-	// replace it together, and exclusive tiles stay until the tile replacing them is ready.
+	// Tiles are displayed as soon as they load, so they can overlap. Exclusive tiles never overlap:
+	// a tile stays exclusive until the tiles replacing it are all ready.
 	update() {
 
 		const now = performance.now();
@@ -166,13 +162,9 @@ export class MVTHierarchy extends EventDispatcher {
 		const { root } = this;
 		const scope = this;
 
-		// first pass: find the tiles that are targeted or have a targeted tile below them
+		// find the used tiles, load them, then choose the tiles to display
 		updateUsed( root );
-
-		// second pass: load the wanted tiles and find the tiles that are ready to replace others
 		updateLoading( root, false, false );
-
-		// third pass: choose the tiles to display
 		updateVisibility( root, false, false );
 
 		_toPrune.forEach( tile => this._deleteTile( tile ) );
@@ -180,7 +172,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 		function updateUsed( tile ) {
 
-			// keep the tile wanted for a short time after its last target is removed so it doesn't flash
+			// keep the tile wanted briefly after its last target is removed so it doesn't flash
 			if ( tile.target > 0 ) {
 
 				tile.hideTimer = TIMER_DURATION;
@@ -212,11 +204,9 @@ export class MVTHierarchy extends EventDispatcher {
 
 		}
 
-		// "completesSet" is set for the four tiles of a full set. "ancestorWanted" is set below a
-		// wanted tile.
+		// "completesSet" is set for the tiles of a full set of four, "ancestorWanted" below a wanted tile
 		function updateLoading( tile, completesSet, ancestorWanted ) {
 
-			// a tile is wanted when it's targeted, waiting to hide, or completing a set of four
 			const wanted = tile.hideTimer > 0 || completesSet;
 			if ( wanted ) {
 
@@ -229,8 +219,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 			}
 
-			// load the tile once it has been wanted for long enough, or right away if it's prefetched,
-			// and release it once nothing wants it and it's no longer displayed
+			// prefetched tiles load right away, and tiles unload once they're unwanted and hidden
 			const shouldLoad = tile.loadTimer === TIMER_DURATION || tile.prefetch > 0;
 			const shouldRelease = ! wanted && ! tile.visible && tile.prefetch === 0;
 			if ( shouldLoad && tile.loadingState === UNLOADED ) {
@@ -289,8 +278,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 			}
 
-			// The used tiles below replace this tile. They are completed to a full set of four when
-			// "loadSiblings" is set, or below a wanted tile so none of its area is left empty.
+			// tiles below a wanted tile load as a full set of four so none of its area is left empty
 			const completeChildSet = hasUsedChildren && ( scope.loadSiblings || wanted || ancestorWanted );
 			if ( completeChildSet && tile.childCount < 4 ) {
 
@@ -323,12 +311,11 @@ export class MVTHierarchy extends EventDispatcher {
 
 			}
 
-			// a tile stays settled once its content has been ready
+			// a tile stays settled once it has been ready
 			const loaded = tile.loadingState === LOADED;
 			tile.settled = loaded && ( tile.settled || scope.isTileReady( tile.x, tile.y, tile.level ) );
 
-			// a tile with used tiles below it is ready once they all are, otherwise once it has
-			// settled. Failed tiles count so the rest of a set can display without them.
+			// failed tiles count as ready so the rest of a set can display without them
 			tile.hasUsedChildren = hasUsedChildren;
 			if ( hasUsedChildren ) {
 
@@ -342,9 +329,8 @@ export class MVTHierarchy extends EventDispatcher {
 
 		}
 
-		// "ancestorExclusive" is set below an exclusive tile, so nothing below it is exclusive. "hold"
-		// is set below a wanted tile that isn't ready, so the tiles there stay until it can replace
-		// them.
+		// "ancestorExclusive" is set below an exclusive tile. "hold" is set below a wanted tile that
+		// isn't ready, so the tiles there stay as they are until it can replace them.
 		function updateVisibility( tile, ancestorExclusive, hold ) {
 
 			const { children } = tile;
@@ -360,9 +346,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 			} else if ( tile.hasUsedChildren ) {
 
-				// The tile is exclusive until the used tiles below are all ready and replace it, unless
-				// some of them already are exclusive. It's displayed as soon as it has loaded if it's
-				// targeted, and stays displayed until it is replaced.
+				// the tile stays displayed and exclusive until the used tiles below are all ready
 				if ( ! tile.ready ) {
 
 					setExclusive = tile.settled && ! tile.subtreeExclusive && ! ancestorExclusive;
@@ -372,7 +356,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 			} else if ( tile.used ) {
 
-				// the tile is displayed as soon as it has loaded and is exclusive once it's ready
+				// the tile is displayed once loaded and exclusive once ready
 				setExclusive = tile.settled && ! ancestorExclusive;
 				setVisible = loaded;
 				childHold = ! tile.ready;
@@ -391,8 +375,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 			}
 
-			// an exclusive tile is always displayed, so the exclusive state is removed before the tile
-			// is hidden and set after it is displayed
+			// an exclusive tile is always displayed, so exclusive is removed before hiding and set after showing
 			if ( tile.exclusive && ! setExclusive ) {
 
 				tile.exclusive = false;
