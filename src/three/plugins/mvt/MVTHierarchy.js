@@ -171,7 +171,7 @@ export class MVTHierarchy extends EventDispatcher {
 		// first pass: find the tiles that are targeted or have a targeted tile below them
 		updateUsed( root );
 
-		// second pass: load the wanted tiles and find the tiles that are ready to be displayed
+		// second pass: load the wanted tiles and find the tiles that are ready to replace others
 		updateLoading( root, false, false );
 
 		// third pass: choose the tiles to display
@@ -326,9 +326,8 @@ export class MVTHierarchy extends EventDispatcher {
 			}
 
 			// a tile stays settled once its content has been ready
-			const { x, y, level } = tile;
 			const loaded = tile.loadingState === LOADED;
-			tile.settled = loaded && ( tile.settled || scope.isTileReady( x, y, level ) );
+			tile.settled = loaded && ( tile.settled || scope.isTileReady( tile.x, tile.y, tile.level ) );
 
 			// a tile with used tiles below it is ready once they all are, otherwise once it has
 			// settled. Failed tiles count so the rest of a set can display without them.
