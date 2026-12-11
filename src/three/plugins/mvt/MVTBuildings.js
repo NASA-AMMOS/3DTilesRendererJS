@@ -20,12 +20,16 @@ const _baseColor = /* @__PURE__ */ new Color();
 const DEFAULT_HEIGHT = 10;
 const DEFAULT_MIN_HEIGHT = 0;
 
+// brightness of the wall color at the ground relative to the fill color, used when the style
+// doesn't provide a base color
+const DEFAULT_BASE_FILL_SCALE = 0.85;
+
 // Indexed extrusion of the footprint rings between the two heights, with flat shaded walls, a
 // roof, and an underside when it starts above the ground. The rings hold 2d points in the
 // annotation's local frame, and walls along the tile boundary are skipped so the pieces of a
-// clipped building join without a seam. When the colors are given the vertices are colored so
-// the walls fade from "baseColor" at the bottom to "topColor" at the top.
-function extrudeRings( rings, minHeight, height, topColor = null, baseColor = null ) {
+// clipped building join without a seam. The vertices are colored so the walls fade from
+// "baseColor" at the bottom to "topColor" at the top.
+function extrudeRings( rings, minHeight, height, topColor, baseColor ) {
 
 	const contour = rings[ 0 ].points;
 	const holes = [];
@@ -96,13 +100,9 @@ function extrudeRings( rings, minHeight, height, topColor = null, baseColor = nu
 
 	function addColor( vertexColor, count ) {
 
-		if ( vertexColor !== null ) {
+		for ( let i = 0; i < count; i ++ ) {
 
-			for ( let i = 0; i < count; i ++ ) {
-
-				color.push( vertexColor.r, vertexColor.g, vertexColor.b );
-
-			}
+			color.push( vertexColor.r, vertexColor.g, vertexColor.b );
 
 		}
 
@@ -152,12 +152,7 @@ function extrudeRings( rings, minHeight, height, topColor = null, baseColor = nu
 	const geometry = new BufferGeometry();
 	geometry.setAttribute( 'position', new Float32BufferAttribute( position, 3 ) );
 	geometry.setAttribute( 'normal', new Float32BufferAttribute( normal, 3 ) );
-	if ( color.length > 0 ) {
-
-		geometry.setAttribute( 'color', new Float32BufferAttribute( color, 3 ) );
-
-	}
-
+	geometry.setAttribute( 'color', new Float32BufferAttribute( color, 3 ) );
 	geometry.setIndex( index );
 	return geometry;
 
@@ -234,10 +229,10 @@ export class MVTBuildings {
 		// Map<annotation, Mesh>
 		this._meshes = new Map();
 
-		// Map<hex, Material> tinted copies of the material used by the fill colors and debug color modes
+		// Map<hex, Material> tinted copies of the material used by the debug color modes
 		this._coloredMaterials = new Map();
 
-		// copy of the material used by the buildings colored per vertex
+		// copy of the material that draws the vertex colors
 		this._vertexColorMaterial = null;
 
 		// Map<id, Set<annotation>> of the pieces of a building cut by tile boundaries, which share
@@ -306,33 +301,41 @@ export class MVTBuildings {
 			const style = getStyle( item.layer, item.properties );
 			let height = DEFAULT_HEIGHT;
 			let minHeight = DEFAULT_MIN_HEIGHT;
-			let topColor = null;
-			let baseColor = null;
+			let fill;
+			let baseFill;
 			if ( style ) {
 
 				height = style.height ?? height;
 				minHeight = style.minHeight ?? minHeight;
+				fill = style.fill;
+				baseFill = style.baseFill;
 
-				// Buildings with a base color are colored per vertex. The base color is at the ground
-				// and fades to the fill color at the top, so a building that starts above the ground
-				// starts part of the way through the fade.
-				if ( style.baseFill !== undefined ) {
+			}
 
-					topColor = _color.copy( material.color );
-					if ( style.fill !== undefined ) {
+			const topColor = _color.copy( material.color );
+			if ( fill !== undefined ) {
 
-						topColor.set( style.fill );
+				topColor.set( fill );
 
-					}
+			}
 
-					baseColor = _baseColor.set( style.baseFill );
-					if ( minHeight > 0 && height > 0 ) {
+			// the base color defaults to a darker shade of the fill color, scaled in sRGB
+			const baseColor = _baseColor;
+			if ( baseFill !== undefined ) {
 
-						baseColor.lerp( topColor, Math.min( minHeight / height, 1 ) );
+				baseColor.set( baseFill );
 
-					}
+			} else {
 
-				}
+				baseColor.copy( topColor ).convertLinearToSRGB().multiplyScalar( DEFAULT_BASE_FILL_SCALE ).convertSRGBToLinear();
+
+			}
+
+			// The base color is at the ground and fades to the fill color at the top, so a building
+			// that starts above the ground starts part of the way through the fade.
+			if ( minHeight > 0 && height > 0 ) {
+
+				baseColor.lerp( topColor, Math.min( minHeight / height, 1 ) );
 
 			}
 
@@ -483,36 +486,19 @@ export class MVTBuildings {
 				ColorManager.getColor( item.tileKey, _color );
 				break;
 
-			default: {
+			default:
 
-				// the vertex colors when the building has them, otherwise the style's fill color, or
-				// the shared material when it has none
-				const style = this.getStyle( item.layer, item.properties );
-				if ( mesh.geometry.hasAttribute( 'color' ) ) {
+				// the vertex colors, which hold the style's colors
+				if ( this._vertexColorMaterial === null ) {
 
-					if ( this._vertexColorMaterial === null ) {
-
-						this._vertexColorMaterial = this.material.clone();
-						this._vertexColorMaterial.vertexColors = true;
-						this._vertexColorMaterial.color.set( 0xffffff );
-
-					}
-
-					mesh.material = this._vertexColorMaterial;
-					return;
+					this._vertexColorMaterial = this.material.clone();
+					this._vertexColorMaterial.vertexColors = true;
+					this._vertexColorMaterial.color.set( 0xffffff );
 
 				}
 
-				if ( ! style || style.fill === undefined ) {
-
-					mesh.material = this.material;
-					return;
-
-				}
-
-				_color.set( style.fill );
-
-			}
+				mesh.material = this._vertexColorMaterial;
+				return;
 
 		}
 
