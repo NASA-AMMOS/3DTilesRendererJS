@@ -151,7 +151,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 		// When true the tiles replacing a tile always load as a full set of four. When false only
 		// the tiles that are used load.
-		this.loadSiblings = true;
+		this.loadSiblings = false;
 
 	}
 
