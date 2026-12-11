@@ -29,15 +29,13 @@ const OVERLAY_LEVEL = Symbol( 'OVERLAY_LEVEL' );
 // the raw measured elevation range of a tile, excluding height scale and padding
 const HEIGHT_RANGE = Symbol( 'HEIGHT_RANGE' );
 
-// The bounds of each raycast region of a mesh's surface before displacement and its raw elevation
-// range, used to derive the bounds of the displaced region when raycasting.
+// the bounds of each raycast region of a mesh
 const RAYCAST_BOUNDS = Symbol( 'RAYCAST_BOUNDS' );
 
 // mesh segments per tile
 const MESH_SIZE = 64;
 
-// Number of regions along each side that a mesh is split into for raycasting, so a raycast only
-// has to displace and check the regions the ray passes through.
+// number of regions per side a mesh is split into for raycasting
 const RAYCAST_SPLIT = 2;
 const RAYCAST_REGION_SIZE = MESH_SIZE / RAYCAST_SPLIT;
 
@@ -54,14 +52,13 @@ const _hits = [];
 const _candidates = [];
 const _point = [ 0, 0 ];
 
-// Shared scratch mesh the size of one raycast region, filled with the displaced vertices of the
-// region being raycast.
+// shared scratch mesh filled with the displaced vertices of the region being raycast
 let _raycastMesh = null;
 function getRaycastMesh() {
 
 	if ( _raycastMesh === null ) {
 
-		// the regions are culled by their own bounds so the geometry bounds are left unbounded
+		// the regions are culled by their own bounds
 		const geometry = new SkirtedPlaneGeometry( 1, 1, RAYCAST_REGION_SIZE, RAYCAST_REGION_SIZE );
 		geometry.boundingSphere = new Sphere( new Vector3(), Infinity );
 
@@ -450,7 +447,7 @@ export class TerrainRGBMeshPlugin {
 
 		}
 
-		// find the regions with displaced bounds the ray passes through
+		// find the regions the ray passes through
 		const { ray, firstHitOnly } = raycaster;
 		const heightScale = this._heightScale;
 		let count = 0;
@@ -463,7 +460,6 @@ export class TerrainRGBMeshPlugin {
 
 			}
 
-			// check the ray in the frame of the mesh
 			this._updateRaycastBounds( c, grid );
 			_invMatrix.copy( c.matrixWorld ).invert();
 			_ray.copy( ray ).applyMatrix4( _invMatrix );
@@ -527,7 +523,7 @@ export class TerrainRGBMeshPlugin {
 			const startCol = ( region % RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
 			const startRow = Math.floor( region / RAYCAST_SPLIT ) * RAYCAST_REGION_SIZE;
 
-			// displace the vertices of the region along the normals to match the gpu result
+			// displace the vertices along the normals to match the gpu result
 			for ( let row = 0; row < regionCols; row ++ ) {
 
 				for ( let col = 0; col < regionCols; col ++ ) {
@@ -818,7 +814,7 @@ export class TerrainRGBMeshPlugin {
 
 		}
 
-		// the bounds of each raycast region, generated on the first raycast
+		// filled on the first raycast
 		const boxes = [];
 		for ( let i = 0; i < RAYCAST_SPLIT * RAYCAST_SPLIT; i ++ ) {
 
@@ -833,8 +829,7 @@ export class TerrainRGBMeshPlugin {
 
 	}
 
-	// Updates the bounds of each raycast region of the mesh to enclose its displaced surface and
-	// skirts at the current height scale.
+	// bounds of each region's displaced surface and skirts at the current height scale
 	_updateRaycastBounds( mesh, grid ) {
 
 		const bounds = mesh[ RAYCAST_BOUNDS ];
