@@ -9,6 +9,7 @@ Babylon.js loader for B3DM (Batched 3D Model) tile content. Parses the B3DM bina
 structure and delegates embedded GLB loading to GLTFLoader.
 
 
+
 ### .scene
 
 ```js
@@ -16,6 +17,7 @@ scene: Scene
 ```
 
 The Babylon.js scene assets are loaded into.
+
 
 
 ### .adjustmentTransform
@@ -27,17 +29,28 @@ adjustmentTransform: Matrix
 Transform applied after loading to correct coordinate system orientation.
 
 
+
 ### .constructor
 
 ```js
-constructor( scene: Scene )
+constructor(
+	// The Babylon.js scene to load assets into.
+	scene: Scene
+)
 ```
 
 ### .parse
 
 ```js
-async parse( buffer: ArrayBuffer, url: string ): Promise<Object>
+async parse(
+	// The raw B3DM file data.
+	buffer: ArrayBuffer,
+
+	// URL used for resolving relative resources.
+	url: string
+): Promise<Object>
 ```
+
 
 
 ## GLTFLoader
@@ -48,6 +61,7 @@ Babylon.js loader for GLTF and GLB tile content. Loads a buffer into a Babylon.j
 and applies an optional adjustment transform for coordinate-system correction.
 
 
+
 ### .scene
 
 ```js
@@ -55,6 +69,7 @@ scene: Scene
 ```
 
 The Babylon.js scene assets are loaded into.
+
 
 
 ### .adjustmentTransform
@@ -66,21 +81,31 @@ adjustmentTransform: Matrix
 Transform applied after loading to correct coordinate system orientation.
 
 
+
 ### .constructor
 
 ```js
-constructor( scene: Scene )
+constructor(
+	// The Babylon.js scene to load assets into.
+	scene: Scene
+)
 ```
 
 ### .parse
 
 ```js
 async parse(
+	// The raw GLTF or GLB file data.
 	buffer: ArrayBuffer,
+
+	// URL used for resolving relative resources.
 	url: string,
+
+	// File extension, either `'gltf'` or `'glb'`.
 	extension: string
 ): Promise<{scene: TransformNode, container: AssetContainer, metadata: (Object|null)}>
 ```
+
 
 
 ## TilesRenderer
@@ -94,6 +119,7 @@ defined by TilesRendererBase via Babylon.js Observables.
 > [!WARNING]
 > Left-handed coordinate systems are not currently supported.
 
+
 ### .scene
 
 ```js
@@ -101,6 +127,7 @@ scene: Scene
 ```
 
 The Babylon.js scene tiles are rendered into.
+
 
 
 ### .group
@@ -112,6 +139,7 @@ group: TransformNode
 Root node that all loaded tile scenes are parented to.
 
 
+
 ### .checkCollisions
 
 ```js
@@ -121,10 +149,17 @@ checkCollisions: boolean
 Whether to enable collision checking on loaded tile meshes.
 
 
+
 ### .constructor
 
 ```js
-constructor( url: string, scene: Scene )
+constructor(
+	// URL of the root tileset JSON.
+	url: string,
+
+	// The Babylon.js scene to render tiles into.
+	scene: Scene
+)
 ```
 
 ### .dispose
@@ -134,4 +169,5 @@ dispose(): void
 ```
 
 Disposes the renderer, releasing all loaded tile content and the root transform node.
+
 

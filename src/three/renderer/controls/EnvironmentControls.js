@@ -994,6 +994,9 @@ export class EnvironmentControls extends EventDispatcher {
 			autoAdjustCameraRotation,
 		} = this;
 
+		// floating point error in the camera rotation otherwise grows each frame as it's composed into
+		// and decomposed from the camera matrix, skewing the camera
+		camera.quaternion.normalize();
 		camera.updateMatrixWorld();
 
 		// set the "up" vector immediately so it's available in the following functions

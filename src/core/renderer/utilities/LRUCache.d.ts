@@ -1,4 +1,9 @@
+import { ResourceTracker } from './ResourceTracker.js';
+
 export class LRUCache {
+
+	readonly resourceTracker: ResourceTracker;
+	readonly cachedBytes: number;
 
 	minSize: number;
 	maxSize: number;
@@ -16,7 +21,9 @@ export class LRUCache {
 	add( item: any, removeCb: ( item: any ) => void ): boolean;
 	remove( item: any ): boolean;
 
+	/** @deprecated Use `resourceTracker.getBytes` instead. */
 	getMemoryUsage( item: any ): number;
+	/** @deprecated Track memory with `resourceTracker` instead. */
 	setMemoryUsage( item: any, bytes: number ): void;
 
 	setLoaded( item: any, value: boolean ): void;

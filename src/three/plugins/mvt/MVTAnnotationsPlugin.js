@@ -372,13 +372,13 @@ export class MVTAnnotationsPlugin {
 	 */
 	get maxParseTimeMs() {
 
-		return this.toggleTileQueue.maxUpdateTimeMs;
+		return this.parseTileQueue.maxUpdateTimeMs;
 
 	}
 
 	set maxParseTimeMs( v ) {
 
-		this.toggleTileQueue.maxUpdateTimeMs = v;
+		this.parseTileQueue.maxUpdateTimeMs = v;
 
 	}
 
@@ -518,7 +518,10 @@ export class MVTAnnotationsPlugin {
 		this.tileLoadState = new Map();
 		this.vectorTileInfo = new Map();
 
-		this.toggleTileQueue = new DeadlineTaskQueue();
+		// Parsed content per loaded vector tile, keyed like the hierarchy tiles. A tile only reports
+		// loaded to the hierarchy once its annotations are parsed so tiles swap in ready to display.
+		this._tileContent = new Map();
+		this.parseTileQueue = new DeadlineTaskQueue();
 
 		// debug overlays
 		this.debug = {
@@ -549,10 +552,9 @@ export class MVTAnnotationsPlugin {
 			debug,
 			hierarchy,
 			settlingManager,
-			contentCache,
 			pointManager,
 			anchorManager,
-			toggleTileQueue,
+			parseTileQueue,
 		} = this;
 
 		// init debug
@@ -565,7 +567,9 @@ export class MVTAnnotationsPlugin {
 		settlingManager.occupancy = occupancy;
 		settlingManager.tiles = tiles;
 
-		hierarchy.contentCache = contentCache;
+		// the hierarchy loads through the plugin so processing counts toward a tile being loaded
+		hierarchy.loadTile = ( x, y, level ) => this._loadVectorTile( x, y, level );
+		hierarchy.unloadTile = ( x, y, level ) => this._unloadVectorTile( x, y, level );
 
 		// ensure the overlay is initialized
 		overlay.init();
@@ -589,8 +593,9 @@ export class MVTAnnotationsPlugin {
 		// a simple comparison cascade rather than a packed value.
 		occupancy.sortValueCallback = item => {
 
-			// currently visible items are prioritized first
-			const visible = occupancy.visible.has( item ) ? 0 : 1;
+			// Items that are or are about to be displayed are prioritized first. The displayed set
+			// alone can't be used since it trails the placement result by the show and hide delays.
+			const visible = occupancy.isVisible( item ) ? 0 : 1;
 
 			// user-provided rank
 			const rank = Math.min( Math.max( Math.floor( this.driver.getAnnotationRank( item ) ), 0 ), MAX_ANNOTATION_RANK );
@@ -651,7 +656,7 @@ export class MVTAnnotationsPlugin {
 
 			// update all sub managers
 			hierarchy.update();
-			toggleTileQueue.update();
+			parseTileQueue.update();
 
 			// point annotations
 			pointManager.update();
@@ -729,7 +734,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || toggleTileQueue.hasPendingWork ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
@@ -742,7 +747,7 @@ export class MVTAnnotationsPlugin {
 						// be done.
 						occupancy.needsUpdate = occupancy.needsUpdate || settlingManager.hasPendingWork;
 
-						toggleTileQueue.update( deadline.timeRemaining() * 0.9 );
+						parseTileQueue.update( deadline.timeRemaining() * 0.9 );
 						settlingManager.update( deadline.timeRemaining() * 0.9 );
 						occupancy.update( deadline.timeRemaining() * 0.9 );
 
@@ -760,20 +765,20 @@ export class MVTAnnotationsPlugin {
 
 		};
 
-		// queue the tile so the parsing is amortized rather than landing in the frame that toggled it
+		// the content is parsed before the hierarchy displays it, so toggling only registers or
+		// unregisters the annotations
 		this._onVectorTileToggle = ( { x, y, level, visible } ) => {
 
 			tiles.dispatchEvent( { type: 'needs-update' } );
 
-			// "vectorTileInfo" holds the applied state
 			const key = `${ x }_${ y }_${ level }`;
-			if ( visible === this.vectorTileInfo.has( key ) ) {
+			if ( visible ) {
 
-				toggleTileQueue.delete( key );
+				this._showVectorTile( key );
 
 			} else {
 
-				toggleTileQueue.add( key, { x, y, level, visible } );
+				this._hideVectorTile( key );
 
 			}
 
@@ -790,132 +795,59 @@ export class MVTAnnotationsPlugin {
 
 		};
 
-		toggleTileQueue.callback = function* ( { x, y, level, visible }, isDeadlineComplete ) {
+		// parse a loaded tile's features over multiple frames before the tile is reported loaded
+		parseTileQueue.callback = function* ( { x, y, level, vectorTile, info, resolve }, isDeadlineComplete ) {
 
-			const {
-				contentCache,
-				driver,
-				vectorTileInfo,
-				settlingManager,
-				anchorManager,
-				pointManager,
-				_filterAnnotation,
-				_measureChar,
-			} = this;
+			const { _filterAnnotation } = this;
+			const { tiling } = overlay;
 
-			const key = `${ x }_${ y }_${ level }`;
-			if ( visible ) {
+			// parse the annotations one feature at a time so each is only decoded once
+			const annotations = [];
+			const tileBounds = tiling.getTileBounds( x, y, level, true, false );
+			const range = tiling.getTileBounds( x, y, level, false, false );
+			for ( const layerName in vectorTile.layers ) {
 
-				const { tiling } = overlay;
-				const vectorTile = contentCache.get( x, y, level );
+				const layer = vectorTile.layers[ layerName ];
+				for ( let i = 0; i < layer.length; i ++ ) {
 
-				if ( ! vectorTile ) {
+					// pause between features once the time budget is spent
+					if ( isDeadlineComplete() ) {
 
-					vectorTileInfo.set( key, { annotations: [] } );
-					return;
-
-				}
-
-				// parse the annotations one feature at a time so each is only decoded once
-				const annotations = [];
-				const tileBounds = tiling.getTileBounds( x, y, level, true, false );
-				const range = tiling.getTileBounds( x, y, level, false, false );
-				for ( const layerName in vectorTile.layers ) {
-
-					const layer = vectorTile.layers[ layerName ];
-					for ( let i = 0; i < layer.length; i ++ ) {
-
-						// pause between features once the time budget is spent
-						if ( isDeadlineComplete() ) {
-
-							yield;
-
-						}
-
-						const feature = layer.feature( i );
-						const { type } = feature;
-						if ( type !== 1 && type !== 2 ) {
-
-							continue;
-
-						}
-
-						if ( ! _filterAnnotation( layerName, feature.properties, type ) ) {
-
-							continue;
-
-						}
-
-						if ( type === 1 ) {
-
-							parsePointFeature( feature, layerName, level, tileBounds, tiling, annotations );
-
-						} else {
-
-							parseLineFeature( feature, layerName, level, tileBounds, range, tiling, tiles.ellipsoid, annotations );
-
-						}
+						yield;
 
 					}
 
-				}
+					const feature = layer.feature( i );
+					const { type } = feature;
+					if ( type !== 1 && type !== 2 ) {
 
-				// registration runs uninterrupted so a cancellation can't strand partially
-				// registered annotations
-				const lines = [];
-				for ( const ann of annotations ) {
+						continue;
 
-					ann.horizonCutoff = this._horizonCutoff;
+					}
 
-					if ( ann instanceof LineAnnotation ) {
+					if ( ! _filterAnnotation( layerName, feature.properties, type ) ) {
 
-						lines.push( ann );
-						settlingManager.register( ann );
-						ann.enabled = driver.isAnnotationEnabled( ann.layer, ann.properties, 2 );
-						ann.text = driver.getText( ann.properties );
-						ann.updateCharacterWidthCache( _measureChar );
+						continue;
+
+					}
+
+					if ( type === 1 ) {
+
+						parsePointFeature( feature, layerName, level, tileBounds, tiling, annotations );
 
 					} else {
 
-						pointManager.add( ann );
-						ann.enabled = driver.isAnnotationEnabled( ann.layer, ann.properties, 1 );
+						parseLineFeature( feature, layerName, level, tileBounds, range, tiling, tiles.ellipsoid, annotations );
 
 					}
 
 				}
-
-				// add the anchors
-				anchorManager.addLines( lines );
-
-				// this MUST happen last with no yields after - the toggle queue cancellation logic
-				// reads this key to tell whether the tile has been fully applied.
-				vectorTileInfo.set( key, { annotations } );
-
-			} else {
-
-				const { annotations } = vectorTileInfo.get( key );
-				vectorTileInfo.delete( key );
-
-				const lines = [];
-				for ( const item of annotations ) {
-
-					if ( item instanceof LineAnnotation ) {
-
-						lines.push( item );
-						settlingManager.unregister( item );
-
-					} else {
-
-						pointManager.delete( item );
-
-					}
-
-				}
-
-				// remove the anchors
-				anchorManager.deleteLines( lines );
 
 			}
+
+			info.annotations = annotations;
+			resolve( info );
+			tiles.dispatchEvent( { type: 'needs-update' } );
 
 		}.bind( this );
 
@@ -943,7 +875,7 @@ export class MVTAnnotationsPlugin {
 
 	dispose() {
 
-		const { debug, tiles, hierarchy, driver, settlingManager, toggleTileQueue, tileLoadState } = this;
+		const { debug, tiles, hierarchy, driver, settlingManager, parseTileQueue, tileLoadState } = this;
 		debug.occupancy.dispose();
 		debug.paths.dispose();
 
@@ -969,7 +901,8 @@ export class MVTAnnotationsPlugin {
 
 		} );
 
-		toggleTileQueue.clear();
+		parseTileQueue.clear();
+		this._tileContent.clear();
 
 		// cancel any pending idle callback so it can't run against the disposed plugin
 		if ( this._idleCallbackHandle !== - 1 ) {
@@ -1023,7 +956,8 @@ export class MVTAnnotationsPlugin {
 		}
 
 		// TODO: why are we passing range vs region here?
-		scene.updateMatrixWorld();
+		// tile scenes have "matrixAutoUpdate" disabled so force the update
+		scene.updateMatrixWorld( true );
 		const meshes = collectMeshes( scene );
 		const { range } = getMeshesCartographicRange( meshes, tiles.surface, _matrix, overlay.projection );
 
@@ -1037,6 +971,139 @@ export class MVTAnnotationsPlugin {
 	}
 
 	//
+
+	// Lock the vector tile content and process it, resolving once the annotations are parsed so the
+	// hierarchy only displays tiles that are ready.
+	_loadVectorTile( x, y, level ) {
+
+		const { contentCache, _tileContent, parseTileQueue } = this;
+		const key = `${ x }_${ y }_${ level }`;
+		const info = { annotations: null };
+		_tileContent.set( key, info );
+
+		const process = vectorTile => {
+
+			// The tile was unloaded while downloading. The download is only aborted if nothing else,
+			// such as the overlay, holds the same tile in the shared cache, so it can still arrive.
+			if ( _tileContent.get( key ) !== info ) {
+
+				return null;
+
+			}
+
+			if ( vectorTile ) {
+
+				// resolves once the tile has been parsed
+				return new Promise( resolve => {
+
+					parseTileQueue.add( key, { x, y, level, vectorTile, info, resolve } );
+
+				} );
+
+			} else {
+
+				info.annotations = [];
+				return info;
+
+			}
+
+		};
+
+		const result = contentCache.lock( x, y, level );
+		if ( result instanceof Promise ) {
+
+			return result.then( process );
+
+		} else if ( result === null ) {
+
+			_tileContent.delete( key );
+			return null;
+
+		} else {
+
+			return process( result );
+
+		}
+
+	}
+
+	_unloadVectorTile( x, y, level ) {
+
+		const { contentCache, _tileContent, parseTileQueue } = this;
+		const key = `${ x }_${ y }_${ level }`;
+		_tileContent.delete( key );
+		parseTileQueue.delete( key );
+
+		contentCache.release( x, y, level );
+
+	}
+
+	// register the processed annotations of a displayed vector tile
+	_showVectorTile( key ) {
+
+		const {
+			driver,
+			vectorTileInfo,
+			settlingManager,
+			anchorManager,
+			pointManager,
+			_tileContent,
+			_measureChar,
+		} = this;
+
+		const { annotations } = _tileContent.get( key );
+		const lines = [];
+		for ( const ann of annotations ) {
+
+			ann.horizonCutoff = this._horizonCutoff;
+
+			if ( ann instanceof LineAnnotation ) {
+
+				lines.push( ann );
+				settlingManager.register( ann );
+				ann.enabled = driver.isAnnotationEnabled( ann.layer, ann.properties, 2 );
+				ann.text = driver.getText( ann.properties );
+				ann.updateCharacterWidthCache( _measureChar );
+
+			} else {
+
+				pointManager.add( ann );
+				ann.enabled = driver.isAnnotationEnabled( ann.layer, ann.properties, 1 );
+
+			}
+
+		}
+
+		anchorManager.addLines( lines );
+		vectorTileInfo.set( key, { annotations } );
+
+	}
+
+	_hideVectorTile( key ) {
+
+		const { vectorTileInfo, settlingManager, anchorManager, pointManager } = this;
+		const { annotations } = vectorTileInfo.get( key );
+		vectorTileInfo.delete( key );
+
+		const lines = [];
+		for ( const item of annotations ) {
+
+			if ( item instanceof LineAnnotation ) {
+
+				lines.push( item );
+				settlingManager.unregister( item );
+
+			} else {
+
+				pointManager.delete( item );
+
+			}
+
+		}
+
+		anchorManager.deleteLines( lines );
+
+	}
 
 	// Derive the tile's range from its region bounding volume so the vector tiles start loading
 	// when the tile content download starts, before any geometry is available.

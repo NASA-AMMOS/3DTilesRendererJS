@@ -803,7 +803,7 @@ export class TerrainRGBMeshPlugin {
 
 	}
 
-	getTileset() {
+	async getTileset() {
 
 		const { tiles, _tiling: tiling } = this;
 		const minLevel = tiling.minLevel;
@@ -841,7 +841,7 @@ export class TerrainRGBMeshPlugin {
 			},
 		};
 
-		tiles.preprocessTileset( tileset, '' );
+		await tiles.preprocessTileset( tileset, '' );
 		return tileset;
 
 	}
