@@ -46,12 +46,10 @@ class MVTTile {
 		this.linger = 0;
 
 		// state resolved each update:
-		// - wanted: the tile is targeted, lingering, or completing a set of four
 		// - used: the tile is wanted or a tile below it is
 		// - settled: the tile has loaded and its content is ready to replace other tiles
 		// - ready: the tile, or the used tiles below that replace it, can replace other tiles
 		// - subtreeExclusive: a tile below it is exclusive
-		this.wanted = false;
 		this.used = false;
 		this.hasUsedChildren = false;
 		this.settled = false;
@@ -218,8 +216,8 @@ export class MVTHierarchy extends EventDispatcher {
 		// wanted tile.
 		function updateLoading( tile, completesSet, ancestorWanted ) {
 
+			// a tile is wanted when it's targeted, lingering, or completing a set of four
 			const wanted = tile.linger > 0 || completesSet;
-			tile.wanted = wanted;
 			if ( wanted ) {
 
 				tile.used = true;
@@ -372,7 +370,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 				}
 
-			} else if ( tile.wanted ) {
+			} else if ( tile.used ) {
 
 				// the tile is displayed as soon as it has loaded and is exclusive once it's ready
 				setExclusive = tile.settled && ! ancestorExclusive;
