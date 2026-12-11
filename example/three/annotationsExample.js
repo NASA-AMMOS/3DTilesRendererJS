@@ -44,7 +44,7 @@ const params = {
 	displayPaths: true,
 	horizonCutoff: 0.1,
 	errorFalloff: 0,
-	loadAncestors: true,
+	loadAncestors: false,
 	terrainRGB: false,
 
 	occupancyGrid: false,
