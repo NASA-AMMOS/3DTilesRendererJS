@@ -1,4 +1,4 @@
-import { MathUtils, Matrix4, Vector2, Vector3 } from 'three';
+import { MathUtils, Matrix4, ShapeUtils, Vector2, Vector3 } from 'three';
 
 // longitude step used to sample the east direction of the local frame
 const EAST_SAMPLE_DELTA = 1e-6;
@@ -14,20 +14,6 @@ const _north = /* @__PURE__ */ new Vector3();
 const _up = /* @__PURE__ */ new Vector3();
 const _pos = /* @__PURE__ */ new Vector3();
 const _invFrame = /* @__PURE__ */ new Matrix4();
-
-// shoelace area of a ring in tile space, the sign giving the winding
-function signedArea( ring ) {
-
-	let area = 0;
-	for ( let i = 0, l = ring.length, j = l - 1; i < l; j = i ++ ) {
-
-		area += ( ring[ j ].x - ring[ i ].x ) * ( ring[ i ].y + ring[ j ].y );
-
-	}
-
-	return area;
-
-}
 
 // Clip a ring to the tile square using Sutherland-Hodgman, one edge of the square at a time.
 // "axis" is the coordinate compared and "keepBelow" which side of "value" is kept.
@@ -153,7 +139,8 @@ export function parsePolygonFeature( feature, layerName, level, tileBounds, tili
 	let annotation = null;
 	for ( let ring of feature.loadGeometry() ) {
 
-		const area = signedArea( ring );
+		// the sign of the area gives the winding
+		const area = ShapeUtils.area( ring );
 		if ( area === 0 ) {
 
 			continue;

@@ -1,4 +1,5 @@
 /** @import { Camera, Scene, Ray, Vector3 } from 'three' */
+/** @import { MVTBuildingStyle } from './MVTBuildings.js' */
 import { Group, Matrix4 } from 'three';
 import { MVTHierarchy } from './MVTHierarchy.js';
 import { DelayedScreenOccupationManager } from './DelayedScreenOccupationManager.js';
@@ -182,6 +183,19 @@ export class MVTAnnotationsDriver {
 	isAnnotationEnabled( layer, properties, type ) {
 
 		return true;
+
+	}
+
+	/**
+	 * The style of a building, which is generated from each polygon feature that `filterAnnotation`
+	 * includes.
+	 * @param {string} layer - The MVT layer name the feature belongs to.
+	 * @param {Object} properties - The feature's property map.
+	 * @returns {MVTBuildingStyle|null} The style to apply, or null to use the defaults.
+	 */
+	getStyle( layer, properties ) {
+
+		return null;
 
 	}
 
@@ -527,17 +541,12 @@ export class MVTAnnotationsPlugin {
 
 		/**
 		 * Extruded buildings generated from the polygon features the driver includes. They are
-		 * styled by the overlay's "getStyle" function.
+		 * styled by the driver's "getStyle" function.
 		 * @type {MVTBuildings}
 		 * @readonly
 		 */
 		this.buildings = new MVTBuildings( {
-			getStyle: ( layer, properties ) => {
-
-				const { getStyle } = this.overlay.imageSource;
-				return getStyle ? getStyle( layer, properties ) : null;
-
-			},
+			getStyle: ( layer, properties ) => this.driver.getStyle( layer, properties ),
 		} );
 
 		// polygon visibility changes accumulated from the tile toggles and applied once per frame

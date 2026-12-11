@@ -1,8 +1,23 @@
 /** @import { Material } from 'three' */
 /** @import { PolygonAnnotation } from './annotations/PolygonAnnotation.js' */
-/** @import { MVTGetStyleCallback } from '../images/MVTOverlay.js' */
 import { BatchedMesh, BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, MeshStandardMaterial, ShapeUtils, Vector3 } from 'three';
 import { ColorManager } from './debug/ColorManager.js';
+
+/**
+ * @typedef {Object} MVTBuildingStyle
+ * @property {number} [height=10] Height in meters the building is extruded to.
+ * @property {number} [minHeight=0] Height in meters the building is extruded from.
+ * @property {string} [fill] CSS color of the building. Defaults to the material color.
+ * @property {string} [baseFill] CSS color of the walls at the ground, which fade to `fill` at the top of the building. Defaults to a darker shade of `fill`.
+ * @property {boolean} [visible=true] Whether the building is displayed.
+ */
+
+/**
+ * @callback MVTBuildingStyleCallback
+ * @param {string} layer The MVT layer name the feature belongs to.
+ * @param {Object} properties The feature's property map.
+ * @returns {MVTBuildingStyle|null} Style to apply, or `null` to use defaults.
+ */
 
 const ColorMode = {
 	NONE: 0,
@@ -205,8 +220,7 @@ export class MVTBuildings {
 
 	/**
 	 * @param {Object} [options]
-	 * @param {MVTGetStyleCallback} [options.getStyle] - Per-feature style callback. The `height`,
-	 * `minHeight`, `fill` and `baseFill` fields are used.
+	 * @param {MVTBuildingStyleCallback} [options.getStyle] - Per-feature style callback.
 	 * @param {Material} [options.material] - Material shared by every building.
 	 */
 	constructor( options = {} ) {

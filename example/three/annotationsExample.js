@@ -118,17 +118,6 @@ function initTiles() {
 	const overlay = new PMTilesOverlay( {
 		// url: new URL( '../local-data/v4.pmtiles', import.meta.url ).toString(),
 		url: 'https://data.source.coop/protomaps/openstreetmap/v4.pmtiles',
-		getStyle: ( layer, properties ) => {
-
-			if ( layer === 'buildings' ) {
-
-				return { height: properties.height, minHeight: properties.min_height };
-
-			}
-
-			return null;
-
-		},
 	} );
 
 	// create the driver for rendering labels, icons
