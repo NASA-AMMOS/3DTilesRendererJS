@@ -1,9 +1,7 @@
 import { Box3, Matrix4, Vector3 } from 'three';
-import { EllipsoidRegion } from '../../src/three/renderer/math/EllipsoidRegion.js';
-import { regionToBox } from '../../src/core/renderer/utilities/RegionUtils.js';
-import { WGS84_HEIGHT, WGS84_RADIUS } from '../../src/core/renderer/constants.js';
+import { EllipsoidRegion } from '3d-tiles-renderer/three';
+import { RegionUtils, WGS84_RADII } from '3d-tiles-renderer/core';
 
-const WGS84_RADII = [ WGS84_RADIUS, WGS84_RADIUS, WGS84_HEIGHT ];
 const DEG = Math.PI / 180;
 
 // the box of a region computed by the three.js EllipsoidRegion, in the 12 number box layout
@@ -34,7 +32,7 @@ function getThreeBox( radii, region ) {
 // the largest difference between the boxes, relative to the size of the ellipsoid
 function getDifference( radii, region ) {
 
-	const box = regionToBox( region, radii );
+	const box = RegionUtils.regionToBox( region, radii );
 	const expected = getThreeBox( radii, region );
 	const scale = Math.max( ...radii ) + Math.abs( region[ 5 ] );
 
@@ -61,7 +59,7 @@ function createRandom( seed ) {
 
 }
 
-describe( 'regionToBox', () => {
+describe( 'RegionUtils.regionToBox', () => {
 
 	it( 'matches the three.js EllipsoidRegion for real-world WGS84 regions', () => {
 
@@ -117,7 +115,7 @@ describe( 'regionToBox', () => {
 	it( 'writes the box into the target array', () => {
 
 		const target = new Array( 12 ).fill( 0 );
-		const result = regionToBox( [ 0.4, 0.9, 0.401, 0.901, 0, 100 ], WGS84_RADII, target );
+		const result = RegionUtils.regionToBox( [ 0.4, 0.9, 0.401, 0.901, 0, 100 ], WGS84_RADII, target );
 
 		expect( result ).toBe( target );
 		expect( target.every( value => Number.isFinite( value ) ) ).toBe( true );
@@ -127,7 +125,7 @@ describe( 'regionToBox', () => {
 	it( 'warns for triaxial ellipsoids', () => {
 
 		const warn = vi.spyOn( console, 'warn' ).mockImplementation( () => {} );
-		regionToBox( [ 0, 0, 0.1, 0.1, 0, 0 ], [ 3, 2, 1 ] );
+		RegionUtils.regionToBox( [ 0, 0, 0.1, 0.1, 0, 0 ], [ 3, 2, 1 ] );
 
 		expect( warn ).toHaveBeenCalledTimes( 1 );
 		warn.mockRestore();

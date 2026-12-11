@@ -2,12 +2,10 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { Vec3 } from 'playcanvas';
-import { TilesRenderer as BabylonTilesRenderer } from '../../src/babylonjs/renderer/tiles/TilesRenderer.js';
-import { TilesRenderer as PlayCanvasTilesRenderer } from '../../src/playcanvas/renderer/tiles/TilesRenderer.js';
-import { regionToBox } from '../../src/core/renderer/utilities/RegionUtils.js';
-import { WGS84_HEIGHT, WGS84_RADIUS } from '../../src/core/renderer/constants.js';
+import { TilesRenderer as BabylonTilesRenderer } from '3d-tiles-renderer/babylonjs';
+import { TilesRenderer as PlayCanvasTilesRenderer } from '3d-tiles-renderer/playcanvas';
+import { RegionUtils, WGS84_RADII } from '3d-tiles-renderer/core';
 
-const WGS84_RADII = [ WGS84_RADIUS, WGS84_RADIUS, WGS84_HEIGHT ];
 const REGION = [ 0.4355, 1.0498, 0.4357, 1.0505, - 10, 150 ];
 
 // a box well away from the region, with a transform that would move a region if applied to it
@@ -75,7 +73,7 @@ describe( 'region bounding volumes', () => {
 				const { obb } = tile.engineData.boundingVolume;
 				expect( obb ).toBeTruthy();
 
-				const regionCenter = getBoxCenter( regionToBox( REGION, WGS84_RADII ) );
+				const regionCenter = getBoxCenter( RegionUtils.regionToBox( REGION, WGS84_RADII ) );
 				expect( getDistance( getObbCenter( obb ), regionCenter ) ).toBeLessThan( 1 );
 
 			} );
@@ -87,7 +85,7 @@ describe( 'region bounding volumes', () => {
 				tiles.preprocessNode( tile, '', null );
 
 				const { obb } = tile.engineData.boundingVolume;
-				const regionCenter = getBoxCenter( regionToBox( REGION, WGS84_RADII ) );
+				const regionCenter = getBoxCenter( RegionUtils.regionToBox( REGION, WGS84_RADII ) );
 				expect( getDistance( getObbCenter( obb ), regionCenter ) ).toBeLessThan( 1 );
 
 			} );
