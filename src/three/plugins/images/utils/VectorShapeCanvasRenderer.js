@@ -8,6 +8,7 @@
  * @property {boolean} [visible=true] Whether the feature is rendered.
  * @property {number} [height=10] Height in meters a building is extruded to. Used by the `MVTAnnotationsPlugin` buildings, which also use `fill` as their color.
  * @property {number} [minHeight=0] Height in meters a building is extruded from. Used by the `MVTAnnotationsPlugin` buildings.
+ * @property {string} [baseFill] CSS color at the bottom of a building's walls, which fade to `fill` at the top. Used by the `MVTAnnotationsPlugin` buildings.
  */
 
 

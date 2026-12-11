@@ -14,15 +14,18 @@ const ColorMode = {
 const _pos = /* @__PURE__ */ new Vector3();
 const _up = /* @__PURE__ */ new Vector3();
 const _color = /* @__PURE__ */ new Color();
+const _baseColor = /* @__PURE__ */ new Color();
 
 // extrusion heights in meters used when the style doesn't provide them
 const DEFAULT_HEIGHT = 10;
 const DEFAULT_MIN_HEIGHT = 0;
 
 // Indexed extrusion of the footprint rings between the two heights, with flat shaded walls, a
-// roof, and an underside when it starts above the ground. The rings hold 2d points in the annotation's local frame, and walls along the tile
-// boundary are skipped so the pieces of a clipped building join without a seam.
-function extrudeRings( rings, minHeight, height ) {
+// roof, and an underside when it starts above the ground. The rings hold 2d points in the
+// annotation's local frame, and walls along the tile boundary are skipped so the pieces of a
+// clipped building join without a seam. When the colors are given the vertices are colored so
+// the walls fade from "baseColor" at the bottom to "topColor" at the top.
+function extrudeRings( rings, minHeight, height, topColor = null, baseColor = null ) {
 
 	const contour = rings[ 0 ].points;
 	const holes = [];
@@ -35,6 +38,7 @@ function extrudeRings( rings, minHeight, height ) {
 	const faces = ShapeUtils.triangulateShape( contour, holes );
 	const position = [];
 	const normal = [];
+	const color = [];
 	const index = [];
 
 	// wall normals point away from the solid, so the exterior winding sets their side
@@ -65,6 +69,8 @@ function extrudeRings( rings, minHeight, height ) {
 				p0.x, p0.y, height,
 			);
 			normal.push( nx, ny, 0, nx, ny, 0, nx, ny, 0, nx, ny, 0 );
+			addColor( baseColor, 2 );
+			addColor( topColor, 2 );
 
 			if ( flip ) {
 
@@ -81,14 +87,28 @@ function extrudeRings( rings, minHeight, height ) {
 	}
 
 	// the roof, and an underside when the extrusion starts above the ground
-	addCap( height, 1 );
+	addCap( height, 1, topColor );
 	if ( minHeight > 0 ) {
 
-		addCap( minHeight, - 1 );
+		addCap( minHeight, - 1, baseColor );
 
 	}
 
-	function addCap( z, normalZ ) {
+	function addColor( vertexColor, count ) {
+
+		if ( vertexColor !== null ) {
+
+			for ( let i = 0; i < count; i ++ ) {
+
+				color.push( vertexColor.r, vertexColor.g, vertexColor.b );
+
+			}
+
+		}
+
+	}
+
+	function addCap( z, normalZ, capColor ) {
 
 		const capStart = position.length / 3;
 		for ( const { points } of rings ) {
@@ -97,6 +117,7 @@ function extrudeRings( rings, minHeight, height ) {
 
 				position.push( points[ i ].x, points[ i ].y, z );
 				normal.push( 0, 0, normalZ );
+				addColor( capColor, 1 );
 
 			}
 
@@ -131,6 +152,12 @@ function extrudeRings( rings, minHeight, height ) {
 	const geometry = new BufferGeometry();
 	geometry.setAttribute( 'position', new Float32BufferAttribute( position, 3 ) );
 	geometry.setAttribute( 'normal', new Float32BufferAttribute( normal, 3 ) );
+	if ( color.length > 0 ) {
+
+		geometry.setAttribute( 'color', new Float32BufferAttribute( color, 3 ) );
+
+	}
+
 	geometry.setIndex( index );
 	return geometry;
 
@@ -178,7 +205,7 @@ export class MVTBuildings {
 	/**
 	 * @param {Object} [options]
 	 * @param {MVTGetStyleCallback} [options.getStyle] - Per-feature style callback. The `height`,
-	 * `minHeight` and `fill` fields are used.
+	 * `minHeight`, `fill` and `baseFill` fields are used.
 	 * @param {Material} [options.material] - Material shared by every building.
 	 */
 	constructor( options = {} ) {
@@ -207,8 +234,11 @@ export class MVTBuildings {
 		// Map<annotation, Mesh>
 		this._meshes = new Map();
 
-		// Map<hex, Material> tinted copies of the material used by the debug color modes
+		// Map<hex, Material> tinted copies of the material used by the fill colors and debug color modes
 		this._coloredMaterials = new Map();
+
+		// copy of the material used by the buildings colored per vertex
+		this._vertexColorMaterial = null;
 
 		// Map<id, Set<annotation>> of the pieces of a building cut by tile boundaries, which share
 		// the lowest base height among them so they meet at the boundary. Polygons that lie
@@ -276,14 +306,30 @@ export class MVTBuildings {
 			const style = getStyle( item.layer, item.properties );
 			let height = DEFAULT_HEIGHT;
 			let minHeight = DEFAULT_MIN_HEIGHT;
+			let topColor = null;
+			let baseColor = null;
 			if ( style ) {
 
 				height = style.height ?? height;
 				minHeight = style.minHeight ?? minHeight;
 
+				// buildings with a base color are colored per vertex
+				if ( style.baseFill !== undefined ) {
+
+					topColor = _color.copy( material.color );
+					if ( style.fill !== undefined ) {
+
+						topColor.set( style.fill );
+
+					}
+
+					baseColor = _baseColor.set( style.baseFill );
+
+				}
+
 			}
 
-			const geometry = extrudeRings( item.rings, minHeight, height );
+			const geometry = extrudeRings( item.rings, minHeight, height, topColor, baseColor );
 			const mesh = new Mesh( geometry, material );
 			mesh.matrixAutoUpdate = false;
 			mesh.userData.annotation = item;
@@ -330,6 +376,13 @@ export class MVTBuildings {
 
 		this._coloredMaterials.forEach( material => material.dispose() );
 		this._coloredMaterials.clear();
+		if ( this._vertexColorMaterial !== null ) {
+
+			this._vertexColorMaterial.dispose();
+			this._vertexColorMaterial = null;
+
+		}
+
 		this.material.dispose();
 		this._itemsById.clear();
 
@@ -425,8 +478,24 @@ export class MVTBuildings {
 
 			default: {
 
-				// the style's fill color, or the shared material when it has none
+				// the vertex colors when the style has a base color, otherwise its fill color, or the
+				// shared material when it has none
 				const style = this.getStyle( item.layer, item.properties );
+				if ( style && style.baseFill !== undefined ) {
+
+					if ( this._vertexColorMaterial === null ) {
+
+						this._vertexColorMaterial = this.material.clone();
+						this._vertexColorMaterial.vertexColors = true;
+						this._vertexColorMaterial.color.set( 0xffffff );
+
+					}
+
+					mesh.material = this._vertexColorMaterial;
+					return;
+
+				}
+
 				if ( ! style || style.fill === undefined ) {
 
 					mesh.material = this.material;
