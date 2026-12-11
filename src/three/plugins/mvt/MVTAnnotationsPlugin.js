@@ -372,13 +372,13 @@ export class MVTAnnotationsPlugin {
 	 */
 	get maxParseTimeMs() {
 
-		return this.processTileQueue.maxUpdateTimeMs;
+		return this.toggleTileQueue.maxUpdateTimeMs;
 
 	}
 
 	set maxParseTimeMs( v ) {
 
-		this.processTileQueue.maxUpdateTimeMs = v;
+		this.toggleTileQueue.maxUpdateTimeMs = v;
 
 	}
 
@@ -523,7 +523,7 @@ export class MVTAnnotationsPlugin {
 		// to display.
 		this._tileContent = new Map();
 		this._pendingSettle = new Set();
-		this.processTileQueue = new DeadlineTaskQueue();
+		this.toggleTileQueue = new DeadlineTaskQueue();
 
 		// debug overlays
 		this.debug = {
@@ -556,7 +556,7 @@ export class MVTAnnotationsPlugin {
 			settlingManager,
 			pointManager,
 			anchorManager,
-			processTileQueue,
+			toggleTileQueue,
 		} = this;
 
 		// init debug
@@ -660,7 +660,7 @@ export class MVTAnnotationsPlugin {
 			// update all sub managers
 			hierarchy.loadSiblings = tiles.loadSiblings;
 			hierarchy.update();
-			processTileQueue.update();
+			toggleTileQueue.update();
 
 			// point annotations
 			pointManager.update();
@@ -751,7 +751,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || processTileQueue.hasPendingWork || this._pendingSettle.size > 0 ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || toggleTileQueue.hasPendingWork || this._pendingSettle.size > 0 ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
@@ -764,7 +764,7 @@ export class MVTAnnotationsPlugin {
 						// be done.
 						occupancy.needsUpdate = occupancy.needsUpdate || settlingManager.hasPendingWork;
 
-						processTileQueue.update( deadline.timeRemaining() * 0.9 );
+						toggleTileQueue.update( deadline.timeRemaining() * 0.9 );
 						settlingManager.update( deadline.timeRemaining() * 0.9 );
 						occupancy.update( deadline.timeRemaining() * 0.9 );
 
@@ -814,7 +814,7 @@ export class MVTAnnotationsPlugin {
 
 		// parse a loaded tile's features over multiple frames, then settle the lines before the tile
 		// is reported loaded
-		processTileQueue.callback = function* ( { x, y, level, vectorTile, info }, isDeadlineComplete ) {
+		toggleTileQueue.callback = function* ( { x, y, level, vectorTile, info }, isDeadlineComplete ) {
 
 			const { settlingManager, _filterAnnotation } = this;
 			const { tiling } = overlay;
@@ -915,7 +915,7 @@ export class MVTAnnotationsPlugin {
 
 	dispose() {
 
-		const { debug, tiles, hierarchy, driver, settlingManager, processTileQueue, tileLoadState } = this;
+		const { debug, tiles, hierarchy, driver, settlingManager, toggleTileQueue, tileLoadState } = this;
 		debug.occupancy.dispose();
 		debug.paths.dispose();
 
@@ -941,7 +941,7 @@ export class MVTAnnotationsPlugin {
 
 		} );
 
-		processTileQueue.clear();
+		toggleTileQueue.clear();
 		this._tileContent.clear();
 		this._pendingSettle.clear();
 
@@ -1017,7 +1017,7 @@ export class MVTAnnotationsPlugin {
 	// settled so the hierarchy only displays tiles that are ready.
 	_lockVectorTile( x, y, level ) {
 
-		const { contentCache, _tileContent, processTileQueue } = this;
+		const { contentCache, _tileContent, toggleTileQueue } = this;
 		const key = `${ x }_${ y }_${ level }`;
 		const info = { annotations: null, settleItems: [], resolve: null, promise: null };
 		info.promise = new Promise( resolve => info.resolve = resolve );
@@ -1035,7 +1035,7 @@ export class MVTAnnotationsPlugin {
 
 			if ( vectorTile ) {
 
-				processTileQueue.add( key, { x, y, level, vectorTile, info } );
+				toggleTileQueue.add( key, { x, y, level, vectorTile, info } );
 
 			} else {
 
@@ -1068,14 +1068,14 @@ export class MVTAnnotationsPlugin {
 
 	_releaseVectorTile( x, y, level ) {
 
-		const { contentCache, _tileContent, _pendingSettle, processTileQueue, settlingManager } = this;
+		const { contentCache, _tileContent, _pendingSettle, toggleTileQueue, settlingManager } = this;
 		const key = `${ x }_${ y }_${ level }`;
 		const info = _tileContent.get( key );
 		if ( info ) {
 
 			_tileContent.delete( key );
 			_pendingSettle.delete( info );
-			processTileQueue.delete( key );
+			toggleTileQueue.delete( key );
 			info.settleItems.forEach( item => settlingManager.unregister( item ) );
 
 		}
