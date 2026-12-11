@@ -112,11 +112,16 @@ export class PolygonAnnotation {
 		this.lon = 0;
 		this.frame = new Matrix4();
 
+		// cartographic bounds of the exterior ring as [ minLon, minLat, maxLon, maxLat ]
+		this.bounds = [ Infinity, Infinity, - Infinity, - Infinity ];
+
 		// extruded building geometry in the local frame
 		this.geometry = null;
 
-		// height of the ground at the center above the frame, found during settling
+		// height of the ground at the center above the frame, found during settling, and the height
+		// the building was placed at, which the pieces of a building split across tiles share
 		this.baseHeight = 0;
+		this.placedBaseHeight = 0;
 
 		this.enabled = true;
 		this.ready = false;
@@ -125,6 +130,52 @@ export class PolygonAnnotation {
 		this.needsUpdate = false;
 
 	}
+
+	// whether the cartographic point lies inside the exterior ring and outside the holes
+	containsPoint( lat, lon ) {
+
+		const { rings, bounds } = this;
+		if ( lon < bounds[ 0 ] || lat < bounds[ 1 ] || lon > bounds[ 2 ] || lat > bounds[ 3 ] ) {
+
+			return false;
+
+		}
+
+		for ( let i = 0, l = rings.length; i < l; i ++ ) {
+
+			if ( ringContains( rings[ i ], lat, lon ) !== ( i === 0 ) ) {
+
+				return false;
+
+			}
+
+		}
+
+		return true;
+
+	}
+
+}
+
+// even odd test of a point against a ring's cartographic coordinates
+function ringContains( ring, lat, lon ) {
+
+	const { lat: lats, lon: lons } = ring;
+	let inside = false;
+	for ( let i = 0, l = lats.length, j = l - 1; i < l; j = i ++ ) {
+
+		if (
+			( lats[ i ] > lat ) !== ( lats[ j ] > lat ) &&
+			lon < ( lons[ j ] - lons[ i ] ) * ( lat - lats[ i ] ) / ( lats[ j ] - lats[ i ] ) + lons[ i ]
+		) {
+
+			inside = ! inside;
+
+		}
+
+	}
+
+	return inside;
 
 }
 
@@ -237,7 +288,7 @@ export function parsePolygonFeature( feature, layerName, level, tileBounds, tili
 	for ( let i = start, l = target.length; i < l; i ++ ) {
 
 		const annotation = target[ i ];
-		const { rings, frame } = annotation;
+		const { rings, frame, bounds } = annotation;
 		const { lat, lon } = rings[ 0 ];
 
 		let centerLat = 0;
@@ -246,6 +297,10 @@ export function parsePolygonFeature( feature, layerName, level, tileBounds, tili
 
 			centerLat += lat[ j ] / n;
 			centerLon += lon[ j ] / n;
+			bounds[ 0 ] = Math.min( bounds[ 0 ], lon[ j ] );
+			bounds[ 1 ] = Math.min( bounds[ 1 ], lat[ j ] );
+			bounds[ 2 ] = Math.max( bounds[ 2 ], lon[ j ] );
+			bounds[ 3 ] = Math.max( bounds[ 3 ], lat[ j ] );
 
 		}
 

@@ -599,6 +599,7 @@ export class MVTAnnotationsPlugin {
 
 		settlingManager.occupancy = occupancy;
 		settlingManager.tiles = tiles;
+		settlingManager.sampleBuildingHeight = ( lat, lon ) => this.buildings.getRoofHeightAt( lat, lon );
 
 		// the hierarchy loads through the plugin so processing counts toward a tile being loaded
 		hierarchy.loadTile = ( x, y, level ) => this._loadVectorTile( x, y, level );
@@ -700,6 +701,13 @@ export class MVTAnnotationsPlugin {
 			hierarchy.update();
 			parseTileQueue.update();
 
+			// The buildings are placed before settling since points settle onto them. The points
+			// over the buildings that changed settle again.
+			this.buildings.update( this._polygonsAdded, this._polygonsRemoved );
+			this._polygonsAdded.length = 0;
+			this._polygonsRemoved.length = 0;
+			this.buildings.changedBounds.forEach( bounds => this._resettlePoints( bounds ) );
+
 			// point annotations
 			pointManager.update();
 			pointManager.added.forEach( item => {
@@ -763,9 +771,6 @@ export class MVTAnnotationsPlugin {
 			const removed = splitAnnotations( occupancy.removed );
 			this.driver.onPointsUpdate( added.points, removed.points );
 			this.driver.onLabelsUpdate( added.labels, removed.labels );
-			this.buildings.update( this._polygonsAdded, this._polygonsRemoved );
-			this._polygonsAdded.length = 0;
-			this._polygonsRemoved.length = 0;
 
 			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
 
@@ -779,7 +784,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork || this.buildings.hasPendingWork ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
@@ -1194,6 +1199,25 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.deleteLines( lines );
+
+	}
+
+	// points settle onto the buildings below them, so the points within the bounds settle again
+	// when the buildings there change
+	_resettlePoints( bounds ) {
+
+		const { pointManager, settlingManager } = this;
+		const [ minLon, minLat, maxLon, maxLat ] = bounds;
+		pointManager.points.forEach( point => {
+
+			const { lat, lon } = point;
+			if ( lon >= minLon && lon <= maxLon && lat >= minLat && lat <= maxLat ) {
+
+				settlingManager.register( point );
+
+			}
+
+		} );
 
 	}
 
