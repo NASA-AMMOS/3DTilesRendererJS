@@ -313,7 +313,9 @@ export class MVTBuildings {
 				height = style.height ?? height;
 				minHeight = style.minHeight ?? minHeight;
 
-				// buildings with a base color are colored per vertex
+				// Buildings with a base color are colored per vertex. The base color is at the ground
+				// and fades to the fill color at the top, so a building that starts above the ground
+				// starts part of the way through the fade.
 				if ( style.baseFill !== undefined ) {
 
 					topColor = _color.copy( material.color );
@@ -324,6 +326,11 @@ export class MVTBuildings {
 					}
 
 					baseColor = _baseColor.set( style.baseFill );
+					if ( minHeight > 0 && height > 0 ) {
+
+						baseColor.lerp( topColor, Math.min( minHeight / height, 1 ) );
+
+					}
 
 				}
 
@@ -478,10 +485,10 @@ export class MVTBuildings {
 
 			default: {
 
-				// the vertex colors when the style has a base color, otherwise its fill color, or the
-				// shared material when it has none
+				// the vertex colors when the building has them, otherwise the style's fill color, or
+				// the shared material when it has none
 				const style = this.getStyle( item.layer, item.properties );
-				if ( style && style.baseFill !== undefined ) {
+				if ( mesh.geometry.hasAttribute( 'color' ) ) {
 
 					if ( this._vertexColorMaterial === null ) {
 
