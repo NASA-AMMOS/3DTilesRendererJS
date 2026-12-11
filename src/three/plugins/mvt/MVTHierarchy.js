@@ -48,11 +48,19 @@ class MVTTile {
 		// state resolved each update:
 		// - wanted: the tile is targeted, lingering, or completing a set of four
 		// - used: the tile is wanted or a tile below it is
-		// - ready: the tile, or the used tiles below that replace it, can be displayed
+		// - settled: the tile has loaded and its content is ready to replace other tiles
+		// - ready: the tile, or the used tiles below that replace it, can replace other tiles
+		// - subtreeExclusive: a tile below it is exclusive
 		this.wanted = false;
 		this.used = false;
 		this.hasUsedChildren = false;
+		this.settled = false;
 		this.ready = false;
+		this.subtreeExclusive = false;
+
+		// A displayed tile is exclusive when no tile above or below it is. Tiles are displayed as
+		// soon as they load so they can overlap, while exclusive tiles never do.
+		this.exclusive = false;
 
 		this._key = null;
 		this._index = null;
@@ -135,6 +143,10 @@ export class MVTHierarchy extends EventDispatcher {
 		// null when the tile has none. "unloadTile" is called once the tile is no longer needed.
 		this.loadTile = null;
 		this.unloadTile = null;
+
+		// Returns whether a loaded tile is ready to replace the tiles displayed above and below it.
+		// The tile itself is displayed as soon as it has loaded.
+		this.isTileReady = () => true;
 		this._lastTime = - 1;
 
 		// When true the tiles replacing a tile always load as a full set of four. When false only
@@ -143,9 +155,9 @@ export class MVTHierarchy extends EventDispatcher {
 
 	}
 
-	// A tile is displayed as soon as it has loaded. The tile above it stays displayed until every
-	// used tile below is ready, so the two overlap until then, and displayed tiles stay until the
-	// tile replacing them has loaded.
+	// A tile is displayed as soon as it has loaded, so displayed tiles can overlap. Exclusive tiles
+	// never overlap: a tile stays exclusive until every used tile below it is ready and then they
+	// replace it together, and exclusive tiles stay until the tile replacing them is ready.
 	update() {
 
 		const now = performance.now();
@@ -182,6 +194,7 @@ export class MVTHierarchy extends EventDispatcher {
 			}
 
 			let used = tile.linger > 0;
+			let subtreeExclusive = false;
 			const { children } = tile;
 			for ( let i = 0, l = children.length; i < l; i ++ ) {
 
@@ -190,12 +203,14 @@ export class MVTHierarchy extends EventDispatcher {
 
 					updateUsed( child );
 					used = used || child.used;
+					subtreeExclusive = subtreeExclusive || child.exclusive || child.subtreeExclusive;
 
 				}
 
 			}
 
 			tile.used = used;
+			tile.subtreeExclusive = subtreeExclusive;
 
 		}
 
@@ -310,8 +325,13 @@ export class MVTHierarchy extends EventDispatcher {
 
 			}
 
-			// a tile with used tiles below it is ready once they all are, otherwise once its own load
-			// has finished. Failed tiles count so the rest of a set can display without them.
+			// a tile stays settled once its content has been ready
+			const { x, y, level } = tile;
+			const loaded = tile.loadingState === LOADED;
+			tile.settled = loaded && ( tile.settled || scope.isTileReady( x, y, level ) );
+
+			// a tile with used tiles below it is ready once they all are, otherwise once it has
+			// settled. Failed tiles count so the rest of a set can display without them.
 			tile.hasUsedChildren = hasUsedChildren;
 			if ( hasUsedChildren ) {
 
@@ -319,38 +339,44 @@ export class MVTHierarchy extends EventDispatcher {
 
 			} else {
 
-				tile.ready = tile.loadingState === LOADED || tile.loadingState === FAILED;
+				tile.ready = tile.settled || tile.loadingState === FAILED;
 
 			}
 
 		}
 
-		// "ancestorCovers" is set below a displayed tile, so the tiles between it and the targeted
-		// tiles don't display as well. "hold" is set below a wanted tile that is still loading, so
-		// the tiles displayed there stay until it can replace them.
-		function updateVisibility( tile, ancestorCovers, hold ) {
+		// "ancestorExclusive" is set below an exclusive tile, so nothing below it is exclusive. "hold"
+		// is set below a wanted tile that isn't ready, so the tiles there stay until it can replace
+		// them.
+		function updateVisibility( tile, ancestorExclusive, hold ) {
 
 			const { children } = tile;
 			const loaded = tile.loadingState === LOADED;
+			let setExclusive = false;
 			let setVisible = false;
 			let childHold = hold;
 
 			if ( hold ) {
 
+				setExclusive = tile.exclusive && ! ancestorExclusive;
 				setVisible = tile.visible;
 
 			} else if ( tile.hasUsedChildren ) {
 
-				// display this tile until the used tiles below are all ready and replace it
+				// The tile is exclusive until the used tiles below are all ready and replace it, unless
+				// some of them already are exclusive. It's displayed as soon as it has loaded if it's
+				// targeted, and stays displayed until it is replaced.
 				if ( ! tile.ready ) {
 
-					setVisible = loaded && ( tile.linger > 0 || ! ancestorCovers );
+					setExclusive = tile.settled && ! tile.subtreeExclusive && ! ancestorExclusive;
+					setVisible = setExclusive || loaded && ( tile.visible || tile.linger > 0 );
 
 				}
 
 			} else if ( tile.wanted ) {
 
-				// display the tile as soon as it has loaded
+				// the tile is displayed as soon as it has loaded and is exclusive once it's ready
+				setExclusive = tile.settled && ! ancestorExclusive;
 				setVisible = loaded;
 				childHold = ! tile.ready;
 
@@ -362,9 +388,18 @@ export class MVTHierarchy extends EventDispatcher {
 				const child = children[ i ];
 				if ( child !== null ) {
 
-					tileRequired = updateVisibility( child, ancestorCovers || setVisible, childHold ) || tileRequired;
+					tileRequired = updateVisibility( child, ancestorExclusive || setExclusive, childHold ) || tileRequired;
 
 				}
+
+			}
+
+			// an exclusive tile is always displayed, so the exclusive state is removed before the tile
+			// is hidden and set after it is displayed
+			if ( tile.exclusive && ! setExclusive ) {
+
+				tile.exclusive = false;
+				scope.dispatchEvent( { type: 'toggle-exclusive', exclusive: false, x: tile.x, y: tile.y, level: tile.level } );
 
 			}
 
@@ -379,6 +414,13 @@ export class MVTHierarchy extends EventDispatcher {
 					y: tile.y,
 					level: tile.level,
 				} );
+
+			}
+
+			if ( setExclusive && ! tile.exclusive ) {
+
+				tile.exclusive = true;
+				scope.dispatchEvent( { type: 'toggle-exclusive', exclusive: true, x: tile.x, y: tile.y, level: tile.level } );
 
 			}
 

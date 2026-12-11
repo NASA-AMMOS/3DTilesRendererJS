@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Only warn about 3D Tiles 1.1 tile sets when they use a feature that is not supported, naming the feature, rather than for every 1.1 tile set.
 - TilesRenderer: Tiles that reference the same external image url now share a single image rather than each loading their own copy.
 - MVTAnnotationsPlugin: Vector tiles are parsed before they are displayed.
-- MVTAnnotationsPlugin: Displayed vector tiles no longer overlap. A tile is only replaced once the tiles below it are ready, and stays displayed while its replacement loads. The vector tiles follow the "loadSiblings" option of the tiles renderer.
+- MVTAnnotationsPlugin: Vector tiles are displayed as soon as they load, and a tile stays displayed until the tiles replacing it are ready. The vector tiles follow the "loadSiblings" option of the tiles renderer.
 
 ### Fixed
 - BatchedTilesPlugin: Fix the original tile geometry and materials not being disposed when "discardOriginalContent" is enabled.
