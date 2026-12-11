@@ -1,6 +1,6 @@
 /** @import { Material } from 'three' */
 /** @import { PolygonAnnotation } from './annotations/PolygonAnnotation.js' */
-import { BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshStandardMaterial, ShapeUtils, Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, ShapeUtils, Vector3 } from 'three';
 import { ColorManager } from './debug/ColorManager.js';
 
 const ColorMode = {
@@ -26,23 +26,6 @@ const _color = /* @__PURE__ */ new Color();
 // boundary are skipped so the pieces of a clipped building join without a seam.
 function extrudeRings( rings, minHeight, height ) {
 
-	let vertexCount = 0;
-	for ( const { points, boundary } of rings ) {
-
-		// walls use four vertices per edge, the cap one per point
-		vertexCount += points.length;
-		for ( let i = 0, l = points.length; i < l; i ++ ) {
-
-			if ( ! boundary[ i ] ) {
-
-				vertexCount += 4;
-
-			}
-
-		}
-
-	}
-
 	const contour = rings[ 0 ].points;
 	const holes = [];
 	for ( let i = 1, l = rings.length; i < l; i ++ ) {
@@ -52,13 +35,12 @@ function extrudeRings( rings, minHeight, height ) {
 	}
 
 	const faces = ShapeUtils.triangulateShape( contour, holes );
-	const position = new Float32Array( vertexCount * 3 );
-	const normal = new Float32Array( vertexCount * 3 );
+	const position = [];
+	const normal = [];
 	const index = [];
 
 	// wall normals point away from the solid, so the exterior winding sets their side
 	const flip = ShapeUtils.isClockWise( contour );
-	let v = 0;
 	for ( const { points, boundary } of rings ) {
 
 		for ( let i = 0, l = points.length; i < l; i ++ ) {
@@ -77,18 +59,14 @@ function extrudeRings( rings, minHeight, height ) {
 			const nx = ( flip ? - dy : dy ) / len;
 			const ny = ( flip ? dx : - dx ) / len;
 
-			position.set( [
+			const v = position.length / 3;
+			position.push(
 				p0.x, p0.y, minHeight,
 				p1.x, p1.y, minHeight,
 				p1.x, p1.y, height,
 				p0.x, p0.y, height,
-			], v * 3 );
-
-			for ( let j = 0; j < 4; j ++ ) {
-
-				normal.set( [ nx, ny, 0 ], ( v + j ) * 3 );
-
-			}
+			);
+			normal.push( nx, ny, 0, nx, ny, 0, nx, ny, 0, nx, ny, 0 );
 
 			if ( flip ) {
 
@@ -100,21 +78,18 @@ function extrudeRings( rings, minHeight, height ) {
 
 			}
 
-			v += 4;
-
 		}
 
 	}
 
 	// cap
-	const capStart = v;
+	const capStart = position.length / 3;
 	for ( const { points } of rings ) {
 
 		for ( let i = 0, l = points.length; i < l; i ++ ) {
 
-			position.set( [ points[ i ].x, points[ i ].y, height ], v * 3 );
-			normal.set( [ 0, 0, 1 ], v * 3 );
-			v ++;
+			position.push( points[ i ].x, points[ i ].y, height );
+			normal.push( 0, 0, 1 );
 
 		}
 
@@ -144,8 +119,8 @@ function extrudeRings( rings, minHeight, height ) {
 	}
 
 	const geometry = new BufferGeometry();
-	geometry.setAttribute( 'position', new BufferAttribute( position, 3 ) );
-	geometry.setAttribute( 'normal', new BufferAttribute( normal, 3 ) );
+	geometry.setAttribute( 'position', new Float32BufferAttribute( position, 3 ) );
+	geometry.setAttribute( 'normal', new Float32BufferAttribute( normal, 3 ) );
 	geometry.setIndex( index );
 	return geometry;
 
@@ -268,13 +243,9 @@ export class MVTBuildings {
 		for ( const item of removed ) {
 
 			const mesh = _meshes.get( item );
-			if ( mesh ) {
-
-				group.remove( mesh );
-				mesh.geometry.dispose();
-				_meshes.delete( item );
-
-			}
+			group.remove( mesh );
+			mesh.geometry.dispose();
+			_meshes.delete( item );
 
 			if ( item.onBoundary ) {
 
@@ -301,11 +272,7 @@ export class MVTBuildings {
 			mesh.userData.annotation = item;
 			item.needsUpdate = false;
 
-			if ( this._colorMode !== ColorMode.NONE ) {
-
-				this._applyColor( mesh, item );
-
-			}
+			this._applyColor( mesh, item );
 
 			group.add( mesh );
 			this._placeMesh( mesh, item, item.baseHeight );
