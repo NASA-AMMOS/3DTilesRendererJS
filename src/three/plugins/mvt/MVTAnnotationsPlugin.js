@@ -568,10 +568,8 @@ export class MVTAnnotationsPlugin {
 		settlingManager.tiles = tiles;
 
 		// the hierarchy loads through the plugin so processing counts toward a tile being loaded
-		hierarchy.contentCache = {
-			lock: ( x, y, level ) => this._lockVectorTile( x, y, level ),
-			release: ( x, y, level ) => this._releaseVectorTile( x, y, level ),
-		};
+		hierarchy.loadTile = ( x, y, level ) => this._loadVectorTile( x, y, level );
+		hierarchy.unloadTile = ( x, y, level ) => this._unloadVectorTile( x, y, level );
 
 		// ensure the overlay is initialized
 		overlay.init();
@@ -975,7 +973,7 @@ export class MVTAnnotationsPlugin {
 
 	// Lock the vector tile content and process it, resolving once the annotations are parsed so the
 	// hierarchy only displays tiles that are ready.
-	_lockVectorTile( x, y, level ) {
+	_loadVectorTile( x, y, level ) {
 
 		const { contentCache, _tileContent, toggleTileQueue } = this;
 		const key = `${ x }_${ y }_${ level }`;
@@ -1026,7 +1024,7 @@ export class MVTAnnotationsPlugin {
 
 	}
 
-	_releaseVectorTile( x, y, level ) {
+	_unloadVectorTile( x, y, level ) {
 
 		const { contentCache, _tileContent, toggleTileQueue } = this;
 		const key = `${ x }_${ y }_${ level }`;
