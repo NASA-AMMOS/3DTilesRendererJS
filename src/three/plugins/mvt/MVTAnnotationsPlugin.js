@@ -606,7 +606,7 @@ export class MVTAnnotationsPlugin {
 
 		// a tile only replaces the tiles around it once its buildings in view have settled, since
 		// they start below the terrain
-		hierarchy.isTileReady = ( x, y, level ) => {
+		hierarchy.canTileBeExclusive = ( x, y, level ) => {
 
 			const { annotations } = this._tileContent.get( `${ x }_${ y }_${ level }` );
 			return annotations.every( ann => ! ( ann instanceof PolygonAnnotation ) || ann.ready || ann.inFrustum === false );
@@ -903,7 +903,14 @@ export class MVTAnnotationsPlugin {
 						const style = this.buildings.getStyle( layerName, feature.properties );
 						if ( ! style || style.visible !== false ) {
 
+							// generate the building geometry here so it's spread over frames
+							const start = annotations.length;
 							parsePolygonFeature( feature, layerName, level, tileBounds, tiling, tiles.surface, annotations );
+							for ( let p = start, pl = annotations.length; p < pl; p ++ ) {
+
+								this.buildings.generateGeometry( annotations[ p ], style );
+
+							}
 
 						}
 

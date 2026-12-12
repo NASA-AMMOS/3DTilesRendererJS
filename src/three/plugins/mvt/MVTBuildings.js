@@ -269,7 +269,7 @@ export class MVTBuildings {
 	 */
 	update( added, removed ) {
 
-		const { _batches, _instanceIds, _itemsById, group, getStyle, material } = this;
+		const { _batches, _instanceIds, _itemsById, group } = this;
 		const changedIds = new Set();
 
 		_instanceIds.forEach( ( instanceId, item ) => {
@@ -323,50 +323,9 @@ export class MVTBuildings {
 
 		}
 
-		// build the geometry of the added polygons per tile so each tile's mesh can be sized
+		// collect the geometry of the added polygons per tile so each tile's mesh can be sized
 		const geometriesByTile = new Map();
 		for ( const item of added ) {
-
-			const style = getStyle( item.layer, item.properties );
-			let height = DEFAULT_HEIGHT;
-			let minHeight = DEFAULT_MIN_HEIGHT;
-			let fill;
-			let baseFill;
-			if ( style ) {
-
-				height = style.height ?? height;
-				minHeight = style.minHeight ?? minHeight;
-				fill = style.fill;
-				baseFill = style.baseFill;
-
-			}
-
-			const topColor = _color.copy( material.color );
-			if ( fill !== undefined ) {
-
-				topColor.set( fill );
-
-			}
-
-			// the base color defaults to a darker shade of the fill color, scaled in sRGB
-			const baseColor = _baseColor;
-			if ( baseFill !== undefined ) {
-
-				baseColor.set( baseFill );
-
-			} else {
-
-				baseColor.copy( topColor ).convertLinearToSRGB().multiplyScalar( DEFAULT_BASE_FILL_SCALE ).convertSRGBToLinear();
-
-			}
-
-			// The base color is at the ground and fades to the fill color at the top, so a building
-			// that starts above the ground starts part of the way through the fade.
-			if ( minHeight > 0 && height > 0 ) {
-
-				baseColor.lerp( topColor, Math.min( minHeight / height, 1 ) );
-
-			}
 
 			if ( ! geometriesByTile.has( item.tileKey ) ) {
 
@@ -374,7 +333,7 @@ export class MVTBuildings {
 
 			}
 
-			geometriesByTile.get( item.tileKey ).set( item, extrudeRings( item.rings, minHeight, height, topColor, baseColor ) );
+			geometriesByTile.get( item.tileKey ).set( item, item.geometry );
 
 		}
 
@@ -432,6 +391,59 @@ export class MVTBuildings {
 		} );
 
 		changedIds.forEach( id => this._updatePieces( id ) );
+
+	}
+
+	/**
+	 * Generates the geometry of the polygon with the given style, which is displayed once the
+	 * polygon is added.
+	 * @param {PolygonAnnotation} item
+	 * @param {MVTBuildingStyle|null} style
+	 * @returns {void}
+	 */
+	generateGeometry( item, style ) {
+
+		let height = DEFAULT_HEIGHT;
+		let minHeight = DEFAULT_MIN_HEIGHT;
+		let fill;
+		let baseFill;
+		if ( style ) {
+
+			height = style.height ?? height;
+			minHeight = style.minHeight ?? minHeight;
+			fill = style.fill;
+			baseFill = style.baseFill;
+
+		}
+
+		const topColor = _color.copy( this.material.color );
+		if ( fill !== undefined ) {
+
+			topColor.set( fill );
+
+		}
+
+		// the base color defaults to a darker shade of the fill color, scaled in sRGB
+		const baseColor = _baseColor;
+		if ( baseFill !== undefined ) {
+
+			baseColor.set( baseFill );
+
+		} else {
+
+			baseColor.copy( topColor ).convertLinearToSRGB().multiplyScalar( DEFAULT_BASE_FILL_SCALE ).convertSRGBToLinear();
+
+		}
+
+		// The base color is at the ground and fades to the fill color at the top, so a building
+		// that starts above the ground starts part of the way through the fade.
+		if ( minHeight > 0 && height > 0 ) {
+
+			baseColor.lerp( topColor, Math.min( minHeight / height, 1 ) );
+
+		}
+
+		item.geometry = extrudeRings( item.rings, minHeight, height, topColor, baseColor );
 
 	}
 
