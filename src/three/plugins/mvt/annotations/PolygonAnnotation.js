@@ -112,6 +112,9 @@ export class PolygonAnnotation {
 		this.lon = 0;
 		this.frame = new Matrix4();
 
+		// extruded building geometry in the local frame
+		this.geometry = null;
+
 		// height of the ground at the center above the frame, found during settling
 		this.baseHeight = 0;
 
