@@ -22,6 +22,8 @@ import { ExampleAnnotationsDriver } from './src/ExampleAnnotationsDriver.js';
 import { LoadRegionPlugin } from '3d-tiles-renderer/plugins';
 import { CameraCartographicRegion } from './src/plugins/CameraCartographicRegion.js';
 import {
+	AmbientLight,
+	DirectionalLight,
 	Scene,
 	WebGLRenderer,
 	PerspectiveCamera,
@@ -42,12 +44,14 @@ const params = {
 	drawMode: MVTGlyphs.DrawMode.OVERLAY,
 	displayIcons: true,
 	displayPaths: true,
+	displayBuildings: true,
 	horizonCutoff: 0.1,
 	errorFalloff: 0,
 	terrainRGB: false,
 
 	occupancyGrid: false,
 	pathVisualization: 'OFF',
+	buildingVisualization: 'NONE',
 	tileHierarchy: false,
 
 };
@@ -160,9 +164,11 @@ function initTiles() {
 
 	// debug displays
 	const annotationsPlugin = tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' );
+	annotationsPlugin.buildings.group.visible = params.displayBuildings;
 	annotationsPlugin.debug.occupancy.enabled = params.occupancyGrid;
 	annotationsPlugin.debug.hierarchy.enabled = params.tileHierarchy;
 	applyPathVisualization();
+	applyBuildingVisualization();
 
 }
 
@@ -178,6 +184,12 @@ function init() {
 
 	// camera
 	camera = new PerspectiveCamera( 60, window.innerWidth / window.innerHeight, 1, 160000000 );
+
+	// lights for the buildings
+	const dirLight = new DirectionalLight( 0xffffff, 3 );
+	dirLight.position.set( 1, 1, 1 );
+	camera.add( new AmbientLight( 0xffffff, 0.5 ), dirLight, dirLight.target );
+	scene.add( camera );
 
 	// controls
 	controls = new GlobeControls( scene, camera, renderer.domElement, null );
@@ -206,45 +218,52 @@ function init() {
 
 	// GUI
 	const gui = new GUI();
-	gui.add( params, 'language', LANGUAGES ).onChange( v => {
-
-		driver.language = v;
-		driver.needsUpdate = true;
-		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
-
-	} );
-	gui.add( params, 'drawMode', MVTIconGlyphs.DrawMode ).onChange( v => {
-
-		driver.annotationPoints.drawMode = v;
-		driver.characterPoints.drawMode = v;
-
-	} );
-	gui.add( params, 'displayIcons' ).onChange( v => {
-
-		driver.displayIcons = v;
-		driver.needsUpdate = true;
-		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
-
-	} );
-	gui.add( params, 'displayPaths' ).onChange( v => {
-
-		driver.displayPaths = v;
-		driver.needsUpdate = true;
-		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
-
-	} );
-	gui.add( params, 'horizonCutoff', 0, 0.75, 0.01 ).onChange( v => {
-
-		tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).horizonCutoff = v;
-
-	} );
+	gui.add( params, 'terrainRGB' ).onChange( initTiles );
 	gui.add( params, 'errorFalloff', 0, 50 ).onChange( v => {
 
 		tiles.errorFalloff = v;
 		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
 
 	} );
-	gui.add( params, 'terrainRGB' ).onChange( initTiles );
+
+	const annotationsFolder = gui.addFolder( 'Annotations' );
+	annotationsFolder.add( params, 'language', LANGUAGES ).onChange( v => {
+
+		driver.language = v;
+		driver.needsUpdate = true;
+		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
+
+	} );
+	annotationsFolder.add( params, 'drawMode', MVTIconGlyphs.DrawMode ).onChange( v => {
+
+		driver.annotationPoints.drawMode = v;
+		driver.characterPoints.drawMode = v;
+
+	} );
+	annotationsFolder.add( params, 'displayIcons' ).onChange( v => {
+
+		driver.displayIcons = v;
+		driver.needsUpdate = true;
+		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
+
+	} );
+	annotationsFolder.add( params, 'displayPaths' ).onChange( v => {
+
+		driver.displayPaths = v;
+		driver.needsUpdate = true;
+		tiles.getPluginByName( 'UPDATE_ON_CHANGE_PLUGIN' ).needsUpdate = true;
+
+	} );
+	annotationsFolder.add( params, 'displayBuildings' ).onChange( v => {
+
+		tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).buildings.group.visible = v;
+
+	} );
+	annotationsFolder.add( params, 'horizonCutoff', 0, 0.75, 0.01 ).onChange( v => {
+
+		tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).horizonCutoff = v;
+
+	} );
 
 	const debugFolder = gui.addFolder( 'Debug' );
 	debugFolder.add( params, 'occupancyGrid' ).onChange( v => {
@@ -253,6 +272,7 @@ function init() {
 
 	} );
 	debugFolder.add( params, 'pathVisualization', [ 'OFF', 'NONE', 'ID', 'LEVEL', 'TILE', 'NAME', 'REJECTION' ] ).onChange( applyPathVisualization );
+	debugFolder.add( params, 'buildingVisualization', [ 'NONE', 'ID', 'LEVEL', 'TILE' ] ).onChange( applyBuildingVisualization );
 	debugFolder.add( params, 'tileHierarchy' ).onChange( v => {
 
 		tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).debug.hierarchy.enabled = v;
@@ -267,6 +287,13 @@ function applyPathVisualization() {
 	const paths = tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).debug.paths;
 	paths.enabled = params.pathVisualization !== 'OFF';
 	paths.colorMode = paths.ColorMode[ params.pathVisualization ] ?? paths.ColorMode.NONE;
+
+}
+
+function applyBuildingVisualization() {
+
+	const { buildings } = tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' );
+	buildings.colorMode = buildings.ColorMode[ params.buildingVisualization ];
 
 }
 

@@ -1,5 +1,6 @@
 import { Frustum, Matrix4, Raycaster, Vector3 } from 'three';
 import { LineAnnotation } from './annotations/LineAnnotation.js';
+import { PolygonAnnotation } from './annotations/PolygonAnnotation.js';
 
 const PARALLEL_EPSILON = 1e-10;
 
@@ -13,6 +14,9 @@ const _hit = /* @__PURE__ */ new Vector3();
 const _hits = [];
 const _spanStart = /* @__PURE__ */ new Vector3();
 const _spanEnd = /* @__PURE__ */ new Vector3();
+const _sample = /* @__PURE__ */ new Vector3();
+const _base = /* @__PURE__ */ new Vector3();
+const _up = /* @__PURE__ */ new Vector3();
 
 // check if the given raycaster intersects the provided frustum shape
 function rayIntersectsFrustum( raycaster, frustum ) {
@@ -207,6 +211,7 @@ export class SettlingManager {
 
 	}
 
+	// returns false if no tile data covers the point, in which case it settles to the bare surface
 	_settleSample( lat, lon, target, threshold ) {
 
 		const { tiles, performSettleRaycast, elevationSource } = this;
@@ -223,7 +228,7 @@ export class SettlingManager {
 
 			}
 
-			return;
+			return height !== null;
 
 		}
 
@@ -272,6 +277,8 @@ export class SettlingManager {
 			target.copy( _hit );
 
 		}
+
+		return hit;
 
 	}
 
@@ -352,6 +359,8 @@ export class SettlingManager {
 			for ( const item of _queue ) {
 
 				const inFrustum = intersectingFrustum.has( item );
+				item.inFrustum = inFrustum;
+
 				let tier = 0;
 				if ( ! item.ready && inFrustum ) {
 
@@ -461,6 +470,33 @@ export class SettlingManager {
 			// draped positions changed — force the screen transform to recompute even if the
 			// camera is static, so the anchor can place without waiting for camera motion
 			item.needsUpdate = true;
+
+		} else if ( item instanceof PolygonAnnotation ) {
+
+			// settle the footprint to the ground at its center, keeping the current height when there
+			// is no tile data so it isn't dragged to the bare surface
+			const { frame } = item;
+			_base.setFromMatrixPosition( frame );
+			_up.setFromMatrixColumn( frame, 2 );
+
+			if ( this._settleSample( item.lat, item.lon, _sample.set( 0, 0, 0 ), 0 ) ) {
+
+				const baseHeight = _up.dot( _sample.sub( _base ) );
+				if ( Math.abs( baseHeight - item.baseHeight ) > threshold ) {
+
+					item.baseHeight = baseHeight;
+					item.needsUpdate = true;
+
+				}
+
+			}
+
+			// refresh on the first settle so the pieces sharing a base height take this one into account
+			if ( ! item.ready ) {
+
+				item.needsUpdate = true;
+
+			}
 
 		} else {
 

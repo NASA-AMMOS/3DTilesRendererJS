@@ -1,4 +1,5 @@
 /** @import { Camera, Scene, Ray, Vector3 } from 'three' */
+/** @import { MVTBuildingStyle } from './MVTBuildings.js' */
 import { Group, Matrix4 } from 'three';
 import { MVTHierarchy } from './MVTHierarchy.js';
 import { DelayedScreenOccupationManager } from './DelayedScreenOccupationManager.js';
@@ -9,6 +10,8 @@ import { LineAnnotationOverlay } from './debug/LineAnnotationOverlay.js';
 import { LineAnnotation, parseLineFeature } from './annotations/LineAnnotation.js';
 import { forEachTileInBounds, getMeshesCartographicRange } from '../images/overlays/utils.js';
 import { parsePointFeature } from './annotations/PointAnnotation.js';
+import { PolygonAnnotation, parsePolygonFeature } from './annotations/PolygonAnnotation.js';
+import { MVTBuildings } from './MVTBuildings.js';
 import { HierarchyOverlay } from './debug/HierarchyOverlay.js';
 import { PointAnnotationManager } from './annotations/PointAnnotationManager.js';
 import { TextAnchorAnnotation } from './annotations/TextAnchorAnnotation.js';
@@ -124,7 +127,7 @@ export class MVTAnnotationsDriver {
 	 * Whether an MVT feature should be included as an annotation.
 	 * @param {string} layer - The MVT layer name the feature belongs to.
 	 * @param {Object} properties - The feature's property map.
-	 * @param {number} type - The MVT geometry type: `1` = point, `2` = line.
+	 * @param {number} type - The MVT geometry type: `1` = point, `2` = line, `3` = polygon.
 	 * @returns {boolean} True to include the feature as an annotation.
 	 */
 	filterAnnotation( layer, properties, type ) {
@@ -180,6 +183,19 @@ export class MVTAnnotationsDriver {
 	isAnnotationEnabled( layer, properties, type ) {
 
 		return true;
+
+	}
+
+	/**
+	 * The style of a building, which is generated from each polygon feature that `filterAnnotation`
+	 * includes.
+	 * @param {string} layer - The MVT layer name the feature belongs to.
+	 * @param {Object} properties - The feature's property map.
+	 * @returns {MVTBuildingStyle|null} The style to apply, or null to use the defaults.
+	 */
+	getStyle( layer, properties ) {
+
+		return null;
 
 	}
 
@@ -271,10 +287,10 @@ export class DefaultMVTAnnotationsDriver extends MVTAnnotationsDriver {
 
 	}
 
-	// include every feature
+	// include every point and line feature
 	filterAnnotation( layer, properties, type ) {
 
-		return true;
+		return type !== 3;
 
 	}
 
@@ -523,6 +539,20 @@ export class MVTAnnotationsPlugin {
 		this._tileContent = new Map();
 		this.parseTileQueue = new DeadlineTaskQueue();
 
+		/**
+		 * Extruded buildings generated from the polygon features the driver includes. They are
+		 * styled by the driver's "getStyle" function.
+		 * @type {MVTBuildings}
+		 * @readonly
+		 */
+		this.buildings = new MVTBuildings( {
+			getStyle: ( layer, properties ) => this.driver.getStyle( layer, properties ),
+		} );
+
+		// polygon visibility changes accumulated from the tile toggles and applied once per frame
+		this._polygonsAdded = [];
+		this._polygonsRemoved = [];
+
 		// debug overlays
 		this.debug = {
 			occupancy: new OccupancyGridOverlay( this.occupancy ),
@@ -545,6 +575,9 @@ export class MVTAnnotationsPlugin {
 			this.driver.group.updateMatrixWorld();
 
 		}
+
+		tiles.group.add( this.buildings.group );
+		this.buildings.group.updateMatrixWorld();
 
 		const {
 			overlay,
@@ -570,6 +603,15 @@ export class MVTAnnotationsPlugin {
 		// the hierarchy loads through the plugin so processing counts toward a tile being loaded
 		hierarchy.loadTile = ( x, y, level ) => this._loadVectorTile( x, y, level );
 		hierarchy.unloadTile = ( x, y, level ) => this._unloadVectorTile( x, y, level );
+
+		// a tile only replaces the tiles around it once its buildings in view have settled, since
+		// they start below the terrain
+		hierarchy.canTileBeExclusive = ( x, y, level ) => {
+
+			const { annotations } = this._tileContent.get( `${ x }_${ y }_${ level }` );
+			return annotations.every( ann => ! ( ann instanceof PolygonAnnotation ) || ann.ready || ann.inFrustum === false );
+
+		};
 
 		// ensure the overlay is initialized
 		overlay.init();
@@ -721,6 +763,9 @@ export class MVTAnnotationsPlugin {
 			const removed = splitAnnotations( occupancy.removed );
 			this.driver.onPointsUpdate( added.points, removed.points );
 			this.driver.onLabelsUpdate( added.labels, removed.labels );
+			this.buildings.update( this._polygonsAdded, this._polygonsRemoved );
+			this._polygonsAdded.length = 0;
+			this._polygonsRemoved.length = 0;
 
 			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
 
@@ -784,6 +829,25 @@ export class MVTAnnotationsPlugin {
 
 		};
 
+		// buildings are only displayed for exclusive tiles so the levels of detail never overlap
+		this._onVectorTileExclusiveToggle = ( { x, y, level, exclusive } ) => {
+
+			tiles.dispatchEvent( { type: 'needs-update' } );
+
+			const { annotations } = this.vectorTileInfo.get( `${ x }_${ y }_${ level }` );
+			const target = exclusive ? this._polygonsAdded : this._polygonsRemoved;
+			for ( const ann of annotations ) {
+
+				if ( ann instanceof PolygonAnnotation ) {
+
+					target.push( ann );
+
+				}
+
+			}
+
+		};
+
 		this._onTileDownloadStart = ( { tile, url } ) => {
 
 			// skip external tileset files since they are not geometry tiles
@@ -819,12 +883,6 @@ export class MVTAnnotationsPlugin {
 
 					const feature = layer.feature( i );
 					const { type } = feature;
-					if ( type !== 1 && type !== 2 ) {
-
-						continue;
-
-					}
-
 					if ( ! _filterAnnotation( layerName, feature.properties, type ) ) {
 
 						continue;
@@ -835,9 +893,26 @@ export class MVTAnnotationsPlugin {
 
 						parsePointFeature( feature, layerName, level, tileBounds, tiling, annotations );
 
-					} else {
+					} else if ( type === 2 ) {
 
 						parseLineFeature( feature, layerName, level, tileBounds, range, tiling, tiles.ellipsoid, annotations );
+
+					} else if ( type === 3 ) {
+
+						// skip the buildings the style hides
+						const style = this.buildings.getStyle( layerName, feature.properties );
+						if ( ! style || style.visible !== false ) {
+
+							// generate the building geometry here so it's spread over frames
+							const start = annotations.length;
+							parsePolygonFeature( feature, layerName, level, tileBounds, tiling, tiles.surface, annotations );
+							for ( let p = start, pl = annotations.length; p < pl; p ++ ) {
+
+								this.buildings.generateGeometry( annotations[ p ], style );
+
+							}
+
+						}
 
 					}
 
@@ -853,6 +928,7 @@ export class MVTAnnotationsPlugin {
 
 		// register events
 		hierarchy.addEventListener( 'toggle', this._onVectorTileToggle );
+		hierarchy.addEventListener( 'toggle-exclusive', this._onVectorTileExclusiveToggle );
 		tiles.addEventListener( 'update-after', this._onUpdateAfter );
 		tiles.addEventListener( 'tile-visibility-change', this._onVisibilityChange );
 		tiles.addEventListener( 'tile-download-start', this._onTileDownloadStart );
@@ -883,7 +959,11 @@ export class MVTAnnotationsPlugin {
 		driver.group.removeFromParent();
 		driver.dispose();
 
+		this.buildings.group.removeFromParent();
+		this.buildings.dispose();
+
 		hierarchy.removeEventListener( 'toggle', this._onVectorTileToggle );
+		hierarchy.removeEventListener( 'toggle-exclusive', this._onVectorTileExclusiveToggle );
 		tiles.removeEventListener( 'update-after', this._onUpdateAfter );
 		tiles.removeEventListener( 'tile-visibility-change', this._onVisibilityChange );
 		tiles.removeEventListener( 'tile-download-start', this._onTileDownloadStart );
@@ -1055,6 +1135,14 @@ export class MVTAnnotationsPlugin {
 		const lines = [];
 		for ( const ann of annotations ) {
 
+			if ( ann instanceof PolygonAnnotation ) {
+
+				ann.tileKey = key;
+				settlingManager.register( ann );
+				continue;
+
+			}
+
 			ann.horizonCutoff = this._horizonCutoff;
 
 			if ( ann instanceof LineAnnotation ) {
@@ -1091,6 +1179,10 @@ export class MVTAnnotationsPlugin {
 			if ( item instanceof LineAnnotation ) {
 
 				lines.push( item );
+				settlingManager.unregister( item );
+
+			} else if ( item instanceof PolygonAnnotation ) {
+
 				settlingManager.unregister( item );
 
 			} else {

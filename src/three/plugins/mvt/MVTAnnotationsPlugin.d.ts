@@ -1,6 +1,7 @@
 import { Camera, Group, Ray, Vector3 } from 'three';
 import { MVTIconGlyphs } from './MVTIconGlyphs.js';
 import { MVTLabelGlyphs } from './MVTLabelGlyphs.js';
+import { MVTBuildings, MVTBuildingStyle } from './MVTBuildings.js';
 
 export type MVTRaycastCallback = ( ray: Ray, lat: number, lon: number, target: Vector3 ) => boolean;
 export type MVTElevationSampleCallback = ( lat: number, lon: number ) => number | null;
@@ -16,6 +17,7 @@ export class MVTAnnotationsDriver {
 	measureChar( char: string ): number;
 	getText( properties: Record<string, unknown> ): string;
 	isAnnotationEnabled( layer: string, properties: Record<string, unknown>, type: number ): boolean;
+	getStyle( layer: string, properties: Record<string, unknown> ): MVTBuildingStyle | null;
 	onPointsUpdate( added: object[], removed: object[] ): void;
 	onLabelsUpdate( added: object[], removed: object[] ): void;
 	dispose(): void;
@@ -56,6 +58,7 @@ export class MVTAnnotationsPlugin {
 	maxParseTimeMs: number;
 
 	readonly contentCache: object;
+	readonly buildings: MVTBuildings;
 
 	constructor( options: MVTAnnotationsPluginOptions );
 
