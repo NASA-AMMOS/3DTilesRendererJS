@@ -763,10 +763,14 @@ export class MVTAnnotationsPlugin {
 			this.driver.onPointsUpdate( added.points, removed.points );
 			this.driver.onLabelsUpdate( added.labels, removed.labels );
 
-			// the points over the buildings that changed settle again since they settle onto them
+			// the points settle onto the buildings so they settle again when the buildings change
 			this.buildings.update();
-			this.buildings.changedTileBounds.forEach( bounds => this._resettlePoints( bounds ) );
-			this.buildings.changedTileBounds.clear();
+			if ( this.buildings.changed ) {
+
+				this.buildings.changed = false;
+				settlingManager.needsUpdate = true;
+
+			}
 
 			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
 
@@ -1189,25 +1193,6 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.deleteLines( lines );
-
-	}
-
-	// points settle onto the buildings below them, so the points within the bounds settle again
-	// when the buildings there change
-	_resettlePoints( bounds ) {
-
-		const { pointManager, settlingManager } = this;
-		const [ minLon, minLat, maxLon, maxLat ] = bounds;
-		pointManager.points.forEach( point => {
-
-			const { lat, lon } = point;
-			if ( lon >= minLon && lon <= maxLon && lat >= minLat && lat <= maxLat ) {
-
-				settlingManager.register( point );
-
-			}
-
-		} );
 
 	}
 

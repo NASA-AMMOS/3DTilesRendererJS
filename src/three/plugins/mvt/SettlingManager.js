@@ -92,7 +92,7 @@ export class SettlingManager {
 
 	get hasPendingWork() {
 
-		return this._queue.size > 0;
+		return this.needsUpdate || this._queue.size > 0;
 
 	}
 

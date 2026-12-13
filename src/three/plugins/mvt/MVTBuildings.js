@@ -97,9 +97,9 @@ export class MVTBuildings {
 		// height among them so the pieces in neighboring tiles meet at the boundary.
 		this._piecesById = new Map();
 
-		// The cartographic bounds of the tiles whose buildings were added, removed, displayed, or
-		// moved, as [ minLon, minLat, maxLon, maxLat ]. Cleared by the caller once it's been read.
-		this.changedTileBounds = new Set();
+		// Whether any building was added, removed, displayed, or moved. Cleared by the caller once
+		// it's been read.
+		this.changed = false;
 
 	}
 
@@ -110,6 +110,7 @@ export class MVTBuildings {
 		let result = null;
 		this._batches.forEach( batch => {
 
+			// skip the tiles that don't cover the point
 			const { bounds, annotations } = batch.userData;
 			if ( lon < bounds[ 0 ] || lat < bounds[ 1 ] || lon > bounds[ 2 ] || lat > bounds[ 3 ] ) {
 
@@ -146,7 +147,7 @@ export class MVTBuildings {
 	 */
 	update() {
 
-		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, polygons, changedTileBounds, group } = this;
+		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, polygons, group } = this;
 		const changedIds = new Set();
 		const changedTiles = new Set();
 
@@ -216,7 +217,7 @@ export class MVTBuildings {
 				group.remove( previousBatch );
 				previousBatch.dispose();
 				_batches.delete( tileKey );
-				changedTileBounds.add( previousBatch.userData.bounds );
+				this.changed = true;
 
 			}
 
@@ -313,7 +314,7 @@ export class MVTBuildings {
 
 			const batch = this._batches.get( item.tileKey );
 			batch.setVisibleAt( instanceId, item.displayed && item.ready );
-			this.changedTileBounds.add( batch.userData.bounds );
+			this.changed = true;
 
 		}
 
@@ -380,12 +381,7 @@ export class MVTBuildings {
 	_placeInstance( item, baseHeight ) {
 
 		const batch = this._batches.get( item.tileKey );
-		if ( item.placedBaseHeight !== baseHeight ) {
-
-			item.placedBaseHeight = baseHeight;
-			this.changedTileBounds.add( batch.userData.bounds );
-
-		}
+		item.placedBaseHeight = baseHeight;
 
 		_up.setFromMatrixColumn( item.frame, 2 );
 		_pos.setFromMatrixPosition( item.frame ).addScaledVector( _up, baseHeight );
