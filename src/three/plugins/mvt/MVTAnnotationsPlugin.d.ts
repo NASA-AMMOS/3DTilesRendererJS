@@ -13,6 +13,8 @@ export interface VectorTileStyle {
 	radius?: number;
 	order?: number;
 	visible?: boolean;
+
+	// buildings only
 	height?: number;
 	minHeight?: number;
 	baseFill?: string;
