@@ -96,6 +96,9 @@ export class PolygonAnnotation {
 		this.enabled = true;
 		this.ready = false;
 
+		// whether the building is shown, which is only while its tile is the one covering the area
+		this.displayed = false;
+
 		// set when settling changes the base height so the renderer refreshes its transform
 		this.needsUpdate = false;
 

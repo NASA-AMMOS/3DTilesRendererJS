@@ -81,17 +81,18 @@ export class MVTBuildings {
 		this.polygons = new Set();
 		this.needsUpdate = false;
 
-		// the polygons shown and hidden since the last update
-		this._added = new Set();
-		this._removed = new Set();
-
 		this._colorMode = ColorMode.NONE;
 
-		// Map<tile key, Set<annotation>> of the displayed polygons, Map<tile key, BatchedMesh>, and
+		// Map<tile key, Set<annotation>> of the registered polygons, Map<tile key, BatchedMesh>, and
 		// Map<annotation, instance id in its tile's mesh>
 		this._itemsByTile = new Map();
 		this._batches = new Map();
 		this._instanceIds = new Map();
+
+		// the tiles whose meshes must be rebuilt and the buildings that must be placed again on the
+		// next update
+		this._changedTiles = new Set();
+		this._changedIds = new Set();
 
 		// Map<id, Set<annotation>> of the displayed pieces of each building, which share the lowest
 		// base height among them so the pieces in neighboring tiles meet at the boundary
@@ -106,83 +107,27 @@ export class MVTBuildings {
 	 */
 	update() {
 
-		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, group } = this;
-		const changedIds = new Set();
+		const { _changedTiles, _changedIds, _batches, _instanceIds, _itemsByTile, group } = this;
 
-		// the tiles whose meshes must be rebuilt, which is all of them when the geometry was
-		// regenerated
-		const changedTiles = new Set();
+		// every mesh is rebuilt when the geometry was regenerated
 		if ( this.needsUpdate ) {
 
 			this.needsUpdate = false;
-			for ( const tileKey of _itemsByTile.keys() ) {
+			for ( const tileKey of _batches.keys() ) {
 
-				changedTiles.add( tileKey );
+				_changedTiles.add( tileKey );
 
 			}
 
 		}
 
-		_instanceIds.forEach( ( instanceId, item ) => {
-
-			if ( item.needsUpdate ) {
-
-				// a building is displayed once it has settled, since it starts below the terrain
-				item.needsUpdate = false;
-				_batches.get( item.tileKey ).setVisibleAt( instanceId, item.ready );
-				changedIds.add( item.id );
-
-			}
-
-		} );
-
-		// remove the hidden polygons from their tile and building
-		for ( const item of _removed ) {
-
-			_itemsByTile.get( item.tileKey ).delete( item );
-			_instanceIds.delete( item );
-			changedTiles.add( item.tileKey );
-
-			const pieces = _piecesById.get( item.id );
-			pieces.delete( item );
-			if ( pieces.size === 0 ) {
-
-				_piecesById.delete( item.id );
-
-			}
-
-			changedIds.add( item.id );
-
-		}
-
-		// add the shown polygons to their tile and building
-		for ( const item of _added ) {
-
-			if ( ! _itemsByTile.has( item.tileKey ) ) {
-
-				_itemsByTile.set( item.tileKey, new Set() );
-
-			}
-
-			_itemsByTile.get( item.tileKey ).add( item );
-			changedTiles.add( item.tileKey );
-
-			if ( ! _piecesById.has( item.id ) ) {
-
-				_piecesById.set( item.id, new Set() );
-
-			}
-
-			_piecesById.get( item.id ).add( item );
-
-		}
-
-		// rebuild the mesh of each changed tile from the polygons it now holds
-		changedTiles.forEach( tileKey => {
+		// rebuild the mesh of each tile whose polygons changed
+		_changedTiles.forEach( tileKey => {
 
 			const previousBatch = _batches.get( tileKey );
 			if ( previousBatch ) {
 
+				previousBatch.userData.annotations.forEach( item => _instanceIds.delete( item ) );
 				group.remove( previousBatch );
 				previousBatch.dispose();
 				_batches.delete( tileKey );
@@ -199,19 +144,26 @@ export class MVTBuildings {
 
 			let vertexCount = 0;
 			let origin = null;
+			let displayed = false;
 			items.forEach( item => {
 
 				origin = origin || item.frame;
+				displayed = displayed || item.displayed;
 				vertexCount += item.geometry.attributes.position.count;
 
 			} );
 
-			// The mesh sits at the frame of one of its buildings and the instances are placed
-			// relative to it, since the instance matrices are stored as 32 bit floats.
+			// the mesh isn't needed until one of the tile's polygons is displayed
+			if ( ! displayed ) {
+
+				return;
+
+			}
+
+			// The mesh holds every polygon of the tile and sits at the frame of one of them. The
+			// instances are placed relative to it since their matrices are stored as 32 bit floats.
 			const batch = new BatchedMesh( items.size, vertexCount, 0, this.material );
-			batch.sortObjects = false;
-			batch.matrixAutoUpdate = false;
-			batch.matrix.copy( origin );
+			origin.decompose( batch.position, batch.quaternion, batch.scale );
 			batch.userData.matrixInverse = new Matrix4().copy( origin ).invert();
 			batch.userData.annotations = [];
 			group.add( batch );
@@ -222,45 +174,100 @@ export class MVTBuildings {
 
 				const instanceId = batch.addInstance( batch.addGeometry( item.geometry ) );
 				batch.userData.annotations[ instanceId ] = item;
-				batch.setVisibleAt( instanceId, item.ready );
+				batch.setVisibleAt( instanceId, item.ready && item.displayed );
 				_instanceIds.set( item, instanceId );
 				item.needsUpdate = false;
 
 				this._applyColor( item );
-				changedIds.add( item.id );
+				_changedIds.add( item.id );
 
 			} );
 
 		} );
+		_changedTiles.clear();
 
-		changedIds.forEach( id => this._updatePieces( id ) );
-		_added.clear();
-		_removed.clear();
+		// apply the polygons that settled or were shown or hidden
+		_instanceIds.forEach( ( instanceId, item ) => {
+
+			if ( item.needsUpdate ) {
+
+				// a building is displayed once it has settled, since it starts below the terrain
+				item.needsUpdate = false;
+				_batches.get( item.tileKey ).setVisibleAt( instanceId, item.ready && item.displayed );
+				_changedIds.add( item.id );
+
+			}
+
+		} );
+
+		_changedIds.forEach( id => this._updatePieces( id ) );
+		_changedIds.clear();
 
 	}
 
+	// register the polygon with its tile's mesh, or remove it
 	add( item ) {
 
+		const { _itemsByTile } = this;
+		if ( ! _itemsByTile.has( item.tileKey ) ) {
+
+			_itemsByTile.set( item.tileKey, new Set() );
+
+		}
+
+		_itemsByTile.get( item.tileKey ).add( item );
 		this.polygons.add( item );
+		this._changedTiles.add( item.tileKey );
 
 	}
 
 	delete( item ) {
 
+		this._itemsByTile.get( item.tileKey ).delete( item );
+		this._instanceIds.delete( item );
 		this.polygons.delete( item );
+		this._changedTiles.add( item.tileKey );
 
 	}
 
-	// display or hide the polygon on the next update
+	// display or hide a registered polygon, which toggles its instance without rebuilding the mesh
 	show( item ) {
 
-		this._added.add( item );
+		const { _piecesById } = this;
+		if ( ! _piecesById.has( item.id ) ) {
+
+			_piecesById.set( item.id, new Set() );
+
+		}
+
+		_piecesById.get( item.id ).add( item );
+		this._changedIds.add( item.id );
+		item.displayed = true;
+		item.needsUpdate = true;
+
+		// the tile's mesh is built when its first polygon is displayed
+		if ( ! this._batches.has( item.tileKey ) ) {
+
+			this._changedTiles.add( item.tileKey );
+
+		}
 
 	}
 
 	hide( item ) {
 
-		this._removed.add( item );
+		const { _piecesById } = this;
+		const pieces = _piecesById.get( item.id );
+		pieces.delete( item );
+		if ( pieces.size === 0 ) {
+
+			_piecesById.delete( item.id );
+
+		}
+
+		this._changedIds.add( item.id );
+		item.displayed = false;
+		item.needsUpdate = true;
 
 	}
 
