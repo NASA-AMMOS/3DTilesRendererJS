@@ -1,6 +1,6 @@
 /** @import { AppBase, CameraComponent } from 'playcanvas' */
 import { Entity, Frustum, Mat4, Plane, Quat, Vec2, Vec3, Vec4 } from 'playcanvas';
-import { LoaderUtils, TilesRendererBase } from '3d-tiles-renderer/core';
+import { LoaderUtils, RegionUtils, TilesRendererBase, WGS84_RADII } from '3d-tiles-renderer/core';
 import { B3DMLoader } from '../loaders/B3DMLoader.js';
 import { disposeModel, GLTFLoader } from '../loaders/GLTFLoader.js';
 import { TileBoundingVolume } from '../math/TileBoundingVolume.js';
@@ -426,12 +426,19 @@ export class TilesRenderer extends TilesRendererBase {
 
 			boundingVolume.setObbData( tile.boundingVolume.box, transform );
 
+		} else if ( 'region' in tile.boundingVolume ) {
+
+			// a region is converted to the box enclosing it, used like the three.js renderer uses
+			// the box of a region, only for tiles without a box. A region is in the frame of the
+			// tileset, unaffected by tile transforms
+			boundingVolume.setObbData( RegionUtils.regionToBox( tile.boundingVolume.region, WGS84_RADII ), Mat4.IDENTITY );
+
 		}
 
 		if ( ! boundingVolume.sphere && ! boundingVolume.obb && ! this._warnedBoundingVolume ) {
 
 			this._warnedBoundingVolume = true;
-			console.warn( 'TilesRenderer: Tiles without a "box" or "sphere" bounding volume are not displayed.' );
+			console.warn( 'TilesRenderer: Tiles without a "box", "sphere" or "region" bounding volume are not displayed.' );
 
 		}
 

@@ -1,7 +1,8 @@
-import { Vector2 } from 'three';
+import { Vector2, Vector3 } from 'three';
 import { ProjectionScheme } from './ProjectionScheme.js';
 
 const _point = [ 0, 0 ];
+const _pos = /* @__PURE__ */ new Vector3();
 
 // Surface definition describing tile geometry flattened onto a projected plane, mapping between
 // cartographic values and positions in the local group frame. Implements the same conversion
@@ -70,6 +71,14 @@ export class ProjectedSurface {
 	getPositionToNormal( pos, target ) {
 
 		return target.set( 0, 0, 1 );
+
+	}
+
+	// the frame at the point with x east, y north, and z up, which are the axes of the plane
+	getEastNorthUpFrame( lat, lon, height, target ) {
+
+		this.getCartographicToPosition( lat, lon, height, _pos );
+		return target.identity().setPosition( _pos );
 
 	}
 
