@@ -1124,13 +1124,12 @@ export class MVTAnnotationsPlugin {
 
 		const { annotations } = _tileContent.get( key );
 		const lines = [];
-		const polygons = [];
 		for ( const ann of annotations ) {
 
 			if ( ann instanceof PolygonAnnotation ) {
 
 				ann.tileKey = key;
-				polygons.push( ann );
+				this.buildings.add( ann );
 				settlingManager.register( ann );
 
 			} else if ( ann instanceof LineAnnotation ) {
@@ -1153,7 +1152,6 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.addLines( lines );
-		this.buildings.addPolygons( polygons );
 		vectorTileInfo.set( key, { annotations } );
 
 	}
@@ -1165,7 +1163,6 @@ export class MVTAnnotationsPlugin {
 		vectorTileInfo.delete( key );
 
 		const lines = [];
-		const polygons = [];
 		for ( const item of annotations ) {
 
 			if ( item instanceof LineAnnotation ) {
@@ -1175,7 +1172,7 @@ export class MVTAnnotationsPlugin {
 
 			} else if ( item instanceof PolygonAnnotation ) {
 
-				polygons.push( item );
+				this.buildings.delete( item );
 				settlingManager.unregister( item );
 
 			} else {
@@ -1187,7 +1184,6 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.deleteLines( lines );
-		this.buildings.deletePolygons( polygons );
 
 	}
 
