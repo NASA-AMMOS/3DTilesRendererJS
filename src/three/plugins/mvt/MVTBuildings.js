@@ -164,34 +164,33 @@ export class MVTBuildings {
 
 		}
 
-		// collect the geometry of the added polygons per tile so each tile's mesh can be sized
-		const geometriesByTile = new Map();
+		// collect the added polygons per tile so each tile's mesh can be sized
+		const itemsByTile = new Map();
 		for ( const item of _added ) {
 
-			if ( ! geometriesByTile.has( item.tileKey ) ) {
+			if ( ! itemsByTile.has( item.tileKey ) ) {
 
-				geometriesByTile.set( item.tileKey, new Map() );
+				itemsByTile.set( item.tileKey, [] );
 
 			}
 
-			geometriesByTile.get( item.tileKey ).set( item, item.geometry );
+			itemsByTile.get( item.tileKey ).push( item );
 
 		}
 
-		geometriesByTile.forEach( ( geometries, tileKey ) => {
+		itemsByTile.forEach( ( items, tileKey ) => {
 
 			let vertexCount = 0;
-			let origin = null;
-			geometries.forEach( ( geometry, item ) => {
+			const origin = items[ 0 ].frame;
+			items.forEach( item => {
 
-				vertexCount += geometry.attributes.position.count;
-				origin = origin || item.frame;
+				vertexCount += item.geometry.attributes.position.count;
 
 			} );
 
 			// The mesh sits at the frame of one of its buildings and the instances are placed
 			// relative to it, since the instance matrices are stored as 32 bit floats.
-			const batch = new BatchedMesh( geometries.size, vertexCount, 0, this.material );
+			const batch = new BatchedMesh( items.length, vertexCount, 0, this.material );
 			batch.sortObjects = false;
 			batch.matrixAutoUpdate = false;
 			batch.matrix.copy( origin );
@@ -201,9 +200,9 @@ export class MVTBuildings {
 			batch.updateMatrixWorld( true );
 			_batches.set( tileKey, batch );
 
-			geometries.forEach( ( geometry, item ) => {
+			items.forEach( item => {
 
-				const instanceId = batch.addInstance( batch.addGeometry( geometry ) );
+				const instanceId = batch.addInstance( batch.addGeometry( item.geometry ) );
 				batch.userData.annotations[ instanceId ] = item;
 				batch.setVisibleAt( instanceId, item.ready );
 				_instanceIds.set( item, instanceId );
