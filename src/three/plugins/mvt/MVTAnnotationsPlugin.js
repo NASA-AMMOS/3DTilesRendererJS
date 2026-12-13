@@ -567,6 +567,8 @@ export class MVTAnnotationsPlugin {
 
 		}
 
+		// TODO: the driver could parent the building meshes and handle settling onto them, like
+		// the other annotations
 		tiles.group.add( this.buildings.group );
 		this.buildings.group.updateMatrixWorld();
 
