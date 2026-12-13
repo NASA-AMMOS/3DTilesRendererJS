@@ -78,8 +78,7 @@ export class PolygonAnnotation {
 		this.lodLevel = 0;
 		this.tileKey = '';
 
-		// per ring: cartographic coordinates in radians, 2d points in the local frame, and whether
-		// the edge starting at each point lies on the tile boundary
+		// per ring: cartographic coordinates in radians and 2d points in the local frame
 		this.rings = [];
 
 		// whether the polygon was cut by the tile boundary, so the rest of it lies in another tile,
@@ -209,7 +208,7 @@ export function parsePolygonFeature( feature, layerName, level, tileBounds, tili
 
 		}
 
-		annotation.rings.push( { lat, lon, boundary, points: [] } );
+		annotation.rings.push( { lat, lon, points: [] } );
 
 	}
 

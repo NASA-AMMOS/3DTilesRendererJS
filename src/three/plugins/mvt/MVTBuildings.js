@@ -1,7 +1,7 @@
 /** @import { Material } from 'three' */
 /** @import { PolygonAnnotation } from './annotations/PolygonAnnotation.js' */
 /** @import { MVTGetStyleCallback } from '../images/MVTOverlay.js' */
-import { BatchedMesh, BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, MeshStandardMaterial, ShapeUtils, Vector3 } from 'three';
+import { BatchedMesh, BufferAttribute, Color, ExtrudeGeometry, Group, Matrix4, MeshStandardMaterial, Path, Shape, Vector3 } from 'three';
 import { ColorManager } from './debug/ColorManager.js';
 
 const ColorMode = {
@@ -29,137 +29,33 @@ const DEFAULT_BASE_FILL_SCALE = 0.85;
 // at the ground height of its center doesn't float on a slope
 const GROUND_BUFFER_HEIGHT = 10;
 
-// Indexed extrusion of the footprint rings between the two heights, with flat shaded walls, a
-// roof, and an underside when it starts above the ground. The rings hold 2d points in the
-// annotation's local frame, and walls along the tile boundary are skipped so the pieces of a
-// clipped building join without a seam. The vertices are colored so the walls fade from
-// "baseColor" at the bottom to "topColor" at the top.
+// Extrusion of the footprint rings between the two heights. The rings hold 2d points in the
+// annotation's local frame. The vertices are colored so the walls fade from "baseColor" at the
+// bottom to "topColor" at the top.
 function extrudeRings( rings, minHeight, height, topColor, baseColor ) {
 
-	const contour = rings[ 0 ].points;
-	const holes = [];
+	const shape = new Shape( rings[ 0 ].points );
 	for ( let i = 1, l = rings.length; i < l; i ++ ) {
 
-		holes.push( rings[ i ].points );
+		shape.holes.push( new Path( rings[ i ].points ) );
 
 	}
 
-	const faces = ShapeUtils.triangulateShape( contour, holes );
-	const position = [];
-	const normal = [];
-	const color = [];
-	const index = [];
+	const bottom = minHeight > 0 ? minHeight : - GROUND_BUFFER_HEIGHT;
+	const geometry = new ExtrudeGeometry( shape, { depth: height - bottom, bevelEnabled: false } );
+	geometry.deleteAttribute( 'uv' );
 
-	// wall normals point away from the solid, so the exterior winding sets their side
-	const flip = ShapeUtils.isClockWise( contour );
-	const wallBottom = minHeight > 0 ? minHeight : - GROUND_BUFFER_HEIGHT;
-	for ( const { points, boundary } of rings ) {
+	const position = geometry.attributes.position;
+	const color = new Float32Array( position.count * 3 );
+	for ( let i = 0, l = position.count; i < l; i ++ ) {
 
-		for ( let i = 0, l = points.length; i < l; i ++ ) {
-
-			if ( boundary[ i ] ) {
-
-				continue;
-
-			}
-
-			const p0 = points[ i ];
-			const p1 = points[ ( i + 1 ) % l ];
-			const dx = p1.x - p0.x;
-			const dy = p1.y - p0.y;
-			const len = Math.sqrt( dx * dx + dy * dy ) || 1;
-			const nx = ( flip ? - dy : dy ) / len;
-			const ny = ( flip ? dx : - dx ) / len;
-
-			const v = position.length / 3;
-			position.push(
-				p0.x, p0.y, wallBottom,
-				p1.x, p1.y, wallBottom,
-				p1.x, p1.y, height,
-				p0.x, p0.y, height,
-			);
-			normal.push( nx, ny, 0, nx, ny, 0, nx, ny, 0, nx, ny, 0 );
-			addColor( baseColor, 2 );
-			addColor( topColor, 2 );
-
-			if ( flip ) {
-
-				index.push( v, v + 2, v + 1, v, v + 3, v + 2 );
-
-			} else {
-
-				index.push( v, v + 1, v + 2, v, v + 2, v + 3 );
-
-			}
-
-		}
+		const vertexColor = position.getZ( i ) === 0 ? baseColor : topColor;
+		vertexColor.toArray( color, i * 3 );
 
 	}
 
-	// the roof, and an underside when the extrusion starts above the ground
-	addCap( height, 1, topColor );
-	if ( minHeight > 0 ) {
-
-		addCap( minHeight, - 1, baseColor );
-
-	}
-
-	function addColor( vertexColor, count ) {
-
-		for ( let i = 0; i < count; i ++ ) {
-
-			color.push( vertexColor.r, vertexColor.g, vertexColor.b );
-
-		}
-
-	}
-
-	function addCap( z, normalZ, capColor ) {
-
-		const capStart = position.length / 3;
-		for ( const { points } of rings ) {
-
-			for ( let i = 0, l = points.length; i < l; i ++ ) {
-
-				position.push( points[ i ].x, points[ i ].y, z );
-				normal.push( 0, 0, normalZ );
-				addColor( capColor, 1 );
-
-			}
-
-		}
-
-		// the triangulation indexes the contour and holes consecutively, matching the cap layout
-		for ( const [ a, b, c ] of faces ) {
-
-			const ax = position[ ( capStart + a ) * 3 ];
-			const ay = position[ ( capStart + a ) * 3 + 1 ];
-			const bx = position[ ( capStart + b ) * 3 ];
-			const by = position[ ( capStart + b ) * 3 + 1 ];
-			const cx = position[ ( capStart + c ) * 3 ];
-			const cy = position[ ( capStart + c ) * 3 + 1 ];
-
-			// wind the triangles counter clockwise to face up and clockwise to face down
-			const counterClockwise = ( bx - ax ) * ( cy - ay ) - ( by - ay ) * ( cx - ax ) > 0;
-			if ( counterClockwise === ( normalZ > 0 ) ) {
-
-				index.push( capStart + a, capStart + b, capStart + c );
-
-			} else {
-
-				index.push( capStart + a, capStart + c, capStart + b );
-
-			}
-
-		}
-
-	}
-
-	const geometry = new BufferGeometry();
-	geometry.setAttribute( 'position', new Float32BufferAttribute( position, 3 ) );
-	geometry.setAttribute( 'normal', new Float32BufferAttribute( normal, 3 ) );
-	geometry.setAttribute( 'color', new Float32BufferAttribute( color, 3 ) );
-	geometry.setIndex( index );
+	geometry.setAttribute( 'color', new BufferAttribute( color, 3 ) );
+	geometry.translate( 0, 0, bottom );
 	return geometry;
 
 }
@@ -353,19 +249,17 @@ export class MVTBuildings {
 		geometriesByTile.forEach( ( geometries, tileKey ) => {
 
 			let vertexCount = 0;
-			let indexCount = 0;
 			let origin = null;
 			geometries.forEach( ( geometry, item ) => {
 
 				vertexCount += geometry.attributes.position.count;
-				indexCount += geometry.index.count;
 				origin = origin || item.frame;
 
 			} );
 
 			// The mesh sits at the frame of one of its buildings and the instances are placed
 			// relative to it, since the instance matrices are stored as 32 bit floats.
-			const batch = new BatchedMesh( geometries.size, vertexCount, indexCount, this._getVertexColorMaterial() );
+			const batch = new BatchedMesh( geometries.size, vertexCount, 0, this._getVertexColorMaterial() );
 			batch.sortObjects = false;
 			batch.matrixAutoUpdate = false;
 			batch.matrix.copy( origin );
