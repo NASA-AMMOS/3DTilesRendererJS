@@ -17,13 +17,13 @@ const _matrix = /* @__PURE__ */ new Matrix4();
 const _color = /* @__PURE__ */ new Color();
 const _baseColor = /* @__PURE__ */ new Color();
 
-// extrusion heights in meters used when the style doesn't provide them
-const DEFAULT_HEIGHT = 10;
-const DEFAULT_MIN_HEIGHT = 0;
-
-// brightness of the wall color at the ground relative to the fill color, used when the style
-// doesn't provide a base color
-const DEFAULT_BASE_FILL_SCALE = 0.85;
+// values used when the style doesn't provide them, with the heights in meters
+const DEFAULT_STYLE = Object.freeze( {
+	height: 10,
+	minHeight: 0,
+	fill: '#ffffff',
+	baseFill: '#ffffff',
+} );
 
 // distance in meters the walls that start at the ground extend below it, so a building placed
 // at the ground height of its center doesn't float on a slope
@@ -102,13 +102,13 @@ export class MVTBuildings {
 	/**
 	 * @param {Object} [options]
 	 * @param {MVTGetStyleCallback} [options.getStyle] - Per-feature style callback.
-	 * @param {Material} [options.material] - Material shared by every building.
+	 * @param {Material} [options.material] - Material shared by every building, which must use vertex colors.
 	 */
 	constructor( options = {} ) {
 
 		const {
 			getStyle = () => null,
-			material = new MeshStandardMaterial(),
+			material = new MeshStandardMaterial( { vertexColors: true } ),
 		} = options;
 
 		/**
@@ -139,9 +139,6 @@ export class MVTBuildings {
 		// Map<tile key, BatchedMesh> and Map<annotation, instance id in its tile's mesh>
 		this._batches = new Map();
 		this._instanceIds = new Map();
-
-		// copy of the material that draws the vertex colors
-		this._vertexColorMaterial = null;
 
 		// Map<id, Set<annotation>> of the pieces of a building cut by tile boundaries, which share
 		// the lowest base height among them so they meet at the boundary. Polygons that lie
@@ -259,7 +256,7 @@ export class MVTBuildings {
 
 			// The mesh sits at the frame of one of its buildings and the instances are placed
 			// relative to it, since the instance matrices are stored as 32 bit floats.
-			const batch = new BatchedMesh( geometries.size, vertexCount, 0, this._getVertexColorMaterial() );
+			const batch = new BatchedMesh( geometries.size, vertexCount, 0, this.material );
 			batch.sortObjects = false;
 			batch.matrixAutoUpdate = false;
 			batch.matrix.copy( origin );
@@ -335,37 +332,10 @@ export class MVTBuildings {
 	generateGeometry( item ) {
 
 		const style = this.getStyle( item.layer, item.properties );
-		let height = DEFAULT_HEIGHT;
-		let minHeight = DEFAULT_MIN_HEIGHT;
-		let fill;
-		let baseFill;
-		if ( style ) {
-
-			height = style.height ?? height;
-			minHeight = style.minHeight ?? minHeight;
-			fill = style.fill;
-			baseFill = style.baseFill;
-
-		}
-
-		const topColor = _color.copy( this.material.color );
-		if ( fill !== undefined ) {
-
-			topColor.set( fill );
-
-		}
-
-		// the base color defaults to a darker shade of the fill color, scaled in sRGB
-		const baseColor = _baseColor;
-		if ( baseFill !== undefined ) {
-
-			baseColor.set( baseFill );
-
-		} else {
-
-			baseColor.copy( topColor ).convertLinearToSRGB().multiplyScalar( DEFAULT_BASE_FILL_SCALE ).convertSRGBToLinear();
-
-		}
+		const height = style?.height ?? DEFAULT_STYLE.height;
+		const minHeight = style?.minHeight ?? DEFAULT_STYLE.minHeight;
+		const topColor = _color.set( style?.fill ?? DEFAULT_STYLE.fill );
+		const baseColor = _baseColor.set( style?.baseFill ?? DEFAULT_STYLE.baseFill );
 
 		// The base color is at the ground and fades to the fill color at the top, so a building
 		// that starts above the ground starts part of the way through the fade.
@@ -393,13 +363,6 @@ export class MVTBuildings {
 		} );
 		this._batches.clear();
 		this._instanceIds.clear();
-
-		if ( this._vertexColorMaterial !== null ) {
-
-			this._vertexColorMaterial.dispose();
-			this._vertexColorMaterial = null;
-
-		}
 
 		this.material.dispose();
 		this._itemsById.clear();
@@ -506,21 +469,6 @@ export class MVTBuildings {
 		}
 
 		this._batches.get( item.tileKey ).setColorAt( this._instanceIds.get( item ), _color );
-
-	}
-
-	// copy of the material that draws the vertex colors, which hold the style's colors
-	_getVertexColorMaterial() {
-
-		if ( this._vertexColorMaterial === null ) {
-
-			this._vertexColorMaterial = this.material.clone();
-			this._vertexColorMaterial.vertexColors = true;
-			this._vertexColorMaterial.color.set( 0xffffff );
-
-		}
-
-		return this._vertexColorMaterial;
 
 	}
 

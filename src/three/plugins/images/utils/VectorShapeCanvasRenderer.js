@@ -8,7 +8,7 @@
  * @property {boolean} [visible=true] Whether the feature is rendered.
  * @property {number} [height=10] Height in meters a building is extruded to.
  * @property {number} [minHeight=0] Height in meters a building is extruded from.
- * @property {string} [baseFill] CSS color of a building's walls at the ground, which fade to `fill` at the top. Defaults to a darker shade of `fill`.
+ * @property {string} [baseFill] CSS color of a building's walls at the ground, which fade to `fill` at the top. Defaults to white.
  */
 
 
