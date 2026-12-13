@@ -91,9 +91,8 @@ export class MVTBuildings {
 		this._batches = new Map();
 		this._instanceIds = new Map();
 
-		// Map<id, Set<annotation>> of the pieces of a building cut by tile boundaries, which share
-		// the lowest base height among them so they meet at the boundary. Polygons that lie
-		// entirely within a tile are placed on their own.
+		// Map<id, Set<annotation>> of the displayed pieces of each building, which share the lowest
+		// base height among them so the pieces in neighboring tiles meet at the boundary
 		this._itemsById = new Map();
 
 	}
@@ -133,15 +132,7 @@ export class MVTBuildings {
 				// a building is displayed once it has settled, since it starts below the terrain
 				item.needsUpdate = false;
 				_batches.get( item.tileKey ).setVisibleAt( instanceId, item.ready );
-				if ( item.onBoundary ) {
-
-					changedIds.add( item.id );
-
-				} else {
-
-					this._placeInstance( item, item.baseHeight );
-
-				}
+				changedIds.add( item.id );
 
 			}
 
@@ -161,19 +152,15 @@ export class MVTBuildings {
 
 			_instanceIds.delete( item );
 
-			if ( item.onBoundary ) {
+			const pieces = _itemsById.get( item.id );
+			pieces.delete( item );
+			if ( pieces.size === 0 ) {
 
-				const pieces = _itemsById.get( item.id );
-				pieces.delete( item );
-				if ( pieces.size === 0 ) {
-
-					_itemsById.delete( item.id );
-
-				}
-
-				changedIds.add( item.id );
+				_itemsById.delete( item.id );
 
 			}
+
+			changedIds.add( item.id );
 
 		}
 
@@ -223,20 +210,15 @@ export class MVTBuildings {
 				item.needsUpdate = false;
 
 				this._applyColor( item );
-				this._placeInstance( item, item.baseHeight );
 
-				if ( item.onBoundary ) {
+				if ( ! _itemsById.has( item.id ) ) {
 
-					if ( ! _itemsById.has( item.id ) ) {
-
-						_itemsById.set( item.id, new Set() );
-
-					}
-
-					_itemsById.get( item.id ).add( item );
-					changedIds.add( item.id );
+					_itemsById.set( item.id, new Set() );
 
 				}
+
+				_itemsById.get( item.id ).add( item );
+				changedIds.add( item.id );
 
 			} );
 
@@ -293,11 +275,10 @@ export class MVTBuildings {
 
 	}
 
-	// Place the pieces of a building that meet at a tile boundary at the lowest base height among
-	// them. Pieces are linked through shared boundary vertices so the separate parts of a
-	// multipolygon are placed independently.
+	// place the pieces of a building at the lowest base height among them
 	_updatePieces( id ) {
 
+		// every piece of the building was removed
 		const pieces = this._itemsById.get( id );
 		if ( ! pieces ) {
 
@@ -305,53 +286,26 @@ export class MVTBuildings {
 
 		}
 
-		// merge the pieces sharing a boundary vertex into groups
-		const groups = new Set();
-		const groupByKey = new Map();
+		// pieces that haven't settled yet take the height of the ones that have rather than
+		// pulling them down to the bare surface
+		let baseHeight = Infinity;
 		pieces.forEach( item => {
 
-			const group = new Set( [ item ] );
-			for ( const key of item.boundaryKeys ) {
+			if ( item.ready ) {
 
-				const other = groupByKey.get( key );
-				if ( other && other !== group ) {
-
-					other.forEach( member => group.add( member ) );
-					groups.delete( other );
-
-				}
+				baseHeight = Math.min( baseHeight, item.baseHeight );
 
 			}
-
-			groups.add( group );
-			group.forEach( member => member.boundaryKeys.forEach( key => groupByKey.set( key, group ) ) );
 
 		} );
 
-		for ( const group of groups ) {
+		if ( baseHeight === Infinity ) {
 
-			// pieces that haven't settled yet take the height of the ones that have rather than
-			// pulling them down to the bare surface
-			let baseHeight = Infinity;
-			group.forEach( item => {
-
-				if ( item.ready ) {
-
-					baseHeight = Math.min( baseHeight, item.baseHeight );
-
-				}
-
-			} );
-
-			if ( baseHeight === Infinity ) {
-
-				baseHeight = 0;
-
-			}
-
-			group.forEach( item => this._placeInstance( item, baseHeight ) );
+			baseHeight = 0;
 
 		}
+
+		pieces.forEach( item => this._placeInstance( item, baseHeight ) );
 
 	}
 

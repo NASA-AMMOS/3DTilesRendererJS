@@ -1,9 +1,5 @@
 import { BufferAttribute, Color, ExtrudeGeometry, MathUtils, Matrix4, Path, Shape, ShapeUtils, Vector2, Vector3 } from 'three';
 
-// decimal digits of the radian coordinates used to match boundary vertices between the pieces of
-// a polygon in neighboring tiles, about a meter on earth
-const BOUNDARY_KEY_DIGITS = 7;
-
 // values used when the style doesn't provide them, with the heights in meters
 const DEFAULT_STYLE = Object.freeze( {
 	height: 10,
@@ -37,7 +33,7 @@ function clipRingToEdge( ring, axis, value, keepBelow ) {
 
 		if ( currInside !== prevInside ) {
 
-			// intersection with the edge, snapped exactly onto it so boundary edges are detectable
+			// intersection with the edge, snapped exactly onto it
 			const t = ( value - prev[ axis ] ) / ( curr[ axis ] - prev[ axis ] );
 			const point = {
 				x: prev.x + ( curr.x - prev.x ) * t,
@@ -70,16 +66,6 @@ function clipRingToTile( ring, extent ) {
 
 }
 
-// whether the edge between the two points lies along the tile boundary
-function isBoundaryEdge( p0, p1, extent ) {
-
-	return (
-		( p0.x === p1.x && ( p0.x === 0 || p0.x === extent ) ) ||
-		( p0.y === p1.y && ( p0.y === 0 || p0.y === extent ) )
-	);
-
-}
-
 // Footprint polygon parsed from an MVT feature and clipped to its tile, with the exterior ring
 // first and holes after
 export class PolygonAnnotation {
@@ -94,11 +80,6 @@ export class PolygonAnnotation {
 
 		// per ring: cartographic coordinates in radians and 2d points in the local frame
 		this.rings = [];
-
-		// whether the polygon was cut by the tile boundary, so the rest of it lies in another tile,
-		// and keys for the vertices on the boundary, which the piece in the neighboring tile shares
-		this.onBoundary = false;
-		this.boundaryKeys = [];
 
 		// exterior ring centroid and the local frame at it on the surface in tiles.group space
 		this.lat = 0;
@@ -238,7 +219,6 @@ export function parsePolygonFeature( feature, layerName, level, tileBounds, tili
 
 		const lat = [];
 		const lon = [];
-		const boundary = [];
 		for ( let i = 0, l = ring.length; i < l; i ++ ) {
 
 			const u = MathUtils.lerp( tMinX, tMaxX, ring[ i ].x / extent );
@@ -250,23 +230,6 @@ export function parsePolygonFeature( feature, layerName, level, tileBounds, tili
 			projection.fromNormalizedToCartographic( u, v, _point );
 			lon.push( _point[ 0 ] );
 			lat.push( _point[ 1 ] );
-			boundary.push( isBoundaryEdge( ring[ i ], ring[ ( i + 1 ) % l ], extent ) );
-
-		}
-
-		// both ends of a boundary edge are shared with the neighboring tile's piece
-		for ( let i = 0, l = ring.length; i < l; i ++ ) {
-
-			if ( boundary[ i ] ) {
-
-				const next = ( i + 1 ) % l;
-				annotation.onBoundary = true;
-				annotation.boundaryKeys.push(
-					`${ lat[ i ].toFixed( BOUNDARY_KEY_DIGITS ) }_${ lon[ i ].toFixed( BOUNDARY_KEY_DIGITS ) }`,
-					`${ lat[ next ].toFixed( BOUNDARY_KEY_DIGITS ) }_${ lon[ next ].toFixed( BOUNDARY_KEY_DIGITS ) }`,
-				);
-
-			}
 
 		}
 
