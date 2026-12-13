@@ -305,8 +305,9 @@ export class TilesRenderer extends TilesRendererBase {
 	}
 
 	/**
-	 * Performs a raycast against all loaded tile scenes. Compatible with Three.js raycasting.
-	 * Supports `raycaster.firstHitOnly` for early termination.
+	 * Performs a raycast against all loaded tile scenes and any objects plugins provide through
+	 * their "raycast" hook. Compatible with Three.js raycasting. Supports `raycaster.firstHitOnly`
+	 * for early termination.
 	 * @param {Raycaster} raycaster
 	 * @param {Array} intersects - Array to push intersection results into.
 	 */
@@ -348,6 +349,9 @@ export class TilesRenderer extends TilesRendererBase {
 			}
 
 		}
+
+		// objects plugins render outside of the tile scenes
+		this.invokeAllPlugins( plugin => plugin !== this && plugin.raycast && plugin.raycast( raycaster, intersects ) );
 
 	}
 

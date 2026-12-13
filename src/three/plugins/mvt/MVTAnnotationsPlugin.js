@@ -1,6 +1,6 @@
 /** @import { Camera, Scene, Ray, Vector3 } from 'three' */
 /** @import { VectorTileStyle } from '../images/utils/VectorShapeCanvasRenderer.js' */
-import { Group, Matrix4 } from 'three';
+import { Group, Matrix4, Sphere } from 'three';
 import { MVTHierarchy } from './MVTHierarchy.js';
 import { DelayedScreenOccupationManager } from './DelayedScreenOccupationManager.js';
 import { SettlingManager } from './SettlingManager.js';
@@ -23,6 +23,7 @@ import { DeadlineTaskQueue } from './DeadlineTaskQueue.js';
 const MAX_ANNOTATION_RANK = 4095;
 
 const _matrix = /* @__PURE__ */ new Matrix4();
+const _sphere = /* @__PURE__ */ new Sphere();
 
 // provide all meshes in the scene
 function collectMeshes( object ) {
@@ -1003,6 +1004,34 @@ export class MVTAnnotationsPlugin {
 
 			this._prefetchVectorTile( tile, false );
 			this.tileLoadState.delete( tile );
+
+		}
+
+	}
+
+	// A building hit is on its tile's mesh, and its annotation is "object.userData.annotations"
+	// at the hit's "batchId". Settling samples the tile geometry only.
+	raycast( raycaster, intersects ) {
+
+		if ( raycaster !== this.settlingManager.raycaster ) {
+
+			// BatchedMesh tests every instance without checking its own bounds first
+			this.buildings.group.children.forEach( batch => {
+
+				if ( batch.boundingSphere === null ) {
+
+					batch.computeBoundingSphere();
+
+				}
+
+				_sphere.copy( batch.boundingSphere ).applyMatrix4( batch.matrixWorld );
+				if ( raycaster.ray.intersectsSphere( _sphere ) ) {
+
+					raycaster.intersectObject( batch, false, intersects );
+
+				}
+
+			} );
 
 		}
 
