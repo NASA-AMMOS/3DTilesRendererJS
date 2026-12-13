@@ -682,6 +682,22 @@ export class MVTAnnotationsPlugin {
 
 				}
 
+				// regenerate the buildings with the new styles
+				this._tileContent.forEach( ( { annotations } ) => {
+
+					for ( const ann of annotations ) {
+
+						if ( ann instanceof PolygonAnnotation ) {
+
+							this.buildings.generateGeometry( ann );
+
+						}
+
+					}
+
+				} );
+				this.buildings.redraw();
+
 				settlingManager.needsUpdate = true;
 				occupancy.needsUpdate = true;
 
@@ -899,18 +915,12 @@ export class MVTAnnotationsPlugin {
 
 					} else if ( type === 3 ) {
 
-						// skip the buildings the style hides
-						const style = this.buildings.getStyle( layerName, feature.properties );
-						if ( ! style || style.visible !== false ) {
+						// generate the building geometry here so it's spread over frames
+						const start = annotations.length;
+						parsePolygonFeature( feature, layerName, level, tileBounds, tiling, tiles.surface, annotations );
+						for ( let p = start, pl = annotations.length; p < pl; p ++ ) {
 
-							// generate the building geometry here so it's spread over frames
-							const start = annotations.length;
-							parsePolygonFeature( feature, layerName, level, tileBounds, tiling, tiles.surface, annotations );
-							for ( let p = start, pl = annotations.length; p < pl; p ++ ) {
-
-								this.buildings.generateGeometry( annotations[ p ], style );
-
-							}
+							this.buildings.generateGeometry( annotations[ p ] );
 
 						}
 

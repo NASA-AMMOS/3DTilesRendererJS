@@ -6,7 +6,6 @@ export interface MVTBuildingStyle {
 	minHeight?: number;
 	fill?: string;
 	baseFill?: string;
-	visible?: boolean;
 
 }
 
@@ -23,6 +22,7 @@ export class MVTBuildings {
 	group: Group;
 	material: Material;
 
+	redraw(): void;
 	dispose(): void;
 
 }

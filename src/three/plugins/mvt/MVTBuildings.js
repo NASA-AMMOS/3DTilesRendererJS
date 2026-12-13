@@ -9,7 +9,6 @@ import { ColorManager } from './debug/ColorManager.js';
  * @property {number} [minHeight=0] Height in meters the building is extruded from.
  * @property {string} [fill] CSS color of the building. Defaults to the material color.
  * @property {string} [baseFill] CSS color of the walls at the ground, which fade to `fill` at the top of the building. Defaults to a darker shade of `fill`.
- * @property {boolean} [visible=true] Whether the building is displayed.
  */
 
 /**
@@ -395,14 +394,25 @@ export class MVTBuildings {
 	}
 
 	/**
-	 * Generates the geometry of the polygon with the given style, which is displayed once the
-	 * polygon is added.
-	 * @param {PolygonAnnotation} item
-	 * @param {MVTBuildingStyle|null} style
+	 * Rebuilds the meshes of the displayed buildings from their current geometry.
 	 * @returns {void}
 	 */
-	generateGeometry( item, style ) {
+	redraw() {
 
+		const items = [ ...this._instanceIds.keys() ];
+		this.update( items, items );
+
+	}
+
+	/**
+	 * Generates the geometry of the polygon with its current style, which is displayed once the
+	 * polygon is added.
+	 * @param {PolygonAnnotation} item
+	 * @returns {void}
+	 */
+	generateGeometry( item ) {
+
+		const style = this.getStyle( item.layer, item.properties );
 		let height = DEFAULT_HEIGHT;
 		let minHeight = DEFAULT_MIN_HEIGHT;
 		let fill;
