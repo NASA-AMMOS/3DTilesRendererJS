@@ -124,6 +124,8 @@ export class PolygonAnnotation {
 	// fade from the base color at the ground to the fill color at the top.
 	generateGeometry( style ) {
 
+		this.geometry?.dispose();
+
 		const { rings } = this;
 		const height = style?.height ?? DEFAULT_STYLE.height;
 		const minHeight = style?.minHeight ?? DEFAULT_STYLE.minHeight;
