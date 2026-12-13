@@ -1,9 +1,23 @@
-import { MathUtils, Matrix4, ShapeUtils, Vector2, Vector3 } from 'three';
+import { BufferAttribute, Color, ExtrudeGeometry, MathUtils, Matrix4, Path, Shape, ShapeUtils, Vector2, Vector3 } from 'three';
 
 // decimal digits of the radian coordinates used to match boundary vertices between the pieces of
 // a polygon in neighboring tiles, about a meter on earth
 const BOUNDARY_KEY_DIGITS = 7;
 
+// values used when the style doesn't provide them, with the heights in meters
+const DEFAULT_STYLE = Object.freeze( {
+	height: 10,
+	minHeight: 0,
+	fill: '#ffffff',
+	baseFill: '#ffffff',
+} );
+
+// distance in meters the walls that start at the ground extend below it, so a building placed
+// at the ground height of its center doesn't float on a slope
+const GROUND_BUFFER_HEIGHT = 10;
+
+const _color = /* @__PURE__ */ new Color();
+const _baseColor = /* @__PURE__ */ new Color();
 const _point = [ 0, 0 ];
 const _pos = /* @__PURE__ */ new Vector3();
 const _invFrame = /* @__PURE__ */ new Matrix4();
@@ -91,8 +105,9 @@ export class PolygonAnnotation {
 		this.lon = 0;
 		this.frame = new Matrix4();
 
-		// extruded building geometry in the local frame
+		// extruded building geometry in the local frame and the height it's extruded to
 		this.geometry = null;
+		this.height = 0;
 
 		// height of the ground at the center above the frame, found during settling
 		this.baseHeight = 0;
@@ -102,6 +117,51 @@ export class PolygonAnnotation {
 
 		// set when settling changes the base height so the renderer refreshes its transform
 		this.needsUpdate = false;
+
+	}
+
+	// Generate the extruded geometry with the given style. The vertices are colored so the walls
+	// fade from the base color at the ground to the fill color at the top.
+	generateGeometry( style ) {
+
+		const { rings } = this;
+		const height = style?.height ?? DEFAULT_STYLE.height;
+		const minHeight = style?.minHeight ?? DEFAULT_STYLE.minHeight;
+		const topColor = _color.set( style?.fill ?? DEFAULT_STYLE.fill );
+		const baseColor = _baseColor.set( style?.baseFill ?? DEFAULT_STYLE.baseFill );
+
+		// a building that starts above the ground starts part of the way through the fade
+		if ( minHeight > 0 && height > 0 ) {
+
+			baseColor.lerp( topColor, Math.min( minHeight / height, 1 ) );
+
+		}
+
+		const shape = new Shape( rings[ 0 ].points );
+		for ( let i = 1, l = rings.length; i < l; i ++ ) {
+
+			shape.holes.push( new Path( rings[ i ].points ) );
+
+		}
+
+		const bottom = minHeight > 0 ? minHeight : - GROUND_BUFFER_HEIGHT;
+		const geometry = new ExtrudeGeometry( shape, { depth: height - bottom, bevelEnabled: false } );
+		geometry.deleteAttribute( 'uv' );
+
+		const position = geometry.attributes.position;
+		const color = new Float32Array( position.count * 3 );
+		for ( let i = 0, l = position.count; i < l; i ++ ) {
+
+			const vertexColor = position.getZ( i ) === 0 ? baseColor : topColor;
+			vertexColor.toArray( color, i * 3 );
+
+		}
+
+		geometry.setAttribute( 'color', new BufferAttribute( color, 3 ) );
+		geometry.translate( 0, 0, bottom );
+
+		this.geometry = geometry;
+		this.height = height;
 
 	}
 

@@ -540,9 +540,7 @@ export class MVTAnnotationsPlugin {
 		this.parseTileQueue = new DeadlineTaskQueue();
 
 		// extruded buildings generated from the polygon features, styled by the driver
-		this.buildings = new MVTBuildings( {
-			getStyle: ( layer, properties ) => this.driver.getStyle( layer, properties ),
-		} );
+		this.buildings = new MVTBuildings();
 
 		// debug overlays
 		this.debug = {
@@ -672,6 +670,12 @@ export class MVTAnnotationsPlugin {
 					line.enabled = driver.isAnnotationEnabled( line.layer, line.properties, 2 );
 					line.text = driver.getText( line.properties );
 					line.updateCharacterWidthCache( _measureChar );
+
+				}
+
+				for ( const polygon of this.buildings.polygons ) {
+
+					polygon.generateGeometry( driver.getStyle( polygon.layer, polygon.properties ) );
 
 				}
 
@@ -900,10 +904,11 @@ export class MVTAnnotationsPlugin {
 
 						// generate the building geometry here so it's spread over frames
 						const start = annotations.length;
+						const style = this.driver.getStyle( layerName, feature.properties );
 						parsePolygonFeature( feature, layerName, level, tileBounds, tiling, tiles.surface, annotations );
 						for ( let p = start, pl = annotations.length; p < pl; p ++ ) {
 
-							this.buildings.generateGeometry( annotations[ p ] );
+							annotations[ p ].generateGeometry( style );
 
 						}
 

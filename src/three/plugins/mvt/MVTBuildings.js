@@ -1,7 +1,6 @@
 /** @import { Material } from 'three' */
 /** @import { PolygonAnnotation } from './annotations/PolygonAnnotation.js' */
-/** @import { MVTGetStyleCallback } from '../images/MVTOverlay.js' */
-import { BatchedMesh, BufferAttribute, Color, ExtrudeGeometry, Group, Matrix4, MeshStandardMaterial, Path, Shape, Vector3 } from 'three';
+import { BatchedMesh, Color, Group, Matrix4, MeshStandardMaterial, Vector3 } from 'three';
 import { ColorManager } from './debug/ColorManager.js';
 
 const ColorMode = {
@@ -15,50 +14,6 @@ const _pos = /* @__PURE__ */ new Vector3();
 const _up = /* @__PURE__ */ new Vector3();
 const _matrix = /* @__PURE__ */ new Matrix4();
 const _color = /* @__PURE__ */ new Color();
-const _baseColor = /* @__PURE__ */ new Color();
-
-// values used when the style doesn't provide them, with the heights in meters
-const DEFAULT_STYLE = Object.freeze( {
-	height: 10,
-	minHeight: 0,
-	fill: '#ffffff',
-	baseFill: '#ffffff',
-} );
-
-// distance in meters the walls that start at the ground extend below it, so a building placed
-// at the ground height of its center doesn't float on a slope
-const GROUND_BUFFER_HEIGHT = 10;
-
-// Extrusion of the footprint rings between the two heights. The rings hold 2d points in the
-// annotation's local frame. The vertices are colored so the walls fade from "baseColor" at the
-// bottom to "topColor" at the top.
-function extrudeRings( rings, minHeight, height, topColor, baseColor ) {
-
-	const shape = new Shape( rings[ 0 ].points );
-	for ( let i = 1, l = rings.length; i < l; i ++ ) {
-
-		shape.holes.push( new Path( rings[ i ].points ) );
-
-	}
-
-	const bottom = minHeight > 0 ? minHeight : - GROUND_BUFFER_HEIGHT;
-	const geometry = new ExtrudeGeometry( shape, { depth: height - bottom, bevelEnabled: false } );
-	geometry.deleteAttribute( 'uv' );
-
-	const position = geometry.attributes.position;
-	const color = new Float32Array( position.count * 3 );
-	for ( let i = 0, l = position.count; i < l; i ++ ) {
-
-		const vertexColor = position.getZ( i ) === 0 ? baseColor : topColor;
-		vertexColor.toArray( color, i * 3 );
-
-	}
-
-	geometry.setAttribute( 'color', new BufferAttribute( color, 3 ) );
-	geometry.translate( 0, 0, bottom );
-	return geometry;
-
-}
 
 /**
  * Manages the extruded building meshes for polygon annotations, one `BatchedMesh` per vector
@@ -101,13 +56,11 @@ export class MVTBuildings {
 
 	/**
 	 * @param {Object} [options]
-	 * @param {MVTGetStyleCallback} [options.getStyle] - Per-feature style callback.
 	 * @param {Material} [options.material] - Material shared by every building, which must use vertex colors.
 	 */
 	constructor( options = {} ) {
 
 		const {
-			getStyle = () => null,
 			material = new MeshStandardMaterial( { vertexColors: true } ),
 		} = options;
 
@@ -117,16 +70,14 @@ export class MVTBuildings {
 		 */
 		this.group = new Group();
 
-		this.getStyle = getStyle;
-
 		/**
 		 * Material shared by every building.
 		 * @type {Material}
 		 */
 		this.material = material;
 
-		// the registered polygons, and whether their geometry must be generated again since the
-		// styles changed
+		// the registered polygons, and whether the displayed meshes must be rebuilt since the
+		// geometry was generated again
 		this.polygons = new Set();
 		this.needsUpdate = false;
 
@@ -156,11 +107,10 @@ export class MVTBuildings {
 
 		const { _added, _removed, _instanceIds } = this;
 
-		// apply the new styles and rebuild the displayed meshes with them
+		// rebuild the displayed meshes from the regenerated geometry
 		if ( this.needsUpdate ) {
 
 			this.needsUpdate = false;
-			this.polygons.forEach( item => this.generateGeometry( item ) );
 
 			const displayed = [ ..._instanceIds.keys() ];
 			this._updateMeshes( displayed, displayed );
@@ -320,32 +270,6 @@ export class MVTBuildings {
 	hide( item ) {
 
 		this._removed.push( item );
-
-	}
-
-	/**
-	 * Generates the geometry of the polygon with its current style, which is displayed once the
-	 * polygon is added.
-	 * @param {PolygonAnnotation} item
-	 * @returns {void}
-	 */
-	generateGeometry( item ) {
-
-		const style = this.getStyle( item.layer, item.properties );
-		const height = style?.height ?? DEFAULT_STYLE.height;
-		const minHeight = style?.minHeight ?? DEFAULT_STYLE.minHeight;
-		const topColor = _color.set( style?.fill ?? DEFAULT_STYLE.fill );
-		const baseColor = _baseColor.set( style?.baseFill ?? DEFAULT_STYLE.baseFill );
-
-		// The base color is at the ground and fades to the fill color at the top, so a building
-		// that starts above the ground starts part of the way through the fade.
-		if ( minHeight > 0 && height > 0 ) {
-
-			baseColor.lerp( topColor, Math.min( minHeight / height, 1 ) );
-
-		}
-
-		item.geometry = extrudeRings( item.rings, minHeight, height, topColor, baseColor );
 
 	}
 
