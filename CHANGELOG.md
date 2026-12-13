@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Add a plugin "preprocessTileset" function, which can return a promise to load data a tileset depends on before the tileset is added, and keep each tileset on its root tile as "internal.tileset". "preprocessTileset" is now async and resolves once the plugin "preprocessTileset" functions have finished.
 - QuantizedMeshLoaderBase: Add a static "getAcceptHeader" function, which returns the "Accept" header for quantized-mesh tile requests with the given extensions.
 - MVTAnnotationsPlugin: Add 3D buildings extruded from polygon features and settled onto the surface.
+- MVTAnnotationsPlugin: Point annotations settle onto the tops of buildings.
 
 ### Changed
 - LRUCache: Memory is now read from "resourceTracker", and items are evicted one at a time until the tracked total is within the byte limits, since resources may be shared between items.

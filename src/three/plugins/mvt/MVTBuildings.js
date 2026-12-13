@@ -97,6 +97,63 @@ export class MVTBuildings {
 		// height among them so the pieces in neighboring tiles meet at the boundary.
 		this._piecesById = new Map();
 
+		// The cartographic bounds of the tiles whose buildings were added, removed, displayed, or
+		// moved, as [ minLon, minLat, maxLon, maxLat ]. Cleared by the caller once it's been read.
+		this.changedBounds = new Set();
+
+	}
+
+	// whether a building has settled to a height it hasn't been placed at yet
+	get hasPendingWork() {
+
+		for ( const item of this._instanceIds.keys() ) {
+
+			if ( item.needsUpdate ) {
+
+				return true;
+
+			}
+
+		}
+
+		return false;
+
+	}
+
+	// Returns the height of the roof of the highest displayed building covering the point, or null
+	// if there is none.
+	getRoofHeightAt( lat, lon ) {
+
+		let result = null;
+		this._batches.forEach( batch => {
+
+			const { bounds, annotations } = batch.userData;
+			if ( lon < bounds[ 0 ] || lat < bounds[ 1 ] || lon > bounds[ 2 ] || lat > bounds[ 3 ] ) {
+
+				return;
+
+			}
+
+			for ( let i = 0, l = annotations.length; i < l; i ++ ) {
+
+				const item = annotations[ i ];
+				if ( item.ready && item.displayed && item.containsPoint( lat, lon ) ) {
+
+					const roofHeight = item.placedBaseHeight + item.height;
+					if ( result === null || roofHeight > result ) {
+
+						result = roofHeight;
+
+					}
+
+				}
+
+			}
+
+		} );
+
+		return result;
+
 	}
 
 	/**
@@ -106,7 +163,7 @@ export class MVTBuildings {
 	 */
 	update() {
 
-		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, polygons, group } = this;
+		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, polygons, changedBounds, group } = this;
 		const changedIds = new Set();
 		const changedTiles = new Set();
 
@@ -176,6 +233,7 @@ export class MVTBuildings {
 				group.remove( previousBatch );
 				previousBatch.dispose();
 				_batches.delete( tileKey );
+				changedBounds.add( previousBatch.userData.bounds );
 
 			}
 
@@ -189,10 +247,15 @@ export class MVTBuildings {
 
 			let vertexCount = 0;
 			let origin = null;
+			const bounds = [ Infinity, Infinity, - Infinity, - Infinity ];
 			items.forEach( item => {
 
 				origin = origin || item.frame;
 				vertexCount += item.geometry.attributes.position.count;
+				bounds[ 0 ] = Math.min( bounds[ 0 ], item.bounds[ 0 ] );
+				bounds[ 1 ] = Math.min( bounds[ 1 ], item.bounds[ 1 ] );
+				bounds[ 2 ] = Math.max( bounds[ 2 ], item.bounds[ 2 ] );
+				bounds[ 3 ] = Math.max( bounds[ 3 ], item.bounds[ 3 ] );
 
 			} );
 
@@ -203,6 +266,7 @@ export class MVTBuildings {
 			batch.sortObjects = false;
 			batch.userData.matrixInverse = new Matrix4().copy( origin ).invert();
 			batch.userData.annotations = [];
+			batch.userData.bounds = bounds;
 			group.add( batch );
 			batch.updateMatrixWorld( true );
 			_batches.set( tileKey, batch );
@@ -266,6 +330,7 @@ export class MVTBuildings {
 
 			const batch = this._batches.get( item.tileKey );
 			batch.setVisibleAt( instanceId, item.displayed && item.ready );
+			this.changedBounds.add( batch.userData.bounds );
 
 		}
 
@@ -332,6 +397,13 @@ export class MVTBuildings {
 	_placeInstance( item, baseHeight ) {
 
 		const batch = this._batches.get( item.tileKey );
+		if ( item.placedBaseHeight !== baseHeight ) {
+
+			item.placedBaseHeight = baseHeight;
+			this.changedBounds.add( batch.userData.bounds );
+
+		}
+
 		_up.setFromMatrixColumn( item.frame, 2 );
 		_pos.setFromMatrixPosition( item.frame ).addScaledVector( _up, baseHeight );
 		_matrix.copy( item.frame ).setPosition( _pos ).premultiply( batch.userData.matrixInverse );
