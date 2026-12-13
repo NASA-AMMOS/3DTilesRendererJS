@@ -1,4 +1,4 @@
-import { Vector2, Vector3 } from 'three';
+import { Matrix4, Vector2, Vector3 } from 'three';
 
 export class ProjectedSurface {
 
@@ -14,5 +14,6 @@ export class ProjectedSurface {
 	getPositionToCartographic( pos: Vector3, target: object ): { lat: number, lon: number, height: number };
 	getCartographicToNormal( lat: number, lon: number, target: Vector3 ): Vector3;
 	getPositionToNormal( pos: Vector3, target: Vector3 ): Vector3;
+	getEastNorthUpFrame( lat: number, lon: number, height: number, target: Matrix4 ): Matrix4;
 
 }

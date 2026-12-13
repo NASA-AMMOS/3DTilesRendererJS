@@ -1,17 +1,10 @@
 import { MathUtils, Matrix4, ShapeUtils, Vector2, Vector3 } from 'three';
 
-// longitude step used to sample the east direction of the local frame
-const EAST_SAMPLE_DELTA = 1e-6;
-
 // decimal digits of the radian coordinates used to match boundary vertices between the pieces of
 // a polygon in neighboring tiles, about a meter on earth
 const BOUNDARY_KEY_DIGITS = 7;
 
 const _point = [ 0, 0 ];
-const _origin = /* @__PURE__ */ new Vector3();
-const _east = /* @__PURE__ */ new Vector3();
-const _north = /* @__PURE__ */ new Vector3();
-const _up = /* @__PURE__ */ new Vector3();
 const _pos = /* @__PURE__ */ new Vector3();
 const _invFrame = /* @__PURE__ */ new Matrix4();
 
@@ -70,19 +63,6 @@ function isBoundaryEdge( p0, p1, extent ) {
 		( p0.x === p1.x && ( p0.x === 0 || p0.x === extent ) ) ||
 		( p0.y === p1.y && ( p0.y === 0 || p0.y === extent ) )
 	);
-
-}
-
-// local frame on the surface with x east, y north, and z up
-function getSurfaceFrame( surface, lat, lon, target ) {
-
-	surface.getCartographicToPosition( lat, lon, 0, _origin );
-	surface.getCartographicToNormal( lat, lon, _up );
-	surface.getCartographicToPosition( lat, lon + EAST_SAMPLE_DELTA, 0, _east ).sub( _origin ).normalize();
-	_north.crossVectors( _up, _east ).normalize();
-	_east.crossVectors( _north, _up );
-
-	return target.makeBasis( _east, _north, _up ).setPosition( _origin );
 
 }
 
@@ -251,7 +231,7 @@ export function parsePolygonFeature( feature, layerName, level, tileBounds, tili
 
 		annotation.lat = centerLat;
 		annotation.lon = centerLon;
-		getSurfaceFrame( surface, centerLat, centerLon, frame );
+		surface.getEastNorthUpFrame( centerLat, centerLon, 0, frame );
 		_invFrame.copy( frame ).invert();
 
 		for ( const ring of rings ) {
