@@ -319,13 +319,13 @@ export class TilesRenderer extends TilesRendererBase {
 
 		}
 
-		const hits = raycaster.firstHitOnly ? [] : intersects;
 		if ( this.accelerateRaycast ) {
 
-			raycastTraverse( this, this.root, raycaster, hits );
+			raycastTraverse( this, this.root, raycaster, intersects );
 
 		} else {
 
+			const hits = raycaster.firstHitOnly ? [] : intersects;
 			for ( const tile of this.activeTiles ) {
 
 				const { scene } = tile.engineData;
@@ -341,17 +341,17 @@ export class TilesRenderer extends TilesRendererBase {
 
 			}
 
+			if ( raycaster.firstHitOnly && hits.length > 0 ) {
+
+				hits.sort( ( a, b ) => a.distance - b.distance );
+				intersects.push( hits[ 0 ] );
+
+			}
+
 		}
 
 		// objects plugins render outside of the tile scenes
-		this.invokeAllPlugins( plugin => plugin !== this && plugin.raycast && plugin.raycast( raycaster, hits ) );
-
-		if ( raycaster.firstHitOnly && hits.length > 0 ) {
-
-			hits.sort( ( a, b ) => a.distance - b.distance );
-			intersects.push( hits[ 0 ] );
-
-		}
+		this.invokeAllPlugins( plugin => plugin !== this && plugin.raycast && plugin.raycast( raycaster, intersects ) );
 
 	}
 
