@@ -1133,16 +1133,12 @@ export class MVTAnnotationsPlugin {
 				ann.tileKey = key;
 				this.buildings.add( ann );
 				settlingManager.register( ann );
-				continue;
 
-			}
-
-			ann.horizonCutoff = this._horizonCutoff;
-
-			if ( ann instanceof LineAnnotation ) {
+			} else if ( ann instanceof LineAnnotation ) {
 
 				lines.push( ann );
 				settlingManager.register( ann );
+				ann.horizonCutoff = this._horizonCutoff;
 				ann.enabled = driver.isAnnotationEnabled( ann.layer, ann.properties, 2 );
 				ann.text = driver.getText( ann.properties );
 				ann.updateCharacterWidthCache( _measureChar );
@@ -1150,6 +1146,7 @@ export class MVTAnnotationsPlugin {
 			} else {
 
 				pointManager.add( ann );
+				ann.horizonCutoff = this._horizonCutoff;
 				ann.enabled = driver.isAnnotationEnabled( ann.layer, ann.properties, 1 );
 
 			}
