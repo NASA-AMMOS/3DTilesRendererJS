@@ -773,7 +773,7 @@ export class MVTAnnotationsPlugin {
 
 			}
 
-			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
+			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 || this.buildings.isFading ) {
 
 				tiles.dispatchEvent( { type: 'needs-render' } );
 
@@ -785,7 +785,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork || this.buildings.isFading ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
