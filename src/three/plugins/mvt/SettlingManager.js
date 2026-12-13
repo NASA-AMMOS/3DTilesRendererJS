@@ -479,7 +479,7 @@ export class SettlingManager {
 			_base.setFromMatrixPosition( frame );
 			_up.setFromMatrixColumn( frame, 2 );
 
-			if ( this._settleSample( item.lat, item.lon, _sample.set( 0, 0, 0 ), 0 ) ) {
+			if ( this._settleSample( item.lat, item.lon, _sample, 0 ) ) {
 
 				const baseHeight = _up.dot( _sample.sub( _base ) );
 				if ( Math.abs( baseHeight - item.baseHeight ) > threshold ) {
