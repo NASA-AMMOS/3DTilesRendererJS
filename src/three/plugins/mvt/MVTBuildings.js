@@ -82,8 +82,8 @@ export class MVTBuildings {
 		this.needsUpdate = false;
 
 		// the polygons shown and hidden since the last update
-		this._added = [];
-		this._removed = [];
+		this._added = new Set();
+		this._removed = new Set();
 
 		this._colorMode = ColorMode.NONE;
 
@@ -105,28 +105,26 @@ export class MVTBuildings {
 	 */
 	update() {
 
-		const { _added, _removed, _instanceIds } = this;
+		const { _added, _removed, _batches, _instanceIds, _itemsById, group } = this;
+		const changedIds = new Set();
 
-		// rebuild the displayed meshes from the regenerated geometry
+		// hide and show the displayed buildings again so their meshes are rebuilt from the
+		// regenerated geometry
 		if ( this.needsUpdate ) {
 
 			this.needsUpdate = false;
+			for ( const item of _instanceIds.keys() ) {
 
-			const displayed = [ ..._instanceIds.keys() ];
-			this._updateMeshes( displayed, displayed );
+				if ( ! _removed.has( item ) ) {
+
+					_removed.add( item );
+					_added.add( item );
+
+				}
+
+			}
 
 		}
-
-		this._updateMeshes( _added, _removed );
-		_added.length = 0;
-		_removed.length = 0;
-
-	}
-
-	_updateMeshes( added, removed ) {
-
-		const { _batches, _instanceIds, _itemsById, group } = this;
-		const changedIds = new Set();
 
 		_instanceIds.forEach( ( instanceId, item ) => {
 
@@ -150,7 +148,7 @@ export class MVTBuildings {
 		} );
 
 		// the polygons of a tile are added and removed together, so its mesh is removed whole
-		for ( const item of removed ) {
+		for ( const item of _removed ) {
 
 			const batch = _batches.get( item.tileKey );
 			if ( batch ) {
@@ -181,7 +179,7 @@ export class MVTBuildings {
 
 		// collect the geometry of the added polygons per tile so each tile's mesh can be sized
 		const geometriesByTile = new Map();
-		for ( const item of added ) {
+		for ( const item of _added ) {
 
 			if ( ! geometriesByTile.has( item.tileKey ) ) {
 
@@ -245,6 +243,8 @@ export class MVTBuildings {
 		} );
 
 		changedIds.forEach( id => this._updatePieces( id ) );
+		_added.clear();
+		_removed.clear();
 
 	}
 
@@ -263,13 +263,13 @@ export class MVTBuildings {
 	// display or hide the polygon on the next update
 	show( item ) {
 
-		this._added.push( item );
+		this._added.add( item );
 
 	}
 
 	hide( item ) {
 
-		this._removed.push( item );
+		this._removed.add( item );
 
 	}
 
