@@ -166,9 +166,16 @@ export class PolygonAnnotation {
 
 		}
 
-		for ( let i = 0, l = rings.length; i < l; i ++ ) {
+		if ( ! ringContains( rings[ 0 ], lat, lon ) ) {
 
-			if ( ringContains( rings[ i ], lat, lon ) !== ( i === 0 ) ) {
+			return false;
+
+		}
+
+		// a point inside a hole is outside the polygon
+		for ( let i = 1, l = rings.length; i < l; i ++ ) {
+
+			if ( ringContains( rings[ i ], lat, lon ) ) {
 
 				return false;
 
