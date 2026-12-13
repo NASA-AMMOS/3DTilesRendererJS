@@ -97,6 +97,47 @@ export class MVTBuildings {
 		// height among them so the pieces in neighboring tiles meet at the boundary.
 		this._piecesById = new Map();
 
+		// Whether any building was added, removed, displayed, or moved. Cleared by the caller once
+		// it's been read.
+		this.changed = false;
+
+	}
+
+	// Returns the height of the roof of the highest displayed building covering the point, or null
+	// if there is none.
+	sampleBuildingHeight( lat, lon ) {
+
+		let result = null;
+		this._batches.forEach( batch => {
+
+			// skip the tiles that don't cover the point
+			const { bounds, annotations } = batch.userData;
+			if ( lon < bounds[ 0 ] || lat < bounds[ 1 ] || lon > bounds[ 2 ] || lat > bounds[ 3 ] ) {
+
+				return;
+
+			}
+
+			for ( let i = 0, l = annotations.length; i < l; i ++ ) {
+
+				const item = annotations[ i ];
+				if ( item.ready && item.displayed && item.containsPoint( lat, lon ) ) {
+
+					const roofHeight = item.placedBaseHeight + item.height;
+					if ( result === null || roofHeight > result ) {
+
+						result = roofHeight;
+
+					}
+
+				}
+
+			}
+
+		} );
+
+		return result;
+
 	}
 
 	/**
@@ -176,6 +217,7 @@ export class MVTBuildings {
 				group.remove( previousBatch );
 				previousBatch.dispose();
 				_batches.delete( tileKey );
+				this.changed = true;
 
 			}
 
@@ -189,10 +231,15 @@ export class MVTBuildings {
 
 			let vertexCount = 0;
 			let origin = null;
+			const bounds = [ Infinity, Infinity, - Infinity, - Infinity ];
 			items.forEach( item => {
 
 				origin = origin || item.frame;
 				vertexCount += item.geometry.attributes.position.count;
+				bounds[ 0 ] = Math.min( bounds[ 0 ], item.bounds[ 0 ] );
+				bounds[ 1 ] = Math.min( bounds[ 1 ], item.bounds[ 1 ] );
+				bounds[ 2 ] = Math.max( bounds[ 2 ], item.bounds[ 2 ] );
+				bounds[ 3 ] = Math.max( bounds[ 3 ], item.bounds[ 3 ] );
 
 			} );
 
@@ -203,6 +250,7 @@ export class MVTBuildings {
 			batch.sortObjects = false;
 			batch.userData.matrixInverse = new Matrix4().copy( origin ).invert();
 			batch.userData.annotations = [];
+			batch.userData.bounds = bounds;
 			group.add( batch );
 			batch.updateMatrixWorld( true );
 			_batches.set( tileKey, batch );
@@ -266,6 +314,7 @@ export class MVTBuildings {
 
 			const batch = this._batches.get( item.tileKey );
 			batch.setVisibleAt( instanceId, item.displayed && item.ready );
+			this.changed = true;
 
 		}
 
@@ -332,6 +381,8 @@ export class MVTBuildings {
 	_placeInstance( item, baseHeight ) {
 
 		const batch = this._batches.get( item.tileKey );
+		item.placedBaseHeight = baseHeight;
+
 		_up.setFromMatrixColumn( item.frame, 2 );
 		_pos.setFromMatrixPosition( item.frame ).addScaledVector( _up, baseHeight );
 		_matrix.copy( item.frame ).setPosition( _pos ).premultiply( batch.userData.matrixInverse );

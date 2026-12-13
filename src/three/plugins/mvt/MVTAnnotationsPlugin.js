@@ -590,6 +590,7 @@ export class MVTAnnotationsPlugin {
 
 		settlingManager.occupancy = occupancy;
 		settlingManager.tiles = tiles;
+		settlingManager.sampleBuildingHeight = ( lat, lon ) => this.buildings.sampleBuildingHeight( lat, lon );
 
 		// the hierarchy loads through the plugin so processing counts toward a tile being loaded
 		hierarchy.loadTile = ( x, y, level ) => this._loadVectorTile( x, y, level );
@@ -761,7 +762,15 @@ export class MVTAnnotationsPlugin {
 			const removed = splitAnnotations( occupancy.removed );
 			this.driver.onPointsUpdate( added.points, removed.points );
 			this.driver.onLabelsUpdate( added.labels, removed.labels );
+
+			// the points settle onto the buildings so they settle again when the buildings change
 			this.buildings.update();
+			if ( this.buildings.changed ) {
+
+				this.buildings.changed = false;
+				settlingManager.needsUpdate = true;
+
+			}
 
 			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
 
