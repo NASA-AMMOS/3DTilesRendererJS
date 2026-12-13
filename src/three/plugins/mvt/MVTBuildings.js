@@ -93,7 +93,7 @@ export class MVTBuildings {
 
 		// Map<id, Set<annotation>> of the displayed pieces of each building, which share the lowest
 		// base height among them so the pieces in neighboring tiles meet at the boundary
-		this._itemsById = new Map();
+		this._piecesById = new Map();
 
 	}
 
@@ -104,7 +104,7 @@ export class MVTBuildings {
 	 */
 	update() {
 
-		const { _added, _removed, _batches, _instanceIds, _itemsById, group } = this;
+		const { _added, _removed, _batches, _instanceIds, _piecesById, group } = this;
 		const changedIds = new Set();
 
 		// hide and show the displayed buildings again so their meshes are rebuilt from the
@@ -152,11 +152,11 @@ export class MVTBuildings {
 
 			_instanceIds.delete( item );
 
-			const pieces = _itemsById.get( item.id );
+			const pieces = _piecesById.get( item.id );
 			pieces.delete( item );
 			if ( pieces.size === 0 ) {
 
-				_itemsById.delete( item.id );
+				_piecesById.delete( item.id );
 
 			}
 
@@ -211,13 +211,13 @@ export class MVTBuildings {
 
 				this._applyColor( item );
 
-				if ( ! _itemsById.has( item.id ) ) {
+				if ( ! _piecesById.has( item.id ) ) {
 
-					_itemsById.set( item.id, new Set() );
+					_piecesById.set( item.id, new Set() );
 
 				}
 
-				_itemsById.get( item.id ).add( item );
+				_piecesById.get( item.id ).add( item );
 				changedIds.add( item.id );
 
 			} );
@@ -271,7 +271,7 @@ export class MVTBuildings {
 		this._instanceIds.clear();
 
 		this.material.dispose();
-		this._itemsById.clear();
+		this._piecesById.clear();
 
 	}
 
@@ -279,7 +279,7 @@ export class MVTBuildings {
 	_updatePieces( id ) {
 
 		// every piece of the building was removed
-		const pieces = this._itemsById.get( id );
+		const pieces = this._piecesById.get( id );
 		if ( ! pieces ) {
 
 			return;
