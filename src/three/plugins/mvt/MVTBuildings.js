@@ -200,6 +200,7 @@ export class MVTBuildings {
 			// relative to it, since their matrices are stored as 32 bit floats.
 			const batch = new BatchedMesh( items.size, vertexCount, 0, this.material );
 			origin.decompose( batch.position, batch.quaternion, batch.scale );
+			batch.sortObjects = false;
 			batch.userData.matrixInverse = new Matrix4().copy( origin ).invert();
 			batch.userData.annotations = [];
 			group.add( batch );
