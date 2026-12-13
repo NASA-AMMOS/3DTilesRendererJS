@@ -83,191 +83,153 @@ export class MVTBuildings {
 
 		this._colorMode = ColorMode.NONE;
 
-		// Map<tile key, Set<annotation>> of the registered polygons, Map<tile key, BatchedMesh>, and
-		// Map<annotation, instance id in its tile's mesh>
-		this._itemsByTile = new Map();
+		// Map<tile key, BatchedMesh> and Map<annotation, instance id in its tile's mesh>
 		this._batches = new Map();
 		this._instanceIds = new Map();
 
-		// the tiles whose meshes must be rebuilt and the buildings that must be placed again on the
-		// next update
-		this._changedTiles = new Set();
-		this._changedIds = new Set();
-
-		// Map<id, Set<annotation>> of the displayed pieces of each building, which share the lowest
-		// base height among them so the pieces in neighboring tiles meet at the boundary
+		// Map<id, Set<annotation>> of the registered pieces of each building. The displayed ones
+		// share the lowest base height among them so the pieces in neighboring tiles meet at the
+		// boundary.
 		this._piecesById = new Map();
 
 	}
 
 	/**
-	 * Updates the meshes from the polygons that were shown and hidden and applies any settled
-	 * frames. Call once per frame.
+	 * Applies the settled heights and rebuilds the meshes when the geometry was regenerated.
+	 * Call once per frame.
 	 * @returns {void}
 	 */
 	update() {
 
-		const { _changedTiles, _changedIds, _batches, _instanceIds, _itemsByTile, group } = this;
-
-		// every mesh is rebuilt when the geometry was regenerated
+		const { _batches, _instanceIds } = this;
 		if ( this.needsUpdate ) {
 
 			this.needsUpdate = false;
-			for ( const tileKey of _batches.keys() ) {
+			for ( const [ tileKey, batch ] of [ ..._batches ] ) {
 
-				_changedTiles.add( tileKey );
+				this._disposeMesh( tileKey );
+				this._buildMesh( tileKey, batch.userData.annotations );
 
 			}
 
 		}
 
-		// rebuild the mesh of each tile whose polygons changed
-		_changedTiles.forEach( tileKey => {
-
-			const previousBatch = _batches.get( tileKey );
-			if ( previousBatch ) {
-
-				previousBatch.userData.annotations.forEach( item => _instanceIds.delete( item ) );
-				group.remove( previousBatch );
-				previousBatch.dispose();
-				_batches.delete( tileKey );
-
-			}
-
-			const items = _itemsByTile.get( tileKey );
-			if ( items.size === 0 ) {
-
-				_itemsByTile.delete( tileKey );
-				return;
-
-			}
-
-			let vertexCount = 0;
-			let origin = null;
-			let displayed = false;
-			items.forEach( item => {
-
-				origin = origin || item.frame;
-				displayed = displayed || item.displayed;
-				vertexCount += item.geometry.attributes.position.count;
-
-			} );
-
-			// the mesh isn't needed until one of the tile's polygons is displayed
-			if ( ! displayed ) {
-
-				return;
-
-			}
-
-			// The mesh holds every polygon of the tile and sits at the frame of one of them. The
-			// instances are placed relative to it since their matrices are stored as 32 bit floats.
-			const batch = new BatchedMesh( items.size, vertexCount, 0, this.material );
-			origin.decompose( batch.position, batch.quaternion, batch.scale );
-			batch.userData.matrixInverse = new Matrix4().copy( origin ).invert();
-			batch.userData.annotations = [];
-			group.add( batch );
-			batch.updateMatrixWorld( true );
-			_batches.set( tileKey, batch );
-
-			items.forEach( item => {
-
-				const instanceId = batch.addInstance( batch.addGeometry( item.geometry ) );
-				batch.userData.annotations[ instanceId ] = item;
-				batch.setVisibleAt( instanceId, item.ready && item.displayed );
-				_instanceIds.set( item, instanceId );
-				item.needsUpdate = false;
-
-				this._applyColor( item );
-				_changedIds.add( item.id );
-
-			} );
-
-		} );
-		_changedTiles.clear();
-
-		// apply the polygons that settled or were shown or hidden
-		_instanceIds.forEach( ( instanceId, item ) => {
+		for ( const item of _instanceIds.keys() ) {
 
 			if ( item.needsUpdate ) {
 
-				// a building is displayed once it has settled, since it starts below the terrain
 				item.needsUpdate = false;
-				_batches.get( item.tileKey ).setVisibleAt( instanceId, item.ready && item.displayed );
-				_changedIds.add( item.id );
+				this.updateVisibility( item );
 
 			}
 
+		}
+
+	}
+
+	// register the polygons of a tile and build the mesh that holds them, or remove them
+	addPolygons( items ) {
+
+		if ( items.length === 0 ) {
+
+			return;
+
+		}
+
+		const { _piecesById, polygons } = this;
+		items.forEach( item => {
+
+			if ( ! _piecesById.has( item.id ) ) {
+
+				_piecesById.set( item.id, new Set() );
+
+			}
+
+			_piecesById.get( item.id ).add( item );
+			polygons.add( item );
+
 		} );
 
-		_changedIds.forEach( id => this._updatePieces( id ) );
-		_changedIds.clear();
+		this._buildMesh( items[ 0 ].tileKey, items );
 
 	}
 
-	// register the polygon with its tile's mesh, or remove it
-	add( item ) {
+	deletePolygons( items ) {
 
-		const { _itemsByTile } = this;
-		if ( ! _itemsByTile.has( item.tileKey ) ) {
+		if ( items.length === 0 ) {
 
-			_itemsByTile.set( item.tileKey, new Set() );
+			return;
 
 		}
 
-		_itemsByTile.get( item.tileKey ).add( item );
-		this.polygons.add( item );
-		this._changedTiles.add( item.tileKey );
+		const { _piecesById, _instanceIds, polygons } = this;
+		items.forEach( item => {
+
+			const pieces = _piecesById.get( item.id );
+			pieces.delete( item );
+			if ( pieces.size === 0 ) {
+
+				_piecesById.delete( item.id );
+
+			}
+
+			_instanceIds.delete( item );
+			polygons.delete( item );
+
+		} );
+
+		this._disposeMesh( items[ 0 ].tileKey );
 
 	}
 
-	delete( item ) {
+	// Apply the polygon's "displayed" and "ready" state. A building is drawn once it has settled,
+	// since it starts below the terrain, and the pieces of its building are placed again.
+	updateVisibility( item ) {
 
-		this._itemsByTile.get( item.tileKey ).delete( item );
-		this._instanceIds.delete( item );
-		this.polygons.delete( item );
-		this._changedTiles.add( item.tileKey );
-
-	}
-
-	// display or hide a registered polygon, which toggles its instance without rebuilding the mesh
-	show( item ) {
-
-		const { _piecesById } = this;
-		if ( ! _piecesById.has( item.id ) ) {
-
-			_piecesById.set( item.id, new Set() );
-
-		}
-
-		_piecesById.get( item.id ).add( item );
-		this._changedIds.add( item.id );
-		item.displayed = true;
-		item.needsUpdate = true;
-
-		// the tile's mesh is built when its first polygon is displayed
-		if ( ! this._batches.has( item.tileKey ) ) {
-
-			this._changedTiles.add( item.tileKey );
-
-		}
+		const batch = this._batches.get( item.tileKey );
+		batch.setVisibleAt( this._instanceIds.get( item ), item.displayed && item.ready );
+		this._updatePieces( item.id );
 
 	}
 
-	hide( item ) {
+	// the mesh sits at the frame of one of its polygons and the instances are placed relative to
+	// it, since their matrices are stored as 32 bit floats
+	_buildMesh( tileKey, items ) {
 
-		const { _piecesById } = this;
-		const pieces = _piecesById.get( item.id );
-		pieces.delete( item );
-		if ( pieces.size === 0 ) {
+		let vertexCount = 0;
+		items.forEach( item => {
 
-			_piecesById.delete( item.id );
+			vertexCount += item.geometry.attributes.position.count;
 
-		}
+		} );
 
-		this._changedIds.add( item.id );
-		item.displayed = false;
-		item.needsUpdate = true;
+		const origin = items[ 0 ].frame;
+		const batch = new BatchedMesh( items.length, vertexCount, 0, this.material );
+		origin.decompose( batch.position, batch.quaternion, batch.scale );
+		batch.userData.matrixInverse = new Matrix4().copy( origin ).invert();
+		batch.userData.annotations = items;
+		this.group.add( batch );
+		batch.updateMatrixWorld( true );
+		this._batches.set( tileKey, batch );
+
+		// the instance ids match the order of the polygons
+		items.forEach( item => {
+
+			this._instanceIds.set( item, batch.addInstance( batch.addGeometry( item.geometry ) ) );
+			this._applyColor( item );
+
+		} );
+
+		items.forEach( item => this.updateVisibility( item ) );
+
+	}
+
+	_disposeMesh( tileKey ) {
+
+		const batch = this._batches.get( tileKey );
+		this.group.remove( batch );
+		batch.dispose();
+		this._batches.delete( tileKey );
 
 	}
 
@@ -284,7 +246,6 @@ export class MVTBuildings {
 
 		} );
 		this._batches.clear();
-		this._itemsByTile.clear();
 		this._instanceIds.clear();
 
 		this.material.dispose();
@@ -292,23 +253,16 @@ export class MVTBuildings {
 
 	}
 
-	// place the pieces of a building at the lowest base height among them
+	// place the displayed pieces of a building at the lowest base height among them
 	_updatePieces( id ) {
-
-		// every piece of the building was removed
-		const pieces = this._piecesById.get( id );
-		if ( ! pieces ) {
-
-			return;
-
-		}
 
 		// pieces that haven't settled yet take the height of the ones that have rather than
 		// pulling them down to the bare surface
+		const pieces = this._piecesById.get( id );
 		let baseHeight = Infinity;
 		pieces.forEach( item => {
 
-			if ( item.ready ) {
+			if ( item.displayed && item.ready ) {
 
 				baseHeight = Math.min( baseHeight, item.baseHeight );
 
@@ -322,7 +276,15 @@ export class MVTBuildings {
 
 		}
 
-		pieces.forEach( item => this._placeInstance( item, baseHeight ) );
+		pieces.forEach( item => {
+
+			if ( item.displayed ) {
+
+				this._placeInstance( item, baseHeight );
+
+			}
+
+		} );
 
 	}
 

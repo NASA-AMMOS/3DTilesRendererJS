@@ -835,15 +835,8 @@ export class MVTAnnotationsPlugin {
 
 				if ( ann instanceof PolygonAnnotation ) {
 
-					if ( exclusive ) {
-
-						this.buildings.show( ann );
-
-					} else {
-
-						this.buildings.hide( ann );
-
-					}
+					ann.displayed = exclusive;
+					this.buildings.updateVisibility( ann );
 
 				}
 
@@ -1131,12 +1124,13 @@ export class MVTAnnotationsPlugin {
 
 		const { annotations } = _tileContent.get( key );
 		const lines = [];
+		const polygons = [];
 		for ( const ann of annotations ) {
 
 			if ( ann instanceof PolygonAnnotation ) {
 
 				ann.tileKey = key;
-				this.buildings.add( ann );
+				polygons.push( ann );
 				settlingManager.register( ann );
 
 			} else if ( ann instanceof LineAnnotation ) {
@@ -1159,6 +1153,7 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.addLines( lines );
+		this.buildings.addPolygons( polygons );
 		vectorTileInfo.set( key, { annotations } );
 
 	}
@@ -1170,6 +1165,7 @@ export class MVTAnnotationsPlugin {
 		vectorTileInfo.delete( key );
 
 		const lines = [];
+		const polygons = [];
 		for ( const item of annotations ) {
 
 			if ( item instanceof LineAnnotation ) {
@@ -1179,7 +1175,7 @@ export class MVTAnnotationsPlugin {
 
 			} else if ( item instanceof PolygonAnnotation ) {
 
-				this.buildings.delete( item );
+				polygons.push( item );
 				settlingManager.unregister( item );
 
 			} else {
@@ -1191,6 +1187,7 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.deleteLines( lines );
+		this.buildings.deletePolygons( polygons );
 
 	}
 
