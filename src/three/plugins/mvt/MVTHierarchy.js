@@ -141,8 +141,8 @@ export class MVTHierarchy extends EventDispatcher {
 		this.loadTile = null;
 		this.unloadTile = null;
 
-		// returns whether a loaded tile can replace other tiles
-		this.isTileReady = () => true;
+		// returns whether a loaded tile can be displayed exclusively, replacing the tiles around it
+		this.canTileBeExclusive = () => true;
 		this._lastTime = - 1;
 
 		// when true the tiles replacing a tile always load as a full set of four
@@ -317,7 +317,7 @@ export class MVTHierarchy extends EventDispatcher {
 
 			// a tile stays settled once it has been ready
 			const loaded = tile.loadingState === LOADED;
-			tile.settled = loaded && ( tile.settled || scope.isTileReady( tile.x, tile.y, tile.level ) );
+			tile.settled = loaded && ( tile.settled || scope.canTileBeExclusive( tile.x, tile.y, tile.level ) );
 
 			// failed tiles count as ready so the rest of a set can display without them
 			tile.hasUsedChildren = hasUsedChildren;
@@ -353,7 +353,7 @@ export class MVTHierarchy extends EventDispatcher {
 				// the tile stays displayed and exclusive until the used tiles below are all ready
 				if ( ! tile.ready ) {
 
-					setExclusive = tile.settled && ! tile.subtreeExclusive && ! ancestorExclusive;
+					setExclusive = ( tile.settled || tile.exclusive ) && ! tile.subtreeExclusive && ! ancestorExclusive;
 
 					// an exclusive tile is always displayed. Otherwise a loaded tile stays displayed if
 					// it already is, and is displayed if it's targeted itself.
@@ -365,8 +365,10 @@ export class MVTHierarchy extends EventDispatcher {
 
 			} else if ( tile.used ) {
 
-				// the tile is displayed once loaded and exclusive once ready
-				setExclusive = tile.settled && ! ancestorExclusive;
+				// The tile is displayed once loaded. It's exclusive right away when there are no
+				// exclusive tiles in its area to replace, and otherwise once it's ready to replace them.
+				const replacesTiles = ancestorExclusive || tile.subtreeExclusive;
+				setExclusive = loaded && ! ancestorExclusive && ( tile.settled || ! replacesTiles );
 				setVisible = loaded;
 				childHold = ! tile.ready;
 

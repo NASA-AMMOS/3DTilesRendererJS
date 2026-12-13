@@ -5,6 +5,22 @@ import { MVTLabelGlyphs } from './MVTLabelGlyphs.js';
 export type MVTRaycastCallback = ( ray: Ray, lat: number, lon: number, target: Vector3 ) => boolean;
 export type MVTElevationSampleCallback = ( lat: number, lon: number ) => number | null;
 
+export interface VectorTileStyle {
+
+	fill?: string;
+	stroke?: string;
+	strokeWidth?: number;
+	radius?: number;
+	order?: number;
+	visible?: boolean;
+
+	// buildings only
+	height?: number;
+	minHeight?: number;
+	baseFill?: string;
+
+}
+
 export class MVTAnnotationsDriver {
 
 	group: Group;
@@ -16,6 +32,7 @@ export class MVTAnnotationsDriver {
 	measureChar( char: string ): number;
 	getText( properties: Record<string, unknown> ): string;
 	isAnnotationEnabled( layer: string, properties: Record<string, unknown>, type: number ): boolean;
+	getStyle( layer: string, properties: Record<string, unknown> ): VectorTileStyle | null;
 	onPointsUpdate( added: object[], removed: object[] ): void;
 	onLabelsUpdate( added: object[], removed: object[] ): void;
 	dispose(): void;
