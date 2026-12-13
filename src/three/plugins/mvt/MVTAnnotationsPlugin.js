@@ -1,5 +1,5 @@
 /** @import { Camera, Scene, Ray, Vector3 } from 'three' */
-/** @import { MVTBuildingStyle } from './MVTBuildings.js' */
+/** @import { VectorTileStyle } from '../images/utils/VectorShapeCanvasRenderer.js' */
 import { Group, Matrix4 } from 'three';
 import { MVTHierarchy } from './MVTHierarchy.js';
 import { DelayedScreenOccupationManager } from './DelayedScreenOccupationManager.js';
@@ -191,7 +191,7 @@ export class MVTAnnotationsDriver {
 	 * includes.
 	 * @param {string} layer - The MVT layer name the feature belongs to.
 	 * @param {Object} properties - The feature's property map.
-	 * @returns {MVTBuildingStyle|null} The style to apply, or null to use the defaults.
+	 * @returns {VectorTileStyle|null} The style to apply, or null to use the defaults.
 	 */
 	getStyle( layer, properties ) {
 
@@ -539,12 +539,7 @@ export class MVTAnnotationsPlugin {
 		this._tileContent = new Map();
 		this.parseTileQueue = new DeadlineTaskQueue();
 
-		/**
-		 * Extruded buildings generated from the polygon features the driver includes. They are
-		 * styled by the driver's "getStyle" function.
-		 * @type {MVTBuildings}
-		 * @readonly
-		 */
+		// extruded buildings generated from the polygon features, styled by the driver
 		this.buildings = new MVTBuildings( {
 			getStyle: ( layer, properties ) => this.driver.getStyle( layer, properties ),
 		} );
@@ -682,22 +677,7 @@ export class MVTAnnotationsPlugin {
 
 				}
 
-				// regenerate the buildings with the new styles
-				this._tileContent.forEach( ( { annotations } ) => {
-
-					for ( const ann of annotations ) {
-
-						if ( ann instanceof PolygonAnnotation ) {
-
-							this.buildings.generateGeometry( ann );
-
-						}
-
-					}
-
-				} );
-				this.buildings.redraw();
-
+				this.buildings.needsUpdate = true;
 				settlingManager.needsUpdate = true;
 				occupancy.needsUpdate = true;
 
@@ -1148,6 +1128,7 @@ export class MVTAnnotationsPlugin {
 			if ( ann instanceof PolygonAnnotation ) {
 
 				ann.tileKey = key;
+				this.buildings.add( ann );
 				settlingManager.register( ann );
 				continue;
 
@@ -1193,6 +1174,7 @@ export class MVTAnnotationsPlugin {
 
 			} else if ( item instanceof PolygonAnnotation ) {
 
+				this.buildings.delete( item );
 				settlingManager.unregister( item );
 
 			} else {

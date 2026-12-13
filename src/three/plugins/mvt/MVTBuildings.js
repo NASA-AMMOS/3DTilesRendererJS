@@ -1,22 +1,8 @@
 /** @import { Material } from 'three' */
 /** @import { PolygonAnnotation } from './annotations/PolygonAnnotation.js' */
+/** @import { MVTGetStyleCallback } from '../images/MVTOverlay.js' */
 import { BatchedMesh, BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, MeshStandardMaterial, ShapeUtils, Vector3 } from 'three';
 import { ColorManager } from './debug/ColorManager.js';
-
-/**
- * @typedef {Object} MVTBuildingStyle
- * @property {number} [height=10] Height in meters the building is extruded to.
- * @property {number} [minHeight=0] Height in meters the building is extruded from.
- * @property {string} [fill] CSS color of the building. Defaults to the material color.
- * @property {string} [baseFill] CSS color of the walls at the ground, which fade to `fill` at the top of the building. Defaults to a darker shade of `fill`.
- */
-
-/**
- * @callback MVTBuildingStyleCallback
- * @param {string} layer The MVT layer name the feature belongs to.
- * @param {Object} properties The feature's property map.
- * @returns {MVTBuildingStyle|null} Style to apply, or `null` to use defaults.
- */
 
 const ColorMode = {
 	NONE: 0,
@@ -219,7 +205,7 @@ export class MVTBuildings {
 
 	/**
 	 * @param {Object} [options]
-	 * @param {MVTBuildingStyleCallback} [options.getStyle] - Per-feature style callback.
+	 * @param {MVTGetStyleCallback} [options.getStyle] - Per-feature style callback.
 	 * @param {Material} [options.material] - Material shared by every building.
 	 */
 	constructor( options = {} ) {
@@ -242,6 +228,11 @@ export class MVTBuildings {
 		 * @type {Material}
 		 */
 		this.material = material;
+
+		// the registered polygons, and whether their geometry must be generated again since the
+		// styles changed
+		this.polygons = new Set();
+		this.needsUpdate = false;
 
 		this._colorMode = ColorMode.NONE;
 
@@ -270,6 +261,17 @@ export class MVTBuildings {
 
 		const { _batches, _instanceIds, _itemsById, group } = this;
 		const changedIds = new Set();
+
+		// apply the new styles and rebuild the displayed meshes with them
+		if ( this.needsUpdate ) {
+
+			this.needsUpdate = false;
+			this.polygons.forEach( item => this.generateGeometry( item ) );
+
+			const displayed = [ ..._instanceIds.keys() ];
+			this.update( displayed, displayed );
+
+		}
 
 		_instanceIds.forEach( ( instanceId, item ) => {
 
@@ -393,14 +395,15 @@ export class MVTBuildings {
 
 	}
 
-	/**
-	 * Rebuilds the meshes of the displayed buildings from their current geometry.
-	 * @returns {void}
-	 */
-	redraw() {
+	add( item ) {
 
-		const items = [ ...this._instanceIds.keys() ];
-		this.update( items, items );
+		this.polygons.add( item );
+
+	}
+
+	delete( item ) {
+
+		this.polygons.delete( item );
 
 	}
 
