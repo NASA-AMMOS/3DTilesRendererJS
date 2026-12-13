@@ -87,7 +87,9 @@ export class MVTBuildings {
 
 		this._colorMode = ColorMode.NONE;
 
-		// Map<tile key, BatchedMesh> and Map<annotation, instance id in its tile's mesh>
+		// Map<tile key, Set<annotation>> of the displayed polygons, Map<tile key, BatchedMesh>, and
+		// Map<annotation, instance id in its tile's mesh>
+		this._itemsByTile = new Map();
 		this._batches = new Map();
 		this._instanceIds = new Map();
 
@@ -104,22 +106,18 @@ export class MVTBuildings {
 	 */
 	update() {
 
-		const { _added, _removed, _batches, _instanceIds, _piecesById, group } = this;
+		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, group } = this;
 		const changedIds = new Set();
 
-		// hide and show the displayed buildings again so their meshes are rebuilt from the
-		// regenerated geometry
+		// the tiles whose meshes must be rebuilt, which is all of them when the geometry was
+		// regenerated
+		const changedTiles = new Set();
 		if ( this.needsUpdate ) {
 
 			this.needsUpdate = false;
-			for ( const item of _instanceIds.keys() ) {
+			for ( const tileKey of _itemsByTile.keys() ) {
 
-				if ( ! _removed.has( item ) ) {
-
-					_removed.add( item );
-					_added.add( item );
-
-				}
+				changedTiles.add( tileKey );
 
 			}
 
@@ -138,19 +136,12 @@ export class MVTBuildings {
 
 		} );
 
-		// the polygons of a tile are added and removed together, so its mesh is removed whole
+		// remove the hidden polygons from their tile and building
 		for ( const item of _removed ) {
 
-			const batch = _batches.get( item.tileKey );
-			if ( batch ) {
-
-				group.remove( batch );
-				batch.dispose();
-				_batches.delete( item.tileKey );
-
-			}
-
+			_itemsByTile.get( item.tileKey ).delete( item );
 			_instanceIds.delete( item );
+			changedTiles.add( item.tileKey );
 
 			const pieces = _piecesById.get( item.id );
 			pieces.delete( item );
@@ -164,33 +155,60 @@ export class MVTBuildings {
 
 		}
 
-		// collect the added polygons per tile so each tile's mesh can be sized
-		const itemsByTile = new Map();
+		// add the shown polygons to their tile and building
 		for ( const item of _added ) {
 
-			if ( ! itemsByTile.has( item.tileKey ) ) {
+			if ( ! _itemsByTile.has( item.tileKey ) ) {
 
-				itemsByTile.set( item.tileKey, [] );
+				_itemsByTile.set( item.tileKey, new Set() );
 
 			}
 
-			itemsByTile.get( item.tileKey ).push( item );
+			_itemsByTile.get( item.tileKey ).add( item );
+			changedTiles.add( item.tileKey );
+
+			if ( ! _piecesById.has( item.id ) ) {
+
+				_piecesById.set( item.id, new Set() );
+
+			}
+
+			_piecesById.get( item.id ).add( item );
 
 		}
 
-		itemsByTile.forEach( ( items, tileKey ) => {
+		// rebuild the mesh of each changed tile from the polygons it now holds
+		changedTiles.forEach( tileKey => {
+
+			const previousBatch = _batches.get( tileKey );
+			if ( previousBatch ) {
+
+				group.remove( previousBatch );
+				previousBatch.dispose();
+				_batches.delete( tileKey );
+
+			}
+
+			const items = _itemsByTile.get( tileKey );
+			if ( items.size === 0 ) {
+
+				_itemsByTile.delete( tileKey );
+				return;
+
+			}
 
 			let vertexCount = 0;
-			const origin = items[ 0 ].frame;
+			let origin = null;
 			items.forEach( item => {
 
+				origin = origin || item.frame;
 				vertexCount += item.geometry.attributes.position.count;
 
 			} );
 
 			// The mesh sits at the frame of one of its buildings and the instances are placed
 			// relative to it, since the instance matrices are stored as 32 bit floats.
-			const batch = new BatchedMesh( items.length, vertexCount, 0, this.material );
+			const batch = new BatchedMesh( items.size, vertexCount, 0, this.material );
 			batch.sortObjects = false;
 			batch.matrixAutoUpdate = false;
 			batch.matrix.copy( origin );
@@ -209,14 +227,6 @@ export class MVTBuildings {
 				item.needsUpdate = false;
 
 				this._applyColor( item );
-
-				if ( ! _piecesById.has( item.id ) ) {
-
-					_piecesById.set( item.id, new Set() );
-
-				}
-
-				_piecesById.get( item.id ).add( item );
 				changedIds.add( item.id );
 
 			} );
@@ -267,6 +277,7 @@ export class MVTBuildings {
 
 		} );
 		this._batches.clear();
+		this._itemsByTile.clear();
 		this._instanceIds.clear();
 
 		this.material.dispose();
