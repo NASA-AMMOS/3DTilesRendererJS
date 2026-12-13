@@ -234,6 +234,10 @@ export class MVTBuildings {
 		this.polygons = new Set();
 		this.needsUpdate = false;
 
+		// the polygons shown and hidden since the last update
+		this._added = [];
+		this._removed = [];
+
 		this._colorMode = ColorMode.NONE;
 
 		// Map<tile key, BatchedMesh> and Map<annotation, instance id in its tile's mesh>
@@ -251,16 +255,13 @@ export class MVTBuildings {
 	}
 
 	/**
-	 * Updates the meshes from the polygons whose visibility changed and applies any settled
+	 * Updates the meshes from the polygons that were shown and hidden and applies any settled
 	 * frames. Call once per frame.
-	 * @param {Iterable<PolygonAnnotation>} added - Polygons that became visible.
-	 * @param {Iterable<PolygonAnnotation>} removed - Polygons that became hidden.
 	 * @returns {void}
 	 */
-	update( added, removed ) {
+	update() {
 
-		const { _batches, _instanceIds, _itemsById, group } = this;
-		const changedIds = new Set();
+		const { _added, _removed, _instanceIds } = this;
 
 		// apply the new styles and rebuild the displayed meshes with them
 		if ( this.needsUpdate ) {
@@ -269,9 +270,20 @@ export class MVTBuildings {
 			this.polygons.forEach( item => this.generateGeometry( item ) );
 
 			const displayed = [ ..._instanceIds.keys() ];
-			this.update( displayed, displayed );
+			this._updateMeshes( displayed, displayed );
 
 		}
+
+		this._updateMeshes( _added, _removed );
+		_added.length = 0;
+		_removed.length = 0;
+
+	}
+
+	_updateMeshes( added, removed ) {
+
+		const { _batches, _instanceIds, _itemsById, group } = this;
+		const changedIds = new Set();
 
 		_instanceIds.forEach( ( instanceId, item ) => {
 
@@ -404,6 +416,19 @@ export class MVTBuildings {
 	delete( item ) {
 
 		this.polygons.delete( item );
+
+	}
+
+	// display or hide the polygon on the next update
+	show( item ) {
+
+		this._added.push( item );
+
+	}
+
+	hide( item ) {
+
+		this._removed.push( item );
 
 	}
 

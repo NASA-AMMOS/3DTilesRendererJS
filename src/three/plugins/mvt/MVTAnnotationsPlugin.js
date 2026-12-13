@@ -544,10 +544,6 @@ export class MVTAnnotationsPlugin {
 			getStyle: ( layer, properties ) => this.driver.getStyle( layer, properties ),
 		} );
 
-		// polygon visibility changes accumulated from the tile toggles and applied once per frame
-		this._polygonsAdded = [];
-		this._polygonsRemoved = [];
-
 		// debug overlays
 		this.debug = {
 			occupancy: new OccupancyGridOverlay( this.occupancy ),
@@ -759,9 +755,7 @@ export class MVTAnnotationsPlugin {
 			const removed = splitAnnotations( occupancy.removed );
 			this.driver.onPointsUpdate( added.points, removed.points );
 			this.driver.onLabelsUpdate( added.labels, removed.labels );
-			this.buildings.update( this._polygonsAdded, this._polygonsRemoved );
-			this._polygonsAdded.length = 0;
-			this._polygonsRemoved.length = 0;
+			this.buildings.update();
 
 			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
 
@@ -831,12 +825,19 @@ export class MVTAnnotationsPlugin {
 			tiles.dispatchEvent( { type: 'needs-update' } );
 
 			const { annotations } = this.vectorTileInfo.get( `${ x }_${ y }_${ level }` );
-			const target = exclusive ? this._polygonsAdded : this._polygonsRemoved;
 			for ( const ann of annotations ) {
 
 				if ( ann instanceof PolygonAnnotation ) {
 
-					target.push( ann );
+					if ( exclusive ) {
+
+						this.buildings.show( ann );
+
+					} else {
+
+						this.buildings.hide( ann );
+
+					}
 
 				}
 
