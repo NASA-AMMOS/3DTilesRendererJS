@@ -99,30 +99,13 @@ export class MVTBuildings {
 
 		// The cartographic bounds of the tiles whose buildings were added, removed, displayed, or
 		// moved, as [ minLon, minLat, maxLon, maxLat ]. Cleared by the caller once it's been read.
-		this.changedBounds = new Set();
-
-	}
-
-	// whether a building has settled to a height it hasn't been placed at yet
-	get hasPendingWork() {
-
-		for ( const item of this._instanceIds.keys() ) {
-
-			if ( item.needsUpdate ) {
-
-				return true;
-
-			}
-
-		}
-
-		return false;
+		this.changedTileBounds = new Set();
 
 	}
 
 	// Returns the height of the roof of the highest displayed building covering the point, or null
 	// if there is none.
-	getRoofHeightAt( lat, lon ) {
+	sampleBuildingHeight( lat, lon ) {
 
 		let result = null;
 		this._batches.forEach( batch => {
@@ -163,7 +146,7 @@ export class MVTBuildings {
 	 */
 	update() {
 
-		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, polygons, changedBounds, group } = this;
+		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, polygons, changedTileBounds, group } = this;
 		const changedIds = new Set();
 		const changedTiles = new Set();
 
@@ -233,7 +216,7 @@ export class MVTBuildings {
 				group.remove( previousBatch );
 				previousBatch.dispose();
 				_batches.delete( tileKey );
-				changedBounds.add( previousBatch.userData.bounds );
+				changedTileBounds.add( previousBatch.userData.bounds );
 
 			}
 
@@ -330,7 +313,7 @@ export class MVTBuildings {
 
 			const batch = this._batches.get( item.tileKey );
 			batch.setVisibleAt( instanceId, item.displayed && item.ready );
-			this.changedBounds.add( batch.userData.bounds );
+			this.changedTileBounds.add( batch.userData.bounds );
 
 		}
 
@@ -400,7 +383,7 @@ export class MVTBuildings {
 		if ( item.placedBaseHeight !== baseHeight ) {
 
 			item.placedBaseHeight = baseHeight;
-			this.changedBounds.add( batch.userData.bounds );
+			this.changedTileBounds.add( batch.userData.bounds );
 
 		}
 

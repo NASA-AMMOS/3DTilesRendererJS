@@ -18,6 +18,28 @@ const _point = [ 0, 0 ];
 const _pos = /* @__PURE__ */ new Vector3();
 const _invFrame = /* @__PURE__ */ new Matrix4();
 
+// even odd test of a point against a ring's cartographic coordinates
+function ringContains( ring, lat, lon ) {
+
+	const { lat: lats, lon: lons } = ring;
+	let inside = false;
+	for ( let i = 0, l = lats.length, j = l - 1; i < l; j = i ++ ) {
+
+		if (
+			( lats[ i ] > lat ) !== ( lats[ j ] > lat ) &&
+			lon < ( lons[ j ] - lons[ i ] ) * ( lat - lats[ i ] ) / ( lats[ j ] - lats[ i ] ) + lons[ i ]
+		) {
+
+			inside = ! inside;
+
+		}
+
+	}
+
+	return inside;
+
+}
+
 // Clip a ring to the tile square using Sutherland-Hodgman, one edge of the square at a time.
 // "axis" is the coordinate compared and "keepBelow" which side of "value" is kept.
 function clipRingToEdge( ring, axis, value, keepBelow ) {
@@ -186,28 +208,6 @@ export class PolygonAnnotation {
 		return true;
 
 	}
-
-}
-
-// even odd test of a point against a ring's cartographic coordinates
-function ringContains( ring, lat, lon ) {
-
-	const { lat: lats, lon: lons } = ring;
-	let inside = false;
-	for ( let i = 0, l = lats.length, j = l - 1; i < l; j = i ++ ) {
-
-		if (
-			( lats[ i ] > lat ) !== ( lats[ j ] > lat ) &&
-			lon < ( lons[ j ] - lons[ i ] ) * ( lat - lats[ i ] ) / ( lats[ j ] - lats[ i ] ) + lons[ i ]
-		) {
-
-			inside = ! inside;
-
-		}
-
-	}
-
-	return inside;
 
 }
 

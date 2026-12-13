@@ -590,7 +590,7 @@ export class MVTAnnotationsPlugin {
 
 		settlingManager.occupancy = occupancy;
 		settlingManager.tiles = tiles;
-		settlingManager.sampleBuildingHeight = ( lat, lon ) => this.buildings.getRoofHeightAt( lat, lon );
+		settlingManager.sampleBuildingHeight = ( lat, lon ) => this.buildings.sampleBuildingHeight( lat, lon );
 
 		// the hierarchy loads through the plugin so processing counts toward a tile being loaded
 		hierarchy.loadTile = ( x, y, level ) => this._loadVectorTile( x, y, level );
@@ -699,12 +699,6 @@ export class MVTAnnotationsPlugin {
 			hierarchy.update();
 			parseTileQueue.update();
 
-			// The buildings are placed before settling since points settle onto them. The points
-			// over the buildings that changed settle again.
-			this.buildings.update();
-			this.buildings.changedBounds.forEach( bounds => this._resettlePoints( bounds ) );
-			this.buildings.changedBounds.clear();
-
 			// point annotations
 			pointManager.update();
 			pointManager.added.forEach( item => {
@@ -769,6 +763,11 @@ export class MVTAnnotationsPlugin {
 			this.driver.onPointsUpdate( added.points, removed.points );
 			this.driver.onLabelsUpdate( added.labels, removed.labels );
 
+			// the points over the buildings that changed settle again since they settle onto them
+			this.buildings.update();
+			this.buildings.changedTileBounds.forEach( bounds => this._resettlePoints( bounds ) );
+			this.buildings.changedTileBounds.clear();
+
 			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
 
 				tiles.dispatchEvent( { type: 'needs-render' } );
@@ -781,7 +780,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork || this.buildings.hasPendingWork ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
