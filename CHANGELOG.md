@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - QuantizedMeshLoaderBase: Add a static "getAcceptHeader" function, which returns the "Accept" header for quantized-mesh tile requests with the given extensions.
 - MVTAnnotationsPlugin: Add 3D buildings extruded from polygon features and settled onto the surface.
 - MVTAnnotationsPlugin: Point annotations settle onto the tops of buildings.
+- TilesRenderer: Add "raycast" plugin hook so plugins can add hits for objects they render outside of the tile scenes.
+- MVTAnnotationsPlugin: Include buildings when raycasting the tiles.
 
 ### Changed
 - LRUCache: Memory is now read from "resourceTracker", and items are evicted one at a time until the tracked total is within the byte limits, since resources may be shared between items.
