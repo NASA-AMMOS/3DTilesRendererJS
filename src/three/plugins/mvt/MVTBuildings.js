@@ -2,6 +2,8 @@
 /** @import { PolygonAnnotation } from './annotations/PolygonAnnotation.js' */
 import { BatchedMesh, Color, Group, Matrix4, MeshStandardMaterial, Vector3 } from 'three';
 import { ColorManager } from './debug/ColorManager.js';
+import { FadeManager } from '3d-tiles-renderer/core/plugins';
+import { FadeMaterialManager } from '../fade/FadeMaterialManager.js';
 
 const ColorMode = {
 	NONE: 0,
@@ -56,7 +58,7 @@ export class MVTBuildings {
 
 	/**
 	 * @param {Object} [options]
-	 * @param {Material} [options.material] - Material shared by every building, which must use vertex colors.
+	 * @param {Material} [options.material] - Material for the buildings, which must use vertex colors. Each tile's mesh uses a clone of it.
 	 */
 	constructor( options = {} ) {
 
@@ -71,7 +73,7 @@ export class MVTBuildings {
 		this.group = new Group();
 
 		/**
-		 * Material shared by every building.
+		 * Material for the buildings, cloned for each tile's mesh.
 		 * @type {Material}
 		 */
 		this.material = material;
@@ -100,6 +102,35 @@ export class MVTBuildings {
 		// Whether any building was added, removed, displayed, or moved. Cleared by the caller once
 		// it's been read.
 		this.changed = false;
+
+		// Each tile's mesh fades in and out with the same dithered fade as the tiles. The fade is
+		// tracked by tile key so it carries over to a rebuilt mesh, and the mesh of a removed tile
+		// is kept until it has faded out.
+		this._fadeManager = new FadeManager();
+		this._fadeMaterialManager = new FadeMaterialManager();
+		this._fadeManager.onFadeComplete = ( tileKey, visible ) => {
+
+			const batch = this._batches.get( tileKey );
+			this._fadeMaterialManager.setFade( batch, 0, 0 );
+			if ( this._itemsByTile.has( tileKey ) ) {
+
+				batch.visible = visible;
+
+			} else {
+
+				this._batches.delete( tileKey );
+				this._disposeBatch( batch );
+
+			}
+
+		};
+
+	}
+
+	// whether any mesh is fading in or out
+	get isFading() {
+
+		return this._fadeManager.fadeCount > 0;
 
 	}
 
@@ -147,7 +178,7 @@ export class MVTBuildings {
 	 */
 	update() {
 
-		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, polygons, group } = this;
+		const { _added, _removed, _batches, _instanceIds, _itemsByTile, _piecesById, _fadeManager, _fadeMaterialManager, polygons, group } = this;
 		const changedIds = new Set();
 		const changedTiles = new Set();
 
@@ -214,9 +245,6 @@ export class MVTBuildings {
 			const previousBatch = _batches.get( tileKey );
 			if ( previousBatch ) {
 
-				group.remove( previousBatch );
-				previousBatch.dispose();
-				_batches.delete( tileKey );
 				this.changed = true;
 
 			}
@@ -225,6 +253,13 @@ export class MVTBuildings {
 			if ( items.size === 0 ) {
 
 				_itemsByTile.delete( tileKey );
+				if ( previousBatch && ! _fadeManager.isFading( tileKey ) ) {
+
+					_batches.delete( tileKey );
+					this._disposeBatch( previousBatch );
+
+				}
+
 				return;
 
 			}
@@ -243,14 +278,31 @@ export class MVTBuildings {
 
 			} );
 
+			// Each tile's mesh has its own material since the fade is set on the material. A rebuilt
+			// mesh takes over the material and visibility of the one it replaces so its fade continues.
+			let material;
+			if ( previousBatch ) {
+
+				material = previousBatch.material;
+				group.remove( previousBatch );
+				previousBatch.dispose();
+
+			} else {
+
+				material = this.material.clone();
+				_fadeMaterialManager.prepareMaterial( material );
+
+			}
+
 			// The mesh sits at the frame of one of its polygons and the instances are placed
 			// relative to it, since their matrices are stored as 32 bit floats.
-			const batch = new BatchedMesh( items.size, vertexCount, 0, this.material );
+			const batch = new BatchedMesh( items.size, vertexCount, 0, material );
 			origin.decompose( batch.position, batch.quaternion, batch.scale );
 			batch.sortObjects = false;
 			batch.userData.matrixInverse = new Matrix4().copy( origin ).invert();
 			batch.userData.annotations = [];
 			batch.userData.bounds = bounds;
+			batch.visible = previousBatch ? previousBatch.visible : false;
 			group.add( batch );
 			batch.updateMatrixWorld( true );
 			_batches.set( tileKey, batch );
@@ -285,6 +337,14 @@ export class MVTBuildings {
 
 		changedIds.forEach( id => this._updatePieces( id ) );
 
+		// advance the fades
+		_fadeManager.update();
+		_fadeManager.forEachObject( ( tileKey, { fadeIn, fadeOut } ) => {
+
+			_fadeMaterialManager.setFade( _batches.get( tileKey ), fadeIn, fadeOut );
+
+		} );
+
 	}
 
 	// add or remove a polygon on the next update
@@ -305,15 +365,34 @@ export class MVTBuildings {
 
 	}
 
-	// Apply the polygon's "displayed" and "ready" state to its instance. A polygon that isn't in a
-	// mesh yet is initialized when the mesh is built.
+	// Apply the polygon's "displayed" state to its tile's mesh and its "ready" state to its
+	// instance. A polygon that isn't in a mesh yet is initialized when the mesh is built.
 	updateVisibility( item ) {
 
+		const { _fadeManager } = this;
 		const instanceId = this._instanceIds.get( item );
 		if ( instanceId !== undefined ) {
 
-			const batch = this._batches.get( item.tileKey );
-			batch.setVisibleAt( instanceId, item.displayed && item.ready );
+			// the polygons of a tile are displayed together, so the mesh fades as a whole
+			const { tileKey } = item;
+			const batch = this._batches.get( tileKey );
+			const displayed = batch.visible && ! _fadeManager.isFadingOut( tileKey );
+			if ( displayed !== item.displayed ) {
+
+				if ( item.displayed ) {
+
+					batch.visible = true;
+					_fadeManager.fadeIn( tileKey );
+
+				} else {
+
+					_fadeManager.fadeOut( tileKey );
+
+				}
+
+			}
+
+			batch.setVisibleAt( instanceId, item.ready );
 			this.changed = true;
 
 		}
@@ -326,12 +405,7 @@ export class MVTBuildings {
 	 */
 	dispose() {
 
-		this._batches.forEach( batch => {
-
-			this.group.remove( batch );
-			batch.dispose();
-
-		} );
+		this._batches.forEach( batch => this._disposeBatch( batch ) );
 		this._batches.clear();
 		this._instanceIds.clear();
 		this._itemsByTile.clear();
@@ -340,6 +414,14 @@ export class MVTBuildings {
 
 		this.material.dispose();
 		this._piecesById.clear();
+
+	}
+
+	_disposeBatch( batch ) {
+
+		this.group.remove( batch );
+		batch.material.dispose();
+		batch.dispose();
 
 	}
 
