@@ -58,7 +58,7 @@ export class MVTBuildings {
 
 	/**
 	 * @param {Object} [options]
-	 * @param {Material} [options.material] - Material shared by every building, which must use vertex colors.
+	 * @param {Material} [options.material] - Material for the buildings, which must use vertex colors. Each tile's mesh uses a clone of it.
 	 */
 	constructor( options = {} ) {
 
@@ -73,7 +73,7 @@ export class MVTBuildings {
 		this.group = new Group();
 
 		/**
-		 * Material shared by every building.
+		 * Material for the buildings, cloned for each tile's mesh.
 		 * @type {Material}
 		 */
 		this.material = material;
@@ -103,9 +103,7 @@ export class MVTBuildings {
 		// it's been read.
 		this.changed = false;
 
-		// Each mesh fades in when its tile is displayed and out when it no longer is, using the
-		// same dithered fade as the tiles. A mesh whose tile was removed is kept until it has
-		// faded out.
+		// each tile's mesh fades in and out with the same dithered fade as the tiles
 		this._fadeManager = new FadeManager();
 		this._fadeMaterialManager = new FadeMaterialManager();
 		this._fadeManager.onFadeComplete = ( batch, visible ) => {
