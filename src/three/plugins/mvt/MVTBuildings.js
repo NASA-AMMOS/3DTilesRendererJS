@@ -2,7 +2,7 @@
 /** @import { PolygonAnnotation } from './annotations/PolygonAnnotation.js' */
 import { BatchedMesh, Color, Group, Matrix4, MeshStandardMaterial, Vector3 } from 'three';
 import { ColorManager } from './debug/ColorManager.js';
-import { FadeManager } from '../../../core/plugins/fade/FadeManager.js';
+import { FadeManager } from '3d-tiles-renderer/core/plugins';
 import { FadeMaterialManager } from '../fade/FadeMaterialManager.js';
 
 const ColorMode = {
