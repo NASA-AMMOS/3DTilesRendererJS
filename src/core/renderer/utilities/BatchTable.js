@@ -52,7 +52,7 @@ export class BatchTable extends FeatureTable {
 	 * @param {Object} [target={}] - Optional object to write properties into
 	 * @returns {Object}
 	 */
-	getDataFromId( id, target = {} ) {
+	getDataFromId( id, target = Object.create( null ) ) {
 
 		if ( id < 0 || id >= this.count ) {
 
@@ -86,7 +86,7 @@ export class BatchTable extends FeatureTable {
 
 			if ( extension.getDataFromId instanceof Function ) {
 
-				target[ extensionName ] = target[ extensionName ] || {};
+				target[ extensionName ] = target[ extensionName ] || Object.create( null );
 				extension.getDataFromId( id, target[ extensionName ] );
 
 			}
