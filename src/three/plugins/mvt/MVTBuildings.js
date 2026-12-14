@@ -103,19 +103,23 @@ export class MVTBuildings {
 		// it's been read.
 		this.changed = false;
 
-		// each tile's mesh fades in and out with the same dithered fade as the tiles
+		// Each tile's mesh fades in and out with the same dithered fade as the tiles. The fade is
+		// tracked by tile key so it carries over to a rebuilt mesh, and the mesh of a removed tile
+		// is kept until it has faded out.
 		this._fadeManager = new FadeManager();
 		this._fadeMaterialManager = new FadeMaterialManager();
-		this._fadeManager.onFadeComplete = ( batch, visible ) => {
+		this._fadeManager.onFadeComplete = ( tileKey, visible ) => {
 
+			const batch = this._batches.get( tileKey );
 			this._fadeMaterialManager.setFade( batch, 0, 0 );
-			if ( this._batches.get( batch.userData.tileKey ) !== batch ) {
+			if ( this._itemsByTile.has( tileKey ) ) {
 
-				this._disposeBatch( batch );
+				batch.visible = visible;
 
 			} else {
 
-				batch.visible = visible;
+				this._batches.delete( tileKey );
+				this._disposeBatch( batch );
 
 			}
 
@@ -238,17 +242,10 @@ export class MVTBuildings {
 		// rebuild the mesh of each changed tile from the polygons it now holds
 		changedTiles.forEach( tileKey => {
 
-			// a mesh that is still fading is disposed once the fade completes
 			const previousBatch = _batches.get( tileKey );
 			if ( previousBatch ) {
 
-				_batches.delete( tileKey );
 				this.changed = true;
-				if ( ! _fadeManager.isFading( previousBatch ) ) {
-
-					this._disposeBatch( previousBatch );
-
-				}
 
 			}
 
@@ -256,6 +253,13 @@ export class MVTBuildings {
 			if ( items.size === 0 ) {
 
 				_itemsByTile.delete( tileKey );
+				if ( previousBatch && ! _fadeManager.isFading( tileKey ) ) {
+
+					_batches.delete( tileKey );
+					this._disposeBatch( previousBatch );
+
+				}
+
 				return;
 
 			}
@@ -274,21 +278,31 @@ export class MVTBuildings {
 
 			} );
 
-			// each mesh has its own material since the fade is set on the material
-			const material = this.material.clone();
-			_fadeMaterialManager.prepareMaterial( material );
+			// Each tile's mesh has its own material since the fade is set on the material. A rebuilt
+			// mesh takes over the material and visibility of the one it replaces so its fade continues.
+			let material;
+			if ( previousBatch ) {
+
+				material = previousBatch.material;
+				group.remove( previousBatch );
+				previousBatch.dispose();
+
+			} else {
+
+				material = this.material.clone();
+				_fadeMaterialManager.prepareMaterial( material );
+
+			}
 
 			// The mesh sits at the frame of one of its polygons and the instances are placed
-			// relative to it, since their matrices are stored as 32 bit floats. A rebuilt mesh
-			// keeps the displayed state of the one it replaces so it doesn't fade in again.
+			// relative to it, since their matrices are stored as 32 bit floats.
 			const batch = new BatchedMesh( items.size, vertexCount, 0, material );
 			origin.decompose( batch.position, batch.quaternion, batch.scale );
 			batch.sortObjects = false;
 			batch.userData.matrixInverse = new Matrix4().copy( origin ).invert();
 			batch.userData.annotations = [];
 			batch.userData.bounds = bounds;
-			batch.userData.tileKey = tileKey;
-			batch.visible = previousBatch ? previousBatch.visible && ! _fadeManager.isFadingOut( previousBatch ) : false;
+			batch.visible = previousBatch ? previousBatch.visible : false;
 			group.add( batch );
 			batch.updateMatrixWorld( true );
 			_batches.set( tileKey, batch );
@@ -325,9 +339,9 @@ export class MVTBuildings {
 
 		// advance the fades
 		_fadeManager.update();
-		_fadeManager.forEachObject( ( batch, { fadeIn, fadeOut } ) => {
+		_fadeManager.forEachObject( ( tileKey, { fadeIn, fadeOut } ) => {
 
-			_fadeMaterialManager.setFade( batch, fadeIn, fadeOut );
+			_fadeMaterialManager.setFade( _batches.get( tileKey ), fadeIn, fadeOut );
 
 		} );
 
@@ -360,18 +374,19 @@ export class MVTBuildings {
 		if ( instanceId !== undefined ) {
 
 			// the polygons of a tile are displayed together, so the mesh fades as a whole
-			const batch = this._batches.get( item.tileKey );
-			const displayed = batch.visible && ! _fadeManager.isFadingOut( batch );
+			const { tileKey } = item;
+			const batch = this._batches.get( tileKey );
+			const displayed = batch.visible && ! _fadeManager.isFadingOut( tileKey );
 			if ( displayed !== item.displayed ) {
 
 				if ( item.displayed ) {
 
 					batch.visible = true;
-					_fadeManager.fadeIn( batch );
+					_fadeManager.fadeIn( tileKey );
 
 				} else {
 
-					_fadeManager.fadeOut( batch );
+					_fadeManager.fadeOut( tileKey );
 
 				}
 
@@ -390,8 +405,7 @@ export class MVTBuildings {
 	 */
 	dispose() {
 
-		// includes the meshes that are still fading out
-		[ ...this.group.children ].forEach( batch => this._disposeBatch( batch ) );
+		this._batches.forEach( batch => this._disposeBatch( batch ) );
 		this._batches.clear();
 		this._instanceIds.clear();
 		this._itemsByTile.clear();
