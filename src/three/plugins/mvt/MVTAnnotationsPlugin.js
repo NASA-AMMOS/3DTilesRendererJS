@@ -1018,6 +1018,12 @@ export class MVTAnnotationsPlugin {
 			// BatchedMesh tests every instance without checking its own bounds first
 			this.buildings.group.children.forEach( batch => {
 
+				if ( ! batch.visible ) {
+
+					return;
+
+				}
+
 				if ( batch.boundingSphere === null ) {
 
 					batch.computeBoundingSphere();

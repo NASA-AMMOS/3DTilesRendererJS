@@ -113,9 +113,9 @@ export class MVTBuildings {
 
 				this._disposeBatch( batch );
 
-			} else if ( ! visible ) {
+			} else {
 
-				batch.userData.annotations.forEach( ( item, instanceId ) => batch.setVisibleAt( instanceId, false ) );
+				batch.visible = visible;
 
 			}
 
@@ -288,7 +288,7 @@ export class MVTBuildings {
 			batch.userData.annotations = [];
 			batch.userData.bounds = bounds;
 			batch.userData.tileKey = tileKey;
-			batch.userData.displayed = previousBatch ? previousBatch.userData.displayed : false;
+			batch.visible = previousBatch ? previousBatch.visible && ! _fadeManager.isFadingOut( previousBatch ) : false;
 			group.add( batch );
 			batch.updateMatrixWorld( true );
 			_batches.set( tileKey, batch );
@@ -351,8 +351,8 @@ export class MVTBuildings {
 
 	}
 
-	// Apply the polygon's "displayed" and "ready" state to its instance. A polygon that isn't in a
-	// mesh yet is initialized when the mesh is built.
+	// Apply the polygon's "displayed" state to its tile's mesh and its "ready" state to its
+	// instance. A polygon that isn't in a mesh yet is initialized when the mesh is built.
 	updateVisibility( item ) {
 
 		const { _fadeManager } = this;
@@ -361,11 +361,12 @@ export class MVTBuildings {
 
 			// the polygons of a tile are displayed together, so the mesh fades as a whole
 			const batch = this._batches.get( item.tileKey );
-			if ( batch.userData.displayed !== item.displayed ) {
+			const displayed = batch.visible && ! _fadeManager.isFadingOut( batch );
+			if ( displayed !== item.displayed ) {
 
-				batch.userData.displayed = item.displayed;
 				if ( item.displayed ) {
 
+					batch.visible = true;
 					_fadeManager.fadeIn( batch );
 
 				} else {
@@ -376,8 +377,7 @@ export class MVTBuildings {
 
 			}
 
-			// the instances stay visible while the mesh fades out
-			batch.setVisibleAt( instanceId, item.ready && ( item.displayed || _fadeManager.isFadingOut( batch ) ) );
+			batch.setVisibleAt( instanceId, item.ready );
 			this.changed = true;
 
 		}
