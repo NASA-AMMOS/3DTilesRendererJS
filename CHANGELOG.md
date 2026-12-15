@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - MVTAnnotationsPlugin: Point annotations settle onto the tops of buildings.
 - TilesRenderer: Add "raycast" plugin hook so plugins can add hits for objects they render outside of the tile scenes.
 - MVTAnnotationsPlugin: Include buildings when raycasting the tiles.
+- PointCloudEffectsPlugin: Add "adaptivePointSize" and "pointScale" options, sizing the points of implicit octree tile sets with additive refinement by the deepest active tile at their position, as PotreePlugin does.
 
 ### Changed
 - LRUCache: Memory is now read from "resourceTracker", and items are evicted one at a time until the tracked total is within the byte limits, since resources may be shared between items.

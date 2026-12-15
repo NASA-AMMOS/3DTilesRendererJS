@@ -1,4 +1,4 @@
-import { PointsMaterial, Vector2, Vector3 } from 'three';
+import { Matrix4, PointsMaterial, Vector2 } from 'three';
 
 /**
  * PointsMaterial that draws points at a world space size with optional shapes and eye dome
@@ -6,7 +6,8 @@ import { PointsMaterial, Vector2, Vector3 } from 'three';
  *
  * Octree data sets can additionally size each point by the deepest active node containing it,
  * found by walking a hierarchy texture in the vertex shader, which halves the spacing per level
- * below the root. Enable it by assigning `uActiveNodes`, `uNodeSize` and `uNodeMinOffset`.
+ * below the root. Enable it by assigning `activeNodes` and setting `nodeTransform`, the matrix from the
+ * object's frame to the root node's, mapped to a unit cube with the node's min corner at the origin.
  *
  * All the properties below can be adjusted after construction.
  * @param {Object} [params] PointsMaterial parameters plus the properties below.
@@ -109,6 +110,54 @@ export class PointCloudMaterial extends PointsMaterial {
 
 	}
 
+	get edlTexture() {
+
+		return this.uniforms.uEdlTexture.value;
+
+	}
+
+	set edlTexture( value ) {
+
+		this.uniforms.uEdlTexture.value = value;
+
+	}
+
+	get edlResolution() {
+
+		return this.uniforms.uEdlResolution.value;
+
+	}
+
+	get edlDepthPass() {
+
+		return this.uniforms.uEdlDepthPass.value;
+
+	}
+
+	set edlDepthPass( value ) {
+
+		this.uniforms.uEdlDepthPass.value = value;
+
+	}
+
+	get nodeTransform() {
+
+		return this.uniforms.uNodeTransform.value;
+
+	}
+
+	get tileId() {
+
+		return this.uniforms.uTileId.value;
+
+	}
+
+	set tileId( value ) {
+
+		this.uniforms.uTileId.value = value;
+
+	}
+
 	get debugColorMode() {
 
 		return this._debugColorMode;
@@ -146,8 +195,7 @@ export class PointCloudMaterial extends PointsMaterial {
 		this.defines = {};
 		this.uniforms = {
 			uActiveNodes: { value: null },
-			uNodeSize: { value: 1 },
-			uNodeMinOffset: { value: new Vector3() },
+			uNodeTransform: { value: new Matrix4() },
 			uMinPointSize: { value: minPointSize },
 			uMaxPointSize: { value: maxPointSize },
 			uTileId: { value: 0 },
@@ -182,8 +230,7 @@ export class PointCloudMaterial extends PointsMaterial {
 						#ifdef LOD_SIZING
 
 						uniform usampler2D uActiveNodes;
-						uniform float uNodeSize;
-						uniform vec3 uNodeMinOffset;
+						uniform mat4 uNodeTransform;
 
 						// number of set bits below the given bit index
 						uint numberOfOnes( uint mask, int index ) {
@@ -200,24 +247,22 @@ export class PointCloudMaterial extends PointsMaterial {
 
 						}
 
-						// Walks the hierarchy texture, returning the deepest active depth (x), an id
-						// for that node (y) and its lod offset (z). The id comes from the octant
-						// path so it stays stable as the texture is re-encoded. Adapted from
-						// "getLOD" in potree's pointcloud.vs.
-						vec3 getActiveDepth( vec3 posInNode ) {
+						// Walks the hierarchy texture, returning the deepest active depth (x) and an id
+						// for that node (y). The id comes from the octant path so it stays stable as
+						// the texture is re-encoded. Adapted from "getLOD" in potree's pointcloud.vs.
+						vec2 getActiveDepth( vec3 posInNode ) {
 
 							int textureWidth = textureSize( uActiveNodes, 0 ).x;
 							vec3 offset = vec3( 0.0 );
 							int nodeIndex = 0;
 							uint nodePath = 0u;
-							float lodOffset = 0.0;
 							int depth = 0;
 							for ( ; depth < 20; depth ++ ) {
 
 								uvec4 value = texelFetch( uActiveNodes, ivec2( nodeIndex % textureWidth, nodeIndex / textureWidth ), 0 );
 
 								// octant of the current node containing the point
-								float nodeSize = uNodeSize / pow( 2.0, float( depth ) );
+								float nodeSize = 1.0 / pow( 2.0, float( depth ) );
 								vec3 index3d = floor( ( posInNode - offset ) / nodeSize + 0.5 );
 								int octant = int( 4.0 * index3d.x + 2.0 * index3d.y + index3d.z );
 								uint octantMask = 1u << uint( octant );
@@ -226,7 +271,6 @@ export class PointCloudMaterial extends PointsMaterial {
 								uint childMask = value.r;
 								if ( ( childMask & octantMask ) == 0u ) {
 
-									lodOffset = float( value.a ) / 10.0 - 10.0;
 									break;
 
 								}
@@ -241,7 +285,7 @@ export class PointCloudMaterial extends PointsMaterial {
 							}
 
 							// kept under 2^24 so the id survives the trip through a float varying
-							return vec3( float( depth ), float( nodePath % 16777216u ), lodOffset );
+							return vec2( float( depth ), float( nodePath % 16777216u ) );
 
 						}
 
@@ -251,14 +295,14 @@ export class PointCloudMaterial extends PointsMaterial {
 				.replace(
 					'#include <logdepthbuf_vertex>',
 					/* glsl */`
-						vec3 activeResult = vec3( 0.0 );
+						vec2 activeResult = vec2( 0.0 );
 						#ifdef LOD_SIZING
 
-							activeResult = getActiveDepth( position + uNodeMinOffset );
+							activeResult = getActiveDepth( ( uNodeTransform * vec4( position, 1.0 ) ).xyz );
 
 						#endif
 
-						float worldSize = size / pow( 2.0, activeResult.x + activeResult.z );
+						float worldSize = size / pow( 2.0, activeResult.x );
 
 						// three's "scale" omits the 1 / tan( fov / 2 ) term, so its attenuation is
 						// not world scale. The projection y scale restores it, as potree does.
