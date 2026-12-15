@@ -285,6 +285,21 @@ parsed result.
 
 
 
+### static .getAcceptHeader
+
+```js
+static getAcceptHeader(
+	// The extension names to request, such as "metadata".
+	extensions = []: Array<string>
+): string
+```
+
+Returns the `Accept` header for quantized-mesh tile requests. Requested extensions are a
+parameter of the quantized-mesh media type, as in the quantized-mesh spec and CesiumJS, so
+servers that read them from that type send the extension data.
+
+
+
 ## TilesFadePluginBase
 
 Base class for plugins that fade tile geometry in and out as tile LODs change. Dispatches

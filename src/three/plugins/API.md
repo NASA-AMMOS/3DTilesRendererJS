@@ -1193,7 +1193,8 @@ filterAnnotation(
 	// The feature's property map.
 	properties: Object,
 
-	// The MVT geometry type: `1` = point, `2` = line.
+	// The MVT geometry type: `1` = point, `2` = line, `3` =
+	// polygon.
 	type: number
 ): boolean
 ```
@@ -1265,6 +1266,23 @@ isAnnotationEnabled(
 
 Whether a parsed annotation should currently be displayed. Unlike `filterAnnotation` which
 decides what is parsed once.
+
+
+
+### .getStyle
+
+```js
+getStyle(
+	// The MVT layer name the feature belongs to.
+	layer: string,
+
+	// The feature's property map.
+	properties: Object
+): VectorTileStyle | null
+```
+
+The style of a building, which is generated from each polygon feature that `filterAnnotation`
+includes.
 
 
 
@@ -1411,6 +1429,87 @@ constructor(
 	}
 )
 ```
+
+## MVTBuildings
+
+Manages the extruded building meshes for polygon annotations, one `BatchedMesh` per vector
+tile under `group` with an instance per polygon. Each mesh lists its annotations by instance
+id in `userData.annotations` so raycast hits can be traced back to the feature.
+
+
+
+### .ColorMode
+
+```js
+ColorMode: Object
+```
+
+The color modes assignable to `colorMode`.
+
+
+
+### .colorMode
+
+```js
+colorMode: number = ColorMode.NONE
+```
+
+Debug coloring of the buildings; one of `ColorMode`.
+
+
+
+### .group
+
+```js
+group: Group
+```
+
+Group holding the building meshes.
+
+
+
+### .material
+
+```js
+material: Material
+```
+
+Material for the buildings, cloned for each tile's mesh.
+
+
+
+### .constructor
+
+```js
+constructor(
+	{
+		// Material for the buildings, which must use vertex colors.
+		// Each tile's mesh uses a clone of it.
+		material?: Material,
+	}
+)
+```
+
+### .update
+
+```js
+update(): void
+```
+
+Applies the added and removed polygons, rebuilds the meshes of the tiles they belong to, and
+applies any settled heights. Call once per frame.
+
+
+
+### .dispose
+
+```js
+dispose(): void
+```
+
+Disposes every mesh and the materials.
+
+
 
 ## MVTGlyphAtlasTexture
 
@@ -1870,6 +1969,12 @@ Plugin that applies display settings and eye dome lighting to loaded point conte
 lighting renders the points to a depth target first so each point can compare itself against
 its neighbors as it rasterizes, shading silhouettes and creases.
 
+With `adaptivePointSize`, points of implicit ADD octree tilesets with a box root volume are
+sized by the deepest active tile at their position, so a parent's points shrink once its
+children load. The root's geometric error is used as the point spacing, halving per level.
+Geometric error isn't a true point spacing, so adjust `pointScale` if gaps appear. Override
+`getAdaptiveSizeRoot` and `getAdaptiveSizeOctant` to support other octrees.
+
 All the options below can be adjusted after construction.
 
 
@@ -1901,20 +2006,52 @@ constructor(
 		// Color points by the node they are sized by, that node's
 		// depth, or the tile they came from.
 		debugColorMode = 'none': 'none' | 'node' | 'depth' | 'tile',
+
+		// Size the points of implicit ADD octree tilesets by the
+		// deepest active tile at their position.
+		adaptivePointSize = false: boolean,
+
+		// Multiplier on the point spacing used for adaptive point
+		// sizes.
+		pointScale = 1: number,
 	}
 )
 ```
+
+### .getAdaptiveSizeRoot
+
+```js
+getAdaptiveSizeRoot( tile: Object ): Object | null
+```
+
+Returns the root of the octree a tile is sized against when `adaptivePointSize` is enabled,
+or null if the tile is not part of one. By default the root of an implicit ADD octree with a
+box bounding volume. The root's bounding box is the octree's extent and its geometric error
+the point spacing at the top level.
+
+
+
+### .getAdaptiveSizeOctant
+
+```js
+getAdaptiveSizeOctant( tile: Object ): string | null
+```
+
+Returns the octant path of a tile in its octree, one digit per level from the top with the
+octant as `4·x + 2·y + z`, or null if the tile is not a node of it.
+
+
 
 ## PotreePlugin
 
 Plugin that adds support for Potree point cloud datasets (v1.x and v2.0).
 
-Builds a synthetic additive-refinement tileset and streams point cloud nodes on demand. Each
-point is sized by the deepest active node at its position, resolved in the vertex shader
-against a texture encoding the active node hierarchy.
+Builds a synthetic additive-refinement tileset and streams point cloud nodes on demand. By
+default each point is sized by the deepest active node at its position, resolved in the vertex
+shader against a texture encoding the active node hierarchy.
 
-Extends PointCloudEffectsPlugin, so the point shape, size clamping, eye dome lighting and
-debug color options are available here too.
+Extends PointCloudEffectsPlugin, so the point shape, size clamping, eye dome lighting, adaptive
+point size and debug color options are available here too.
 
 
 
@@ -1928,9 +2065,10 @@ constructor(
 		// `metadata.json` for v2. Falls back to `tiles.rootURL`.
 		url = null: string | null,
 
-		// Multiplier on the point size. Can be adjusted after
-		// construction.
-		pointScale = 1: number,
+		// Size each point by the deepest active node at its position.
+		// When disabled each node's points are sized by its own point
+		// spacing.
+		adaptivePointSize = true: boolean,
 
 		// Whether to set the renderer error target to a value suited
 		// to point spacing based geometric error.
@@ -2201,9 +2339,9 @@ Disposes all texture, table, and attribute accessors.
 
 ## TerrainRGBMeshPlugin
 
-Generates terrain tiles from raster Terrain-RGB elevation tiles. Each elevation texture is
-shared by multiple layers of sub tiles that displace a smooth surface mesh on the GPU with a
-subview of the texture, so elevation scale and seam updates only require texture changes.
+Generates terrain tiles from raster Terrain-RGB elevation tiles. Each tile is a smooth surface
+mesh displaced on the GPU with the tile's elevation texture, so elevation scale and seam updates
+only require texture changes.
 
 > [!NOTE]
 > Enabling frustum culling on the tile meshes is not supported since the geometry bounds do not
@@ -2213,6 +2351,10 @@ subview of the texture, so elevation scale and seam updates only require texture
 > Debug bounding volume visualizations, such as those from DebugTilesPlugin, may not display
 > correctly after changing the height scale since they are not rebuilt when the tile bounding
 > volumes update.
+
+> [!WARNING]
+> Raycast hits do not report triangle indices: `faceIndex` and `face.a`, `face.b`, and `face.c`
+> are `null` since the tiles are raycast with a separate mesh.
 
 
 ### .constructor
@@ -2751,6 +2893,30 @@ visible = true: boolean
 ```
 
 Whether the feature is rendered.
+
+### .height
+
+```js
+height = 10: number
+```
+
+Height in meters a building is extruded to.
+
+### .minHeight
+
+```js
+minHeight = 0: number
+```
+
+Height in meters a building is extruded from.
+
+### .baseFill
+
+```js
+baseFill?: string
+```
+
+CSS color of a building's walls at the ground, which fade to `fill` at the top. Defaults to white.
 
 ## WMTSTileMatrix
 

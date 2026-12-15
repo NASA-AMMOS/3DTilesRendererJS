@@ -1329,8 +1329,9 @@ raycast(
 ): void
 ```
 
-Performs a raycast against all loaded tile scenes. Compatible with Three.js raycasting.
-Supports `raycaster.firstHitOnly` for early termination.
+Performs a raycast against all loaded tile scenes and any objects plugins provide through
+their "raycast" hook. Compatible with Three.js raycasting. Supports `raycaster.firstHitOnly`
+for early termination.
 
 
 
