@@ -26,10 +26,10 @@ describe( 'ActiveNodesTexture', () => {
 		const { data, width } = nodes.image;
 		expect( width ).toBe( 2 );
 		expect( Array.from( data ) ).toEqual( [
-			0b101, 0, 1, 100,
-			0, 0, 0, 100,
-			0b1000, 0, 1, 100,
-			0, 0, 0, 100,
+			0b101, 0, 1, 0,
+			0, 0, 0, 0,
+			0b1000, 0, 1, 0,
+			0, 0, 0, 0,
 		] );
 
 	} );
@@ -41,9 +41,9 @@ describe( 'ActiveNodesTexture', () => {
 
 		const { data } = nodes.image;
 		expect( Array.from( data.slice( 0, 12 ) ) ).toEqual( [
-			1 << 7, 0, 1, 100,
-			1 << 1, 0, 1, 100,
-			0, 0, 0, 100,
+			1 << 7, 0, 1, 0,
+			1 << 1, 0, 1, 0,
+			0, 0, 0, 0,
 		] );
 
 	} );

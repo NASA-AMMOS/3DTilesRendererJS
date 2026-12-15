@@ -201,17 +201,15 @@ export class PointCloudMaterial extends PointsMaterial {
 
 						}
 
-						// Walks the hierarchy texture, returning the deepest active depth (x), an id
-						// for that node (y) and its lod offset (z). The id comes from the octant
-						// path so it stays stable as the texture is re-encoded. Adapted from
-						// "getLOD" in potree's pointcloud.vs.
-						vec3 getActiveDepth( vec3 posInNode ) {
+						// Walks the hierarchy texture, returning the deepest active depth (x) and an id
+						// for that node (y). The id comes from the octant path so it stays stable as
+						// the texture is re-encoded. Adapted from "getLOD" in potree's pointcloud.vs.
+						vec2 getActiveDepth( vec3 posInNode ) {
 
 							int textureWidth = textureSize( uActiveNodes, 0 ).x;
 							vec3 offset = vec3( 0.0 );
 							int nodeIndex = 0;
 							uint nodePath = 0u;
-							float lodOffset = 0.0;
 							int depth = 0;
 							for ( ; depth < 20; depth ++ ) {
 
@@ -227,7 +225,6 @@ export class PointCloudMaterial extends PointsMaterial {
 								uint childMask = value.r;
 								if ( ( childMask & octantMask ) == 0u ) {
 
-									lodOffset = float( value.a ) / 10.0 - 10.0;
 									break;
 
 								}
@@ -242,7 +239,7 @@ export class PointCloudMaterial extends PointsMaterial {
 							}
 
 							// kept under 2^24 so the id survives the trip through a float varying
-							return vec3( float( depth ), float( nodePath % 16777216u ), lodOffset );
+							return vec2( float( depth ), float( nodePath % 16777216u ) );
 
 						}
 
@@ -252,14 +249,14 @@ export class PointCloudMaterial extends PointsMaterial {
 				.replace(
 					'#include <logdepthbuf_vertex>',
 					/* glsl */`
-						vec3 activeResult = vec3( 0.0 );
+						vec2 activeResult = vec2( 0.0 );
 						#ifdef LOD_SIZING
 
 							activeResult = getActiveDepth( ( uNodeTransform * vec4( position, 1.0 ) ).xyz );
 
 						#endif
 
-						float worldSize = size / pow( 2.0, activeResult.x + activeResult.z );
+						float worldSize = size / pow( 2.0, activeResult.x );
 
 						// three's "scale" omits the 1 / tan( fov / 2 ) term, so its attenuation is
 						// not world scale. The projection y scale restores it, as potree does.

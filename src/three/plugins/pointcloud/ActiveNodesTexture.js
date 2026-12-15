@@ -95,8 +95,9 @@ export class ActiveNodesTexture extends DataTexture {
 			const path = list[ i ];
 			indexByPath.set( path, i );
 
-			// byte 3: potree's density lod offset, 100 being its "no offset" encoding
-			data[ i * 4 + 3 ] = 100;
+			// TODO: byte 3 is free for a per node lod offset from the point density, which potree
+			// computes as each node loads to draw smaller points in denser nodes. It could be computed
+			// for Potree and 3D Tiles point content alike when a tile loads.
 
 			if ( i === 0 ) {
 

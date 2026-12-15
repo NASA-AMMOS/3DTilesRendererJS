@@ -62,14 +62,11 @@ class RenderHook extends Mesh {
  * lighting renders the points to a depth target first so each point can compare itself against
  * its neighbors as it rasterizes, shading silhouettes and creases.
  *
- * Points of implicit ADD octree tilesets can also be sized by the deepest active tile at their
- * position rather than by the tile they came from, as potree does, so a parent tile's points do
- * not stay large over its loaded children. The root tile's geometric error is taken as its point
- * spacing, halving per level, and its bounding volume must be a box. Geometric error is not
- * defined as a point spacing the way it is for potree nodes, so the points of a 3D Tiles octree
- * will not necessarily fill the gaps between them; `pointScale` adjusts for it. Subclasses can
- * extend the sizing to other octrees by overriding `getAdaptiveSizeRoot` and
- * `getAdaptiveSizeOctant`.
+ * With `adaptivePointSize`, points of implicit ADD octree tilesets with a box root volume are
+ * sized by the deepest active tile at their position, so a parent's points shrink once its
+ * children load. The root's geometric error is used as the point spacing, halving per level.
+ * Geometric error isn't a true point spacing, so adjust `pointScale` if gaps appear. Override
+ * `getAdaptiveSizeRoot` and `getAdaptiveSizeOctant` to support other octrees.
  *
  * All the options below can be adjusted after construction.
  * @param {Object} [options]
@@ -279,7 +276,6 @@ export class PointCloudEffectsPlugin {
 		tiles.group.add( this._edlHook );
 		tiles.addEventListener( 'update-after', this._onUpdateAfter );
 
-		// process the tiles loaded before the plugin was added
 		tiles.forEachLoadedModel( ( scene, tile ) => {
 
 			this.processTileModel( scene, tile );
@@ -369,12 +365,13 @@ export class PointCloudEffectsPlugin {
 	processTileModel( scene, tile ) {
 
 		const root = this.getAdaptiveSizeRoot( tile );
-		const octant = root !== null ? this.getAdaptiveSizeOctant( tile ) : null;
+		let octant = null;
 
 		// only tiles loaded before the plugin was added are already in the tiles group
 		const inTilesGroup = scene.parent !== null;
 		if ( root !== null ) {
 
+			octant = this.getAdaptiveSizeOctant( tile );
 			scene.updateMatrixWorld( true );
 
 			const info = this._getActiveNodesTextureInfo( root );
@@ -491,7 +488,10 @@ export class PointCloudEffectsPlugin {
 
 		if ( ! this._activeNodesTextures.has( root ) ) {
 
-			this._activeNodesTextures.set( root, { texture: new ActiveNodesTexture(), tiles: new Set() } );
+			this._activeNodesTextures.set( root, {
+				texture: new ActiveNodesTexture(),
+				tiles: new Set(),
+			} );
 
 		}
 
@@ -505,12 +505,15 @@ export class PointCloudEffectsPlugin {
 
 		const { material } = points;
 		const [ cx, cy, cz, xx, xy, xz, yx, yy, yz, zx, zy, zz ] = root.boundingVolume.box;
-		_matrix.set(
-			2 * xx, 2 * yx, 2 * zx, cx - xx - yx - zx,
-			2 * xy, 2 * yy, 2 * zy, cy - xy - yy - zy,
-			2 * xz, 2 * yz, 2 * zz, cz - xz - yz - zz,
-			0, 0, 0, 1,
-		).premultiply( root.engineData.transform ).invert();
+		_matrix
+			.set(
+				2 * xx, 2 * yx, 2 * zx, cx - xx - yx - zx,
+				2 * xy, 2 * yy, 2 * zy, cy - xy - yy - zy,
+				2 * xz, 2 * yz, 2 * zz, cz - xz - yz - zz,
+				0, 0, 0, 1,
+			)
+			.premultiply( root.engineData.transform )
+			.invert();
 
 		// the world matrices include the tiles group transform once the scene is added to it
 		if ( inTilesGroup ) {
