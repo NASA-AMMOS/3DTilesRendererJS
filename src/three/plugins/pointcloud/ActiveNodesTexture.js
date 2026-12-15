@@ -47,7 +47,6 @@ export class ActiveNodesTexture extends DataTexture {
 	constructor() {
 
 		super( new Uint8Array( 4 ), 1, 1, RGBAIntegerFormat, UnsignedByteType );
-		this.internalFormat = 'RGBA8UI';
 		this.minFilter = NearestFilter;
 		this.magFilter = NearestFilter;
 		this.needsUpdate = true;
