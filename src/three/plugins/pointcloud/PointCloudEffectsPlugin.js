@@ -18,10 +18,6 @@ import {
 	octantPathFromImplicitTile,
 } from './ActiveNodesTexture.js';
 
-// Points are drawn larger than the point spacing to cover the gaps between them - potree uses
-// the same factor
-export const SPACING_COVERAGE_FACTOR = 1.7;
-
 // TODO:
 // - Run the edl depth pre-pass at a lower resolution. Three sizes points from the canvas, not the
 // bound render target, so the sprites need scaling to match.
@@ -84,6 +80,10 @@ class RenderHook extends Mesh {
  * @param {number} [options.pointScale=1] Multiplier on the point spacing used for adaptive point sizes.
  */
 export class PointCloudEffectsPlugin {
+
+	// Points are drawn larger than the point spacing to cover the gaps between them - potree uses
+	// the same factor
+	static SPACING_COVERAGE_FACTOR = 1.7;
 
 	get adaptivePointSize() {
 
@@ -619,7 +619,7 @@ export class PointCloudEffectsPlugin {
 			if ( this.adaptivePointSize ) {
 
 				material.activeNodes = this._getActiveNodesTextureInfo( adaptiveRoot ).texture;
-				material.size = adaptiveRoot.geometricError * SPACING_COVERAGE_FACTOR * this.pointScale;
+				material.size = adaptiveRoot.geometricError * PointCloudEffectsPlugin.SPACING_COVERAGE_FACTOR * this.pointScale;
 				material.sizeAttenuation = true;
 
 			} else {

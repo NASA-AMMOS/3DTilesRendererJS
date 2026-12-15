@@ -1,7 +1,7 @@
 import { Points } from 'three';
 import { PotreeLoader, getChildBounds } from './PotreeLoader.js';
 import { PointCloudMaterial } from '../pointcloud/PointCloudMaterial.js';
-import { PointCloudEffectsPlugin, SPACING_COVERAGE_FACTOR } from '../pointcloud/PointCloudEffectsPlugin.js';
+import { PointCloudEffectsPlugin } from '../pointcloud/PointCloudEffectsPlugin.js';
 
 // Node key from a tile content uri, e.g. ".../r012.potree" -> "r012"
 function keyFromUri( uri ) {
@@ -160,7 +160,7 @@ export class PotreePlugin extends PointCloudEffectsPlugin {
 		// the node's own point spacing, used when adaptive point size is disabled
 		const material = new PointCloudMaterial( {
 			vertexColors: Boolean( geometry.attributes.color ),
-			size: tile.geometricError * SPACING_COVERAGE_FACTOR * this.pointScale,
+			size: tile.geometricError * PointCloudEffectsPlugin.SPACING_COVERAGE_FACTOR * this.pointScale,
 		} );
 
 		// offset the points by the node center so vertex positions stay near the origin
