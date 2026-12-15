@@ -6,8 +6,8 @@ import { Matrix4, PointsMaterial, Vector2 } from 'three';
  *
  * Octree data sets can additionally size each point by the deepest active node containing it,
  * found by walking a hierarchy texture in the vertex shader, which halves the spacing per level
- * below the root. Enable it by assigning `uActiveNodes`, `uNodeSize` and `uNodeTransform`, the
- * matrix from the object's frame to the root node's, with the node's min corner at the origin.
+ * below the root. Enable it by assigning `activeNodes` and setting `nodeTransform`, the matrix from the
+ * object's frame to the root node's, mapped to a unit cube with the node's min corner at the origin.
  *
  * All the properties below can be adjusted after construction.
  * @param {Object} [params] PointsMaterial parameters plus the properties below.
@@ -110,6 +110,54 @@ export class PointCloudMaterial extends PointsMaterial {
 
 	}
 
+	get edlTexture() {
+
+		return this.uniforms.uEdlTexture.value;
+
+	}
+
+	set edlTexture( value ) {
+
+		this.uniforms.uEdlTexture.value = value;
+
+	}
+
+	get edlResolution() {
+
+		return this.uniforms.uEdlResolution.value;
+
+	}
+
+	get edlDepthPass() {
+
+		return this.uniforms.uEdlDepthPass.value;
+
+	}
+
+	set edlDepthPass( value ) {
+
+		this.uniforms.uEdlDepthPass.value = value;
+
+	}
+
+	get nodeTransform() {
+
+		return this.uniforms.uNodeTransform.value;
+
+	}
+
+	get tileId() {
+
+		return this.uniforms.uTileId.value;
+
+	}
+
+	set tileId( value ) {
+
+		this.uniforms.uTileId.value = value;
+
+	}
+
 	get debugColorMode() {
 
 		return this._debugColorMode;
@@ -147,7 +195,6 @@ export class PointCloudMaterial extends PointsMaterial {
 		this.defines = {};
 		this.uniforms = {
 			uActiveNodes: { value: null },
-			uNodeSize: { value: 1 },
 			uNodeTransform: { value: new Matrix4() },
 			uMinPointSize: { value: minPointSize },
 			uMaxPointSize: { value: maxPointSize },
@@ -183,7 +230,6 @@ export class PointCloudMaterial extends PointsMaterial {
 						#ifdef LOD_SIZING
 
 						uniform usampler2D uActiveNodes;
-						uniform float uNodeSize;
 						uniform mat4 uNodeTransform;
 
 						// number of set bits below the given bit index
@@ -216,7 +262,7 @@ export class PointCloudMaterial extends PointsMaterial {
 								uvec4 value = texelFetch( uActiveNodes, ivec2( nodeIndex % textureWidth, nodeIndex / textureWidth ), 0 );
 
 								// octant of the current node containing the point
-								float nodeSize = uNodeSize / pow( 2.0, float( depth ) );
+								float nodeSize = 1.0 / pow( 2.0, float( depth ) );
 								vec3 index3d = floor( ( posInNode - offset ) / nodeSize + 0.5 );
 								int octant = int( 4.0 * index3d.x + 2.0 * index3d.y + index3d.z );
 								uint octantMask = 1u << uint( octant );

@@ -14,10 +14,13 @@ import {
 import { PointCloudMaterial } from './PointCloudMaterial.js';
 import {
 	ActiveNodesTexture,
-	SPACING_COVERAGE_FACTOR,
 	idFromOctantPath,
 	octantPathFromImplicitTile,
 } from './ActiveNodesTexture.js';
+
+// Points are drawn larger than the point spacing to cover the gaps between them - potree uses
+// the same factor
+export const SPACING_COVERAGE_FACTOR = 1.7;
 
 // TODO:
 // - Run the edl depth pre-pass at a lower resolution. Three sizes points from the canvas, not the
@@ -245,7 +248,7 @@ export class PointCloudEffectsPlugin {
 
 		// The octree root, or null if the tile is not part of one, and the original size settings of
 		// each points material
-		this._materialInfo = new WeakMap();
+		this._materialInfo = new Map();
 		this._activeSetDirty = false;
 		this._onUpdateAfter = () => {
 
@@ -290,6 +293,24 @@ export class PointCloudEffectsPlugin {
 	dispose() {
 
 		this.tiles.removeEventListener( 'update-after', this._onUpdateAfter );
+
+		// restore the saved size settings and remove the plugin's textures from the loaded materials
+		this._materialInfo.forEach( ( info, material ) => {
+
+			material.activeNodes = null;
+			material.edlStrength = 0;
+			material.edlTexture = null;
+			material.size = info.originalSize;
+			if ( material.sizeAttenuation !== info.originalSizeAttenuation ) {
+
+				material.sizeAttenuation = info.originalSizeAttenuation;
+				material.needsUpdate = true;
+
+			}
+
+		} );
+		this._materialInfo.clear();
+
 		this._activeNodesTextures.forEach( ( { texture } ) => texture.dispose() );
 		this._activeNodesTextures.clear();
 
@@ -310,6 +331,17 @@ export class PointCloudEffectsPlugin {
 	disposeTile( tile ) {
 
 		this._activeSetDirty = true;
+
+		const { scene } = tile.engineData;
+		if ( scene ) {
+
+			scene.traverse( child => {
+
+				this._materialInfo.delete( child.material );
+
+			} );
+
+		}
 
 		// release the octree's texture with its last loaded tile
 		const root = this.getAdaptiveSizeRoot( tile );
@@ -448,9 +480,9 @@ export class PointCloudEffectsPlugin {
 
 			// the target cannot stay bound as a texture while it is drawn into or the draw is
 			// dropped as a feedback loop
-			const { uniforms } = child.material;
-			uniforms.uEdlTexture.value = null;
-			uniforms.uEdlDepthPass.value = true;
+			const { material } = child;
+			material.edlTexture = null;
+			material.edlDepthPass = true;
 
 		} );
 
@@ -468,11 +500,11 @@ export class PointCloudEffectsPlugin {
 
 		children.forEach( scene => {
 
-			const { uniforms } = scene.material;
-			uniforms.uEdlTexture.value = target.texture;
-			uniforms.uEdlResolution.value.set( target.width, target.height );
-			uniforms.uEdlRadius.value = this.edlRadius * renderer.getPixelRatio();
-			uniforms.uEdlDepthPass.value = false;
+			const { material } = scene;
+			material.edlTexture = target.texture;
+			material.edlResolution.set( target.width, target.height );
+			material.edlRadius = this.edlRadius * renderer.getPixelRatio();
+			material.edlDepthPass = false;
 
 		} );
 
@@ -524,10 +556,9 @@ export class PointCloudEffectsPlugin {
 
 			if ( child.isPoints ) {
 
-				const { uniforms } = child.material;
-				uniforms.uNodeTransform.value.multiplyMatrices( _matrix, child.matrixWorld );
-				uniforms.uNodeSize.value = 1;
-				uniforms.uTileId.value = tileId;
+				const { material } = child;
+				material.nodeTransform.multiplyMatrices( _matrix, child.matrixWorld );
+				material.tileId = tileId;
 
 			}
 

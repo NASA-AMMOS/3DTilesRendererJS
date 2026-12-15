@@ -1,9 +1,5 @@
 import { DataTexture, RGBAIntegerFormat, UnsignedByteType } from 'three';
 
-// Points are drawn larger than the point spacing to cover the gaps between them - potree uses
-// the same factor
-export const SPACING_COVERAGE_FACTOR = 1.7;
-
 // Id built from an octant path ("" for the root, "0" for its first child, ...), matching the one
 // the shader accumulates while walking so the "node" and "tile" debug colors can be compared directly.
 export function idFromOctantPath( path ) {

@@ -1,8 +1,7 @@
 import { Points } from 'three';
 import { PotreeLoader, getChildBounds } from './PotreeLoader.js';
 import { PointCloudMaterial } from '../pointcloud/PointCloudMaterial.js';
-import { PointCloudEffectsPlugin } from '../pointcloud/PointCloudEffectsPlugin.js';
-import { SPACING_COVERAGE_FACTOR } from '../pointcloud/ActiveNodesTexture.js';
+import { PointCloudEffectsPlugin, SPACING_COVERAGE_FACTOR } from '../pointcloud/PointCloudEffectsPlugin.js';
 
 // Node key from a tile content uri, e.g. ".../r012.potree" -> "r012"
 function keyFromUri( uri ) {
