@@ -243,8 +243,9 @@ export class PointCloudEffectsPlugin {
 		// root. Rebuilt after any frame that changes the active tile set.
 		this._activeNodesTextures = new Map();
 
-		// The octree root and original size settings of each adaptively sized material
-		this._adaptiveMaterials = new WeakMap();
+		// The octree root, or null if the tile is not part of one, and the original size settings of
+		// each points material
+		this._materialInfo = new WeakMap();
 		this._activeSetDirty = false;
 		this._onUpdateAfter = () => {
 
@@ -393,16 +394,12 @@ export class PointCloudEffectsPlugin {
 
 			}
 
-			if ( root !== null ) {
-
-				const { material } = child;
-				this._adaptiveMaterials.set( material, {
-					root,
-					originalSize: material.size,
-					originalSizeAttenuation: material.sizeAttenuation,
-				} );
-
-			}
+			const { material } = child;
+			this._materialInfo.set( material, {
+				adaptiveRoot: root,
+				originalSize: material.size,
+				originalSizeAttenuation: material.sizeAttenuation,
+			} );
 
 			this._applyToMaterial( child.material );
 
@@ -584,17 +581,27 @@ export class PointCloudEffectsPlugin {
 
 	_applyToMaterial( material ) {
 
-		const adaptive = this._adaptiveMaterials.get( material );
-		if ( adaptive ) {
+		const { adaptiveRoot, originalSize, originalSizeAttenuation } = this._materialInfo.get( material );
+		if ( adaptiveRoot !== null ) {
 
-			const { adaptivePointSize } = this;
-			const { root, originalSize, originalSizeAttenuation } = adaptive;
-			const sizeAttenuation = adaptivePointSize || originalSizeAttenuation;
-			material.activeNodes = adaptivePointSize ? this._getActiveNodesTextureInfo( root ).texture : null;
-			material.size = adaptivePointSize ? root.geometricError * SPACING_COVERAGE_FACTOR * this.pointScale : originalSize;
+			const { sizeAttenuation } = material;
+			if ( this.adaptivePointSize ) {
+
+				material.activeNodes = this._getActiveNodesTextureInfo( adaptiveRoot ).texture;
+				material.size = adaptiveRoot.geometricError * SPACING_COVERAGE_FACTOR * this.pointScale;
+				material.sizeAttenuation = true;
+
+			} else {
+
+				material.activeNodes = null;
+				material.size = originalSize;
+				material.sizeAttenuation = originalSizeAttenuation;
+
+			}
+
+			// size attenuation is a shader define, so changing it needs a recompile
 			if ( material.sizeAttenuation !== sizeAttenuation ) {
 
-				material.sizeAttenuation = sizeAttenuation;
 				material.needsUpdate = true;
 
 			}
