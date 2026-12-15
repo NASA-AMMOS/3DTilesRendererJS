@@ -1,4 +1,4 @@
-import { DataTexture, NearestFilter, RGBAIntegerFormat, UnsignedByteType } from 'three';
+import { DataTexture, RGBAIntegerFormat, UnsignedByteType } from 'three';
 
 // Points are drawn larger than the point spacing to cover the gaps between them - potree uses
 // the same factor
@@ -47,9 +47,6 @@ export class ActiveNodesTexture extends DataTexture {
 	constructor() {
 
 		super( new Uint8Array( 4 ), 1, 1, RGBAIntegerFormat, UnsignedByteType );
-		this.minFilter = NearestFilter;
-		this.magFilter = NearestFilter;
-		this.needsUpdate = true;
 
 	}
 
