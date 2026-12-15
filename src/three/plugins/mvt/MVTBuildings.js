@@ -21,6 +21,7 @@ const _color = /* @__PURE__ */ new Color();
  * Manages the extruded building meshes for polygon annotations, one `BatchedMesh` per vector
  * tile under `group` with an instance per polygon. Each mesh lists its annotations by instance
  * id in `userData.annotations` so raycast hits can be traced back to the feature.
+ * @private
  */
 export class MVTBuildings {
 
