@@ -30,6 +30,7 @@ import {
 const _vec2 = /* @__PURE__ */ new Vector2();
 const _color = /* @__PURE__ */ new Color();
 const _matrix = /* @__PURE__ */ new Matrix4();
+const _sceneMatrix = /* @__PURE__ */ new Matrix4();
 
 // Draws nothing. Its "onBeforeRender" is the only place the active renderer and camera are both
 // known, and the render order runs it before the points.
@@ -365,20 +366,6 @@ export class PointCloudEffectsPlugin {
 	processTileModel( scene, tile ) {
 
 		const root = this.getAdaptiveSizeRoot( tile );
-		let octant = null;
-
-		// only tiles loaded before the plugin was added are already in the tiles group
-		const inTilesGroup = scene.parent !== null;
-		if ( root !== null ) {
-
-			octant = this.getAdaptiveSizeOctant( tile );
-			scene.updateMatrixWorld( true );
-
-			const info = this._getActiveNodesTextureInfo( root );
-			info.tiles.add( tile );
-
-		}
-
 		scene.traverse( child => {
 
 			if ( ! child.isPoints ) {
@@ -408,13 +395,25 @@ export class PointCloudEffectsPlugin {
 
 			if ( root !== null ) {
 
-				this._initAdaptiveMaterial( child, root, octant, inTilesGroup );
+				const { material } = child;
+				this._adaptiveMaterials.set( material, {
+					root,
+					originalSize: material.size,
+					originalSizeAttenuation: material.sizeAttenuation,
+				} );
 
 			}
 
 			this._applyToMaterial( child.material );
 
 		} );
+
+		if ( root !== null ) {
+
+			this._getActiveNodesTextureInfo( root ).tiles.add( tile );
+			this._initAdaptiveMaterials( scene, root, this.getAdaptiveSizeOctant( tile ) );
+
+		}
 
 	}
 
@@ -501,9 +500,8 @@ export class PointCloudEffectsPlugin {
 
 	// Point the lod walk at the root box of the tile's octree. The box is mapped to a unit cube so
 	// the walk halves every axis per level whatever the box proportions.
-	_initAdaptiveMaterial( points, root, octant, inTilesGroup ) {
+	_initAdaptiveMaterials( scene, root, octant ) {
 
-		const { material } = points;
 		const [ cx, cy, cz, xx, xy, xz, yx, yy, yz, zx, zy, zz ] = root.boundingVolume.box;
 		_matrix
 			.set(
@@ -515,22 +513,27 @@ export class PointCloudEffectsPlugin {
 			.premultiply( root.engineData.transform )
 			.invert();
 
-		// the world matrices include the tiles group transform once the scene is added to it
-		if ( inTilesGroup ) {
+		// measure the points relative to the tile scene and place them with its transform in the tiles
+		// group, so it does not matter whether the scene has been added to the group yet
+		scene.updateMatrixWorld( true );
+		_sceneMatrix
+			.copy( scene.matrixWorld )
+			.invert()
+			.premultiply( scene.matrix );
+		_matrix.multiply( _sceneMatrix );
 
-			_matrix.multiply( this.tiles.group.matrixWorldInverse );
+		const tileId = idFromOctantPath( octant );
+		scene.traverse( child => {
 
-		}
+			if ( child.isPoints ) {
 
-		const { uniforms } = material;
-		uniforms.uNodeTransform.value.multiplyMatrices( _matrix, points.matrixWorld );
-		uniforms.uNodeSize.value = 1;
-		uniforms.uTileId.value = idFromOctantPath( octant );
+				const { uniforms } = child.material;
+				uniforms.uNodeTransform.value.multiplyMatrices( _matrix, child.matrixWorld );
+				uniforms.uNodeSize.value = 1;
+				uniforms.uTileId.value = tileId;
 
-		this._adaptiveMaterials.set( material, {
-			root,
-			originalSize: material.size,
-			originalSizeAttenuation: material.sizeAttenuation,
+			}
+
 		} );
 
 	}
