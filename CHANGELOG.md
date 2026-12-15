@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Add a plugin "preprocessTileset" function, which can return a promise to load data a tileset depends on before the tileset is added, and keep each tileset on its root tile as "internal.tileset". "preprocessTileset" is now async and resolves once the plugin "preprocessTileset" functions have finished.
 - QuantizedMeshLoaderBase: Add a static "getAcceptHeader" function, which returns the "Accept" header for quantized-mesh tile requests with the given extensions.
 - MVTAnnotationsPlugin: Add 3D buildings extruded from polygon features and settled onto the surface.
+- MVTAnnotationsPlugin: Point annotations settle onto the tops of buildings.
+- TilesRenderer: Add "raycast" plugin hook so plugins can add hits for objects they render outside of the tile scenes.
+- MVTAnnotationsPlugin: Include buildings when raycasting the tiles.
 - PointCloudEffectsPlugin: Add "adaptivePointSize" and "pointScale" options, sizing the points of implicit octree tile sets with additive refinement by the deepest active tile at their position, as PotreePlugin does.
 
 ### Changed
@@ -47,6 +50,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - EnvironmentControls, GlobeControls: Fix the camera jittering and drifting off target when zooming slowly, caused by floating point error in the camera rotation growing each frame.
 - TilesRenderer: Fix relative tile content URLs resolving with a double slash for tile sets at the root of a domain or loaded with a "./" relative URL, and against the wrong path for tile set URLs like "tileset.json" or "/tileset.json".
 - MVTAnnotationsPlugin: Fix annotations flipping between displayed and hidden while the camera is still.
+- BatchTable: Fix data named "__proto__" being dropped or written to "Object.prototype".
 
 ## [0.5.4] - 2026.11.03
 ### Added

@@ -78,7 +78,7 @@ export class BatchTableHierarchyExtension {
 
 	}
 
-	getDataFromId( id, target = {} ) {
+	getDataFromId( id, target = Object.create( null ) ) {
 
 		// Get properties inherited from parents
 
@@ -115,7 +115,7 @@ export class BatchTableHierarchyExtension {
 
 		for ( const key in instances ) {
 
-			target[ className ] = target[ className ] || {};
+			target[ className ] = target[ className ] || Object.create( null );
 			target[ className ][ key ] = instances[ key ][ instanceId ];
 
 		}

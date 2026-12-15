@@ -1,6 +1,6 @@
 /** @import { Camera, Scene, Ray, Vector3 } from 'three' */
 /** @import { VectorTileStyle } from '../images/utils/VectorShapeCanvasRenderer.js' */
-import { Group, Matrix4 } from 'three';
+import { Group, Matrix4, Sphere } from 'three';
 import { MVTHierarchy } from './MVTHierarchy.js';
 import { DelayedScreenOccupationManager } from './DelayedScreenOccupationManager.js';
 import { SettlingManager } from './SettlingManager.js';
@@ -23,6 +23,7 @@ import { DeadlineTaskQueue } from './DeadlineTaskQueue.js';
 const MAX_ANNOTATION_RANK = 4095;
 
 const _matrix = /* @__PURE__ */ new Matrix4();
+const _sphere = /* @__PURE__ */ new Sphere();
 
 // provide all meshes in the scene
 function collectMeshes( object ) {
@@ -590,6 +591,7 @@ export class MVTAnnotationsPlugin {
 
 		settlingManager.occupancy = occupancy;
 		settlingManager.tiles = tiles;
+		settlingManager.sampleBuildingHeight = ( lat, lon ) => this.buildings.sampleBuildingHeight( lat, lon );
 
 		// the hierarchy loads through the plugin so processing counts toward a tile being loaded
 		hierarchy.loadTile = ( x, y, level ) => this._loadVectorTile( x, y, level );
@@ -761,9 +763,17 @@ export class MVTAnnotationsPlugin {
 			const removed = splitAnnotations( occupancy.removed );
 			this.driver.onPointsUpdate( added.points, removed.points );
 			this.driver.onLabelsUpdate( added.labels, removed.labels );
-			this.buildings.update();
 
-			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 ) {
+			// the points settle onto the buildings so they settle again when the buildings change
+			this.buildings.update();
+			if ( this.buildings.changed ) {
+
+				this.buildings.changed = false;
+				settlingManager.needsUpdate = true;
+
+			}
+
+			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 || this.buildings.isFading ) {
 
 				tiles.dispatchEvent( { type: 'needs-render' } );
 
@@ -775,7 +785,7 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork ) {
+			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork || this.buildings.isFading ) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
@@ -994,6 +1004,40 @@ export class MVTAnnotationsPlugin {
 
 			this._prefetchVectorTile( tile, false );
 			this.tileLoadState.delete( tile );
+
+		}
+
+	}
+
+	// A building hit is on its tile's mesh, and its annotation is "object.userData.annotations"
+	// at the hit's "batchId". Settling samples the tile geometry only.
+	raycast( raycaster, intersects ) {
+
+		if ( raycaster !== this.settlingManager.raycaster ) {
+
+			// BatchedMesh tests every instance without checking its own bounds first
+			this.buildings.group.children.forEach( batch => {
+
+				if ( ! batch.visible ) {
+
+					return;
+
+				}
+
+				if ( batch.boundingSphere === null ) {
+
+					batch.computeBoundingSphere();
+
+				}
+
+				_sphere.copy( batch.boundingSphere ).applyMatrix4( batch.matrixWorld );
+				if ( raycaster.ray.intersectsSphere( _sphere ) ) {
+
+					raycaster.intersectObject( batch, false, intersects );
+
+				}
+
+			} );
 
 		}
 
