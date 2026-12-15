@@ -4,14 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [0.5.5] - 2026.12.15
 ### Added
 - TilesFadePlugin: Add a PlayCanvas tile fade plugin, available from "3d-tiles-renderer/playcanvas/plugins".
 - LRUCache, TilesRenderer: Add "resourceTracker", which tracks the memory each tile uses with a label and a dispose callback per resource, and disposes it with the tile. Plugins can track and release their own resources against a tile.
 - TilesetMetadataPlugin: Add a plugin for reading 3D Tiles 1.1 tileset, tile, content, and group metadata from the tileset JSON, resolved against the metadata schema.
 - TilesRenderer: Add a plugin "preprocessTileset" function, which can return a promise to load data a tileset depends on before the tileset is added, and keep each tileset on its root tile as "internal.tileset". "preprocessTileset" is now async and resolves once the plugin "preprocessTileset" functions have finished.
 - QuantizedMeshLoaderBase: Add a static "getAcceptHeader" function, which returns the "Accept" header for quantized-mesh tile requests with the given extensions.
-- MVTAnnotationsPlugin: Add 3D buildings extruded from polygon features and settled onto the surface.
+- MVTAnnotationsPlugin: Add 3D buildings extruded from polygon features, settled onto the surface, and faded in and out with the tiles.
 - MVTAnnotationsPlugin: Point annotations settle onto the tops of buildings.
 - TilesRenderer: Add "raycast" plugin hook so plugins can add hits for objects they render outside of the tile scenes.
 - MVTAnnotationsPlugin: Include buildings when raycasting the tiles.
@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Fix relative tile content URLs resolving with a double slash for tile sets at the root of a domain or loaded with a "./" relative URL, and against the wrong path for tile set URLs like "tileset.json" or "/tileset.json".
 - MVTAnnotationsPlugin: Fix annotations flipping between displayed and hidden while the camera is still.
 - BatchTable: Fix data named "__proto__" being dropped or written to "Object.prototype".
+- PlayCanvas, Babylon.js TilesRenderer: Fix tiles that only have a "region" bounding volume not being displayed.
 
 ## [0.5.4] - 2026.11.03
 ### Added
