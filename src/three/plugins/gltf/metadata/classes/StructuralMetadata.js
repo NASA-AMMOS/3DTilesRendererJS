@@ -78,7 +78,7 @@ export class StructuralMetadata {
 		if ( ! Array.isArray( tableIndices ) ) {
 
 			// only return a single tables data
-			target = target || {};
+			target = target || Object.create( null );
 
 			const table = this.tableAccessors[ tableIndices ];
 			target = table.getData( ids, target );

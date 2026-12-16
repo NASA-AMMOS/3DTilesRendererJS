@@ -34,6 +34,28 @@ describe( 'StructuralMetadata property attributes', () => {
 
 	} );
 
+	it( 'should preserve properties named "__proto__" in property attributes.', () => {
+
+		const geometry = new BufferGeometry();
+		geometry.setAttribute( '_proto', new BufferAttribute( new Uint8Array( [ 7 ] ), 1 ) );
+		geometry.setAttribute( '_value', new BufferAttribute( new Uint8Array( [ 3 ] ), 1 ) );
+
+		const schema = JSON.parse( '{"classes":{"test":{"properties":{"__proto__":{"type":"SCALAR","componentType":"UINT8"},"value":{"type":"SCALAR","componentType":"UINT8"}}}}}' );
+		const attributeProperties = JSON.parse( '{"__proto__":{"attribute":"_proto"},"value":{"attribute":"_value"}}' );
+		const definition = {
+			schema,
+			propertyAttributes: [ { class: 'test', properties: attributeProperties } ],
+		};
+		const metadata = new StructuralMetadata( definition, [], [], { propertyAttributes: [ 0 ] }, { geometry } );
+
+		const data = metadata.getPropertyAttributeData( 0 )[ 0 ];
+		expect( Object.getPrototypeOf( data ) ).toBe( null );
+		expect( Object.prototype.hasOwnProperty.call( data, '__proto__' ) ).toBe( true );
+		expect( data[ '__proto__' ] ).toBe( 7 );
+		expect( data.value ).toBe( 3 );
+
+	} );
+
 	it( 'should normalize the values of normalized attributes once.', () => {
 
 		const geometry = new BufferGeometry();

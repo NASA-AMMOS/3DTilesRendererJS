@@ -5,7 +5,7 @@ export class PropertySetAccessor {
 	constructor( definition, classes = {}, enums = {}, data = null ) {
 
 		this.definition = definition;
-		this.class = classes[ definition.class ];
+		this.class = Object.prototype.hasOwnProperty.call( classes, definition.class ) ? classes[ definition.class ] : null;
 		this.className = definition.class;
 		this.enums = enums;
 		this.data = data;
@@ -17,13 +17,13 @@ export class PropertySetAccessor {
 
 	getPropertyNames() {
 
-		return Object.keys( this.class.properties );
+		return Object.keys( this.class?.properties || {} );
 
 	}
 
 	includesData( name ) {
 
-		return name in this.definition.properties;
+		return Object.prototype.hasOwnProperty.call( this.definition.properties, name );
 
 	}
 
@@ -31,10 +31,15 @@ export class PropertySetAccessor {
 
 	_initProperties( propertyClass = ClassProperty ) {
 
-		const properties = {};
-		for ( const key in this.class.properties ) {
+		const properties = Object.create( null );
+		const classProperties = this.class?.properties || {};
+		const definitionProperties = this.definition.properties || {};
+		for ( const key in classProperties ) {
 
-			properties[ key ] = new propertyClass( this.enums, this.class.properties[ key ], this.definition.properties[ key ] );
+			const definitionProperty = Object.prototype.hasOwnProperty.call( definitionProperties, key )
+				? definitionProperties[ key ]
+				: null;
+			properties[ key ] = new propertyClass( this.enums, classProperties[ key ], definitionProperty );
 
 		}
 

@@ -47,6 +47,29 @@ describe( 'StructuralMetadata', () => {
 
 	} );
 
+	it( 'should preserve properties named "__proto__" in property tables.', () => {
+
+		const schema = JSON.parse( '{"classes":{"test":{"properties":{"__proto__":{"type":"SCALAR","componentType":"UINT8"},"value":{"type":"SCALAR","componentType":"UINT8"}}}}}' );
+		const propertyTable = JSON.parse( '{"class":"test","count":2,"properties":{"__proto__":{"values":0},"value":{"values":1}}}' );
+		const definition = { schema, propertyTables: [ propertyTable ] };
+		const buffers = [
+			new Uint8Array( [ 7, 8 ] ).buffer,
+			new Uint8Array( [ 1, 2 ] ).buffer,
+		];
+		const metadata = new StructuralMetadata( definition, [], buffers );
+
+		const first = metadata.getPropertyTableData( 0, 0 );
+		expect( Object.getPrototypeOf( first ) ).toBe( null );
+		expect( Object.prototype.hasOwnProperty.call( first, '__proto__' ) ).toBe( true );
+		expect( first[ '__proto__' ] ).toBe( 7 );
+		expect( first.value ).toBe( 1 );
+
+		const second = metadata.getPropertyTableData( 0, 1 );
+		expect( second[ '__proto__' ] ).toBe( 8 );
+		expect( second.value ).toBe( 2 );
+
+	} );
+
 	describe( 'textures', () => {
 
 		beforeEach( () => {
@@ -82,6 +105,22 @@ describe( 'StructuralMetadata', () => {
 			const texture = { image: { width: 1, height: 1 } };
 			const metadata = new StructuralMetadata( definition, [ texture ], [], { propertyTextures: [ 0 ] }, { geometry: createGeometry() } );
 			expect( metadata.getPropertyTextureData( 0, new Vector3( 1, 0, 0 ) )[ 0 ].value ).toBe( 7 );
+
+		} );
+
+		it( 'should preserve properties named "__proto__" in property textures.', () => {
+
+			vi.spyOn( TextureReadUtility, 'readData' ).mockImplementation( buffer => buffer.set( [ 7, 0, 0, 0 ] ) );
+
+			const schema = JSON.parse( '{"classes":{"test":{"properties":{"__proto__":{"type":"SCALAR","componentType":"UINT8"}}}}}' );
+			const propertyTexture = JSON.parse( '{"class":"test","properties":{"__proto__":{"index":0}}}' );
+			const definition = { schema, propertyTextures: [ propertyTexture ] };
+
+			const metadata = new StructuralMetadata( definition, [ { image: { width: 1, height: 1 } } ], [], { propertyTextures: [ 0 ] }, { geometry: createGeometry() } );
+			const data = metadata.getPropertyTextureData( 0, new Vector3( 1, 0, 0 ) )[ 0 ];
+			expect( Object.getPrototypeOf( data ) ).toBe( null );
+			expect( Object.prototype.hasOwnProperty.call( data, '__proto__' ) ).toBe( true );
+			expect( data[ '__proto__' ] ).toBe( 7 );
 
 		} );
 
