@@ -3,8 +3,8 @@ import { QuantizedMeshPlugin } from '../../src/three/plugins/QuantizedMeshPlugin
 
 describe( 'QuantizedMeshPlugin', () => {
 
-	// loads the given layer.json and returns the Accept header used for the tile requests after it
-	async function getAcceptHeaderForLayer( layer ) {
+	// loads the given layer.json and returns the tiles renderer and plugin
+	async function loadLayer( layer ) {
 
 		const tiles = new TilesRenderer( 'https://example.com/terrain/layer.json' );
 		const plugin = new QuantizedMeshPlugin();
@@ -16,6 +16,14 @@ describe( 'QuantizedMeshPlugin', () => {
 		} );
 
 		await plugin.loadRootTileset();
+		return { tiles, plugin };
+
+	}
+
+	// loads the given layer.json and returns the Accept header used for the tile requests after it
+	async function getAcceptHeaderForLayer( layer ) {
+
+		const { tiles } = await loadLayer( layer );
 		return tiles.fetchOptions.headers.Accept;
 
 	}
@@ -55,6 +63,39 @@ describe( 'QuantizedMeshPlugin', () => {
 		} );
 
 		expect( accept ).toBe( 'application/vnd.quantized-mesh,application/octet-stream;q=0.9' );
+
+	} );
+
+	it( 'should use the tile y coordinate directly for tms layers.', async () => {
+
+		const layer = {
+			tiles: [ '{z}/{x}/{y}.terrain?v={version}' ],
+			maxzoom: 1,
+			available: [
+				[ { startX: 0, endX: 0, startY: 0, endY: 0 } ],
+				[ { startX: 0, endX: 1, startY: 0, endY: 1 } ],
+			],
+		};
+		const { plugin } = await loadLayer( layer );
+		const child = plugin.createChild( 1, 0, 0, plugin.layer.available );
+		expect( child.content.uri ).toBe( '1/0/0.terrain?v=1' );
+
+	} );
+
+	it( 'should flip the tile y coordinate for slippyMap layers.', async () => {
+
+		const layer = {
+			tiles: [ '{z}/{x}/{y}.terrain?v={version}' ],
+			maxzoom: 1,
+			scheme: 'slippyMap',
+			available: [
+				[ { startX: 0, endX: 0, startY: 0, endY: 0 } ],
+				[ { startX: 0, endX: 1, startY: 0, endY: 1 } ],
+			],
+		};
+		const { plugin } = await loadLayer( layer );
+		const child = plugin.createChild( 1, 0, 0, plugin.layer.available );
+		expect( child.content.uri ).toBe( '1/0/1.terrain?v=1' );
 
 	} );
 
