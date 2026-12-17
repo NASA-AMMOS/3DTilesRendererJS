@@ -350,7 +350,11 @@ export class QuantizedMeshPlugin {
 		// metadata availability will return "null" if there are no more children but we
 		// have to always load the root tile data.
 		const isAvailable = available === null && level === 0 || isTileAvailable( available, level, x, y );
-		const url = getContentUrl( x, y, level, 1, layer );
+
+		// Internal tile coordinates use the TMS layout (y=0 at the bottom), while
+		// "slippyMap" layer.json files address tile rows from the top.
+		const urlY = layer.scheme === 'slippyMap' ? ( 2 ** level ) - 1 - y : y;
+		const url = getContentUrl( x, urlY, level, 1, layer );
 		const region = [ ...tiling.getTileBounds( x, y, level ), - INITIAL_HEIGHT_RANGE, INITIAL_HEIGHT_RANGE ];
 		const [ /* west */, south, /* east */, north, /* minHeight */, maxHeight ] = region;
 		const midLat = ( south > 0 ) !== ( north > 0 ) ? 0 : Math.min( Math.abs( south ), Math.abs( north ) );
