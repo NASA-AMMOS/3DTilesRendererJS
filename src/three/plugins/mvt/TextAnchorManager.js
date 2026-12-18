@@ -91,7 +91,9 @@ export class TextAnchorManager {
 			// all lines are expected to be of the same LoD and tile if passed in at once
 			const baseLine = newLines[ 0 ];
 
-			// For each existing anchor, match it to the closest new anchor in the relevant set
+			// For each existing anchor, match it to the closest new anchor in the relevant set. Lines
+			// without text have no label to place, so they get no anchors, keeping them out of the
+			// per frame anchor and occupancy passes.
 			const anchorSet = _anchorsById.get( id );
 			anchorSet.forEach( anchor => {
 
@@ -109,6 +111,12 @@ export class TextAnchorManager {
 				}
 
 				newLines.forEach( line => {
+
+					if ( line.text === '' ) {
+
+						return;
+
+					}
 
 					line.anchorPositions.forEach( ( anchorPosition, index ) => {
 
@@ -147,6 +155,12 @@ export class TextAnchorManager {
 
 			// Then, add any anchors that need to be created
 			newLines.forEach( line => {
+
+				if ( line.text === '' ) {
+
+					return;
+
+				}
 
 				line.anchorPositions.forEach( ( anchorPosition, index ) => {
 
