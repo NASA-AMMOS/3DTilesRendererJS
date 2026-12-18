@@ -863,12 +863,17 @@ export class TilesRenderer extends TilesRendererBase {
 		scene.matrixAutoUpdate = false;
 		scene.matrixWorldNeedsUpdate = true;
 
-		// wait for extra processing by plugins if needed
-		await this.invokeAllPlugins( plugin => {
+		// wait for extra processing by plugins if needed. A load cancelled while parsing skips it:
+		// the plugins already ran "disposeTile" for the tile, and the model is released below.
+		if ( ! abortSignal.aborted ) {
 
-			return plugin.processTileModel && plugin.processTileModel( scene, tile );
+			await this.invokeAllPlugins( plugin => {
 
-		} );
+				return plugin.processTileModel && plugin.processTileModel( scene, tile );
+
+			} );
+
+		}
 
 		// record the initial frustum-culled state and stamp the owning tile onto every object so
 		// raycast hits, click handling, and debug tooling can resolve back to the tile
