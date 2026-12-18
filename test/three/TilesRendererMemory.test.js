@@ -1,4 +1,4 @@
-import { BoxGeometry, DataTexture, Mesh, MeshBasicMaterial, Texture } from 'three';
+import { BoxGeometry, BufferGeometry, DataTexture, Mesh, MeshBasicMaterial, Texture } from 'three';
 import { estimateBytesUsed } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TilesRenderer } from '../../src/three/renderer/tiles/TilesRenderer.js';
 import { BatchedTilesPlugin } from '../../src/three/plugins/batched/BatchedTilesPlugin.js';
@@ -174,8 +174,8 @@ describe( 'TilesRenderer memory', () => {
 
 	it( 'should dispose the content of an aborted parse without releasing the tile memory.', async () => {
 
-		const content = createContent();
-		tiles.registerPlugin( { processTileModel: scene => scene.add( content.mesh ) } );
+		const processTileModel = vi.fn();
+		tiles.registerPlugin( { processTileModel } );
 
 		// memory from a newer request for the same tile
 		const tile = createTile( tiles );
@@ -185,11 +185,13 @@ describe( 'TilesRenderer memory', () => {
 		const controller = new AbortController();
 		controller.abort();
 
-		const dispose = vi.spyOn( content.dataTexture, 'dispose' );
+		const dispose = vi.spyOn( BufferGeometry.prototype, 'dispose' );
 		await parseTile( tiles, tile, controller.signal );
 
+		// the plugins already ran "disposeTile" for the cancelled load
+		expect( processTileModel ).not.toHaveBeenCalled();
 		expect( dispose ).toHaveBeenCalledOnce();
-		expect( content.bitmap.closed ).toBe( true );
+		dispose.mockRestore();
 		expect( newer.disposed ).toBe( 0 );
 		expect( tiles.resourceTracker.getBytes( tile ) ).toBe( 5 );
 		expect( tile.engineData.scene ).toBeFalsy();
