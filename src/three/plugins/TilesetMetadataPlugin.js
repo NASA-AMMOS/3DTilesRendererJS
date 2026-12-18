@@ -4,6 +4,7 @@ import {
 	initializeFromClass,
 	isMatrixType,
 	isVectorType,
+	setProperty,
 } from './gltf/metadata/utilities/ClassPropertyHelpers.js';
 
 /**
@@ -84,7 +85,7 @@ export class TilesetMetadataPlugin {
 	 * @throws If the metadata schema of the tileset has not loaded or failed to load, or if no tile is given
 	 * before the root tileset has loaded.
 	 */
-	getTilesetMetadata( tile = null, target = {} ) {
+	getTilesetMetadata( tile = null, target = Object.create( null ) ) {
 
 		tile = tile || this.tiles.root;
 
@@ -100,7 +101,7 @@ export class TilesetMetadataPlugin {
 	 * @returns {Object|null}
 	 * @throws If the metadata schema of the tileset has not loaded or failed to load.
 	 */
-	getTileMetadata( tile, target = {} ) {
+	getTileMetadata( tile, target = Object.create( null ) ) {
 
 		const tileset = getTileset( tile );
 		return this._readEntities( tileset, [ tile.metadata ], target );
@@ -117,7 +118,7 @@ export class TilesetMetadataPlugin {
 	 * @returns {Object|null}
 	 * @throws If the metadata schema of the tileset has not loaded or failed to load.
 	 */
-	getContentMetadata( tile, target = {} ) {
+	getContentMetadata( tile, target = Object.create( null ) ) {
 
 		const tileset = getTileset( tile );
 		const content = tile.content;
@@ -262,8 +263,8 @@ export class TilesetMetadataPlugin {
 
 		}
 
-		const properties = {};
-		const values = {};
+		const properties = Object.create( null );
+		const values = Object.create( null );
 		let found = false;
 		for ( const entity of entities ) {
 
@@ -273,7 +274,7 @@ export class TilesetMetadataPlugin {
 
 			}
 
-			const classProperties = classes[ entity.class ];
+			const classProperties = Object.prototype.hasOwnProperty.call( classes, entity.class ) ? classes[ entity.class ] : null;
 			if ( ! classProperties ) {
 
 				continue;
@@ -286,7 +287,7 @@ export class TilesetMetadataPlugin {
 			for ( const name in classProperties ) {
 
 				properties[ name ] = classProperties[ name ];
-				values[ name ] = entityValues[ name ];
+				values[ name ] = Object.prototype.hasOwnProperty.call( entityValues, name ) ? entityValues[ name ] : undefined;
 
 			}
 
@@ -302,7 +303,7 @@ export class TilesetMetadataPlugin {
 
 		for ( const name in properties ) {
 
-			target[ name ] = readValue( properties[ name ], values[ name ], target[ name ] );
+			setProperty( target, name, readValue( properties[ name ], values[ name ], target[ name ] ) );
 
 		}
 
@@ -335,12 +336,12 @@ function getTileset( tile ) {
 // returns the class properties of each class in the schema
 function parseSchema( schema ) {
 
-	const enums = schema.enums || {};
-	const classes = {};
+	const enums = Object.assign( Object.create( null ), schema.enums || {} );
+	const classes = Object.create( null );
 	for ( const className in schema.classes || {} ) {
 
 		const properties = schema.classes[ className ].properties || {};
-		const classProperties = {};
+		const classProperties = Object.create( null );
 		for ( const name in properties ) {
 
 			// metadata entities in JSON only store values so there are no accessor properties

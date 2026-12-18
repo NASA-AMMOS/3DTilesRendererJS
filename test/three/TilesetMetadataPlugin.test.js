@@ -452,6 +452,33 @@ describe( 'TilesetMetadataPlugin', () => {
 
 	} );
 
+	it( 'should preserve metadata properties named "__proto__" and ignore inherited class names.', async () => {
+
+		const schema = JSON.parse( '{"id":"special","classes":{"building":{"properties":{"__proto__":{"type":"SCALAR","componentType":"UINT8"},"value":{"type":"SCALAR","componentType":"UINT8"},"constructor":{"type":"SCALAR","componentType":"UINT8"}}}}}' );
+		const metadataEntity = JSON.parse( '{"class":"building","properties":{"__proto__":7,"value":3}}' );
+		const inheritedClassEntity = JSON.parse( '{"class":"toString","properties":{}}' );
+		const root = {
+			boundingVolume: { box: BOX },
+			geometricError: 0,
+			metadata: inheritedClassEntity,
+		};
+
+		const metadata = new TilesetMetadataPlugin();
+		const tiles = await loadTileset(
+			{ 'tileset.json': createTileset( { schema }, metadataEntity, root ) },
+			[ metadata ],
+		);
+
+		const result = metadata.getTilesetMetadata();
+		expect( Object.getPrototypeOf( result ) ).toBe( null );
+		expect( Object.prototype.hasOwnProperty.call( result, '__proto__' ) ).toBe( true );
+		expect( result[ '__proto__' ] ).toBe( 7 );
+		expect( result.value ).toBe( 3 );
+		expect( result.constructor ).toBe( 0 );
+		expect( metadata.getTileMetadata( tiles.root ) ).toBe( null );
+
+	} );
+
 	it( 'should only warn about tileset metadata when the plugin is not registered.', async () => {
 
 		const tiles = await loadTileset( { 'tileset.json': GRANULARITIES_TILESET }, [] );

@@ -6,6 +6,7 @@ import {
 	readDataFromBufferToType,
 	getField,
 	isNumericType,
+	setProperty,
 	typeToComponentCount,
 } from '../utilities/ClassPropertyHelpers.js';
 
@@ -79,14 +80,14 @@ export class PropertyTableAccessor extends PropertySetAccessor {
 
 	}
 
-	getData( id, target = {} ) {
+	getData( id, target = Object.create( null ) ) {
 
 		const properties = this.properties;
 		initializeFromClass( properties, target );
 
 		for ( const name in properties ) {
 
-			target[ name ] = this.getPropertyValue( name, id, target[ name ] );
+			setProperty( target, name, this.getPropertyValue( name, id, target[ name ] ) );
 
 		}
 
@@ -164,7 +165,7 @@ export class PropertyTableAccessor extends PropertySetAccessor {
 
 			throw new Error( 'PropertyTableAccessor: Requested property does not exist.' );
 
-		} else if ( ! this.definition.properties[ name ] ) {
+		} else if ( ! Object.prototype.hasOwnProperty.call( this.definition.properties, name ) ) {
 
 			return property.resolveDefault( target );
 

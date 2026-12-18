@@ -9,6 +9,7 @@ import {
 	getArrayConstructorFromComponentType,
 	readDataFromBufferToType,
 	getField,
+	setProperty,
 	typeToComponentCount,
 } from '../utilities/ClassPropertyHelpers.js';
 
@@ -62,7 +63,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 	}
 
 	// Reads the full set of property data
-	getData( faceIndex, barycoord, geometry, target = {} ) {
+	getData( faceIndex, barycoord, geometry, target = Object.create( null ) ) {
 
 		const properties = this.properties;
 		initializeFromClass( properties, target );
@@ -71,13 +72,13 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 		const results = names.map( n => target[ n ] );
 		this.getPropertyValuesAtTexel( names, faceIndex, barycoord, geometry, results );
 
-		names.forEach( ( n, i ) => target[ n ] = results[ i ] );
+		names.forEach( ( n, i ) => setProperty( target, n, results[ i ] ) );
 		return target;
 
 	}
 
 	// Reads the full set of property data asynchronously
-	async getDataAsync( faceIndex, barycoord, geometry, target = {} ) {
+	async getDataAsync( faceIndex, barycoord, geometry, target = Object.create( null ) ) {
 
 		const properties = this.properties;
 		initializeFromClass( properties, target );
@@ -86,7 +87,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 		const results = names.map( n => target[ n ] );
 		await this.getPropertyValuesAtTexelAsync( names, faceIndex, barycoord, geometry, results );
 
-		names.forEach( ( n, i ) => target[ n ] = results[ i ] );
+		names.forEach( ( n, i ) => setProperty( target, n, results[ i ] ) );
 		return target;
 
 	}
@@ -118,7 +119,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 
 			// skip any requested class schema properties that are not provided via the accessor
 			const name = names[ i ];
-			if ( ! accessorProperties[ name ] ) {
+			if ( ! Object.prototype.hasOwnProperty.call( accessorProperties, name ) ) {
 
 				continue;
 
@@ -169,7 +170,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 
 					throw new Error( 'PropertyTextureAccessor: Requested property does not exist.' );
 
-				} else if ( ! accessorProperties[ name ] ) {
+				} else if ( ! Object.prototype.hasOwnProperty.call( accessorProperties, name ) ) {
 
 					target[ i ] = property.resolveDefault( target[ i ] );
 					continue;

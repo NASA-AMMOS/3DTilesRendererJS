@@ -1,4 +1,4 @@
-import { initializeFromClass, isMatrixType, isVectorType, typeToComponentCount } from '../utilities/ClassPropertyHelpers.js';
+import { initializeFromClass, isMatrixType, isVectorType, setProperty, typeToComponentCount } from '../utilities/ClassPropertyHelpers.js';
 import { ClassProperty } from './ClassProperty.js';
 import { PropertySetAccessor } from './PropertySetAccessor.js';
 
@@ -41,14 +41,14 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 	}
 
-	getData( id, geometry, target = {} ) {
+	getData( id, geometry, target = Object.create( null ) ) {
 
 		const properties = this.properties;
 		initializeFromClass( properties, target );
 
 		for ( const name in properties ) {
 
-			target[ name ] = this.getPropertyValue( name, id, geometry, target[ name ] );
+			setProperty( target, name, this.getPropertyValue( name, id, geometry, target[ name ] ) );
 
 		}
 
@@ -64,7 +64,7 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 			throw new Error( 'PropertyAttributeAccessor: Requested class property does not exist.' );
 
-		} else if ( ! this.definition.properties[ name ] ) {
+		} else if ( ! Object.prototype.hasOwnProperty.call( this.definition.properties, name ) ) {
 
 			return property.resolveDefault( target );
 

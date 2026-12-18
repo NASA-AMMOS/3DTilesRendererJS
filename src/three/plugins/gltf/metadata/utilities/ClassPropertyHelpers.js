@@ -14,6 +14,26 @@ export function getField( object, key, def ) {
 
 }
 
+// assigns a property without invoking the Object.prototype.__proto__ setter
+export function setProperty( target, key, value ) {
+
+	if ( key === '__proto__' ) {
+
+		Object.defineProperty( target, key, {
+			value,
+			writable: true,
+			enumerable: true,
+			configurable: true,
+		} );
+
+	} else {
+
+		target[ key ] = value;
+
+	}
+
+}
+
 // returns the element at the given index if the value is an array, such as a per component offset
 function getElement( value, index ) {
 
@@ -472,7 +492,7 @@ export function initializeFromClass( properties, target ) {
 	for ( const key in properties ) {
 
 		const prop = properties[ key ];
-		target[ key ] = initializeFromProperty( prop, target[ key ] );
+		setProperty( target, key, initializeFromProperty( prop, target[ key ] ) );
 
 	}
 
