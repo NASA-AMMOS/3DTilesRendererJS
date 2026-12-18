@@ -9,6 +9,8 @@
  * @property {number} [height=10] Height in meters a building is extruded to.
  * @property {number} [minHeight=0] Height in meters a building is extruded from.
  * @property {string} [baseFill] CSS color of a building's walls at the ground, which fade to `fill` at the top. Defaults to white.
+ * @property {number} [lineWidth] Ground width in meters a line annotation is drawn at, as a ribbon draped on the tiles. Lines without one are not drawn.
+ * @property {number} [maxDistance=Infinity] Distance in meters from the camera past which a line annotation is not drawn. It fades out over the last 20% of it.
  */
 
 
