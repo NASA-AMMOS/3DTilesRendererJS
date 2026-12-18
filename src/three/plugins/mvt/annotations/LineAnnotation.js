@@ -52,6 +52,9 @@ export class LineAnnotation extends OccupancyAnnotation {
 		// per-sample settled positions in tiles.group local space, filled during settling
 		this.positions = [];
 
+		// incremented each time settling rewrites "positions"
+		this.positionsVersion = 0;
+
 		// anchors placed along the path, each { i0, i1, alpha, lat, lon, ref }
 		this.anchorPositions = [];
 

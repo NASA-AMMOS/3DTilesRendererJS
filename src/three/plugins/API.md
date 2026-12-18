@@ -1282,7 +1282,8 @@ getStyle(
 ```
 
 The style of a building, which is generated from each polygon feature that `filterAnnotation`
-includes.
+includes, or of a line feature. A line is drawn as a ribbon draped on the tiles when its style
+sets a `lineWidth`, using `stroke` as its color.
 
 
 
@@ -2836,6 +2837,22 @@ baseFill?: string
 ```
 
 CSS color of a building's walls at the ground, which fade to `fill` at the top. Defaults to white.
+
+### .lineWidth
+
+```js
+lineWidth?: number
+```
+
+Ground width in meters a line annotation is drawn at, as a ribbon draped on the tiles. Lines without one are not drawn.
+
+### .maxDistance
+
+```js
+maxDistance = Infinity: number
+```
+
+Distance in meters from the camera past which a line annotation is not drawn. It fades out over the last 20% of it.
 
 ## WMTSTileMatrix
 

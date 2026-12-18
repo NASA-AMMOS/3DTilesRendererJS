@@ -12,6 +12,7 @@ import { forEachTileInBounds, getMeshesCartographicRange } from '../images/overl
 import { parsePointFeature } from './annotations/PointAnnotation.js';
 import { PolygonAnnotation, parsePolygonFeature } from './annotations/PolygonAnnotation.js';
 import { MVTBuildings } from './MVTBuildings.js';
+import { MVTLines } from './MVTLines.js';
 import { HierarchyOverlay } from './debug/HierarchyOverlay.js';
 import { PointAnnotationManager } from './annotations/PointAnnotationManager.js';
 import { TextAnchorAnnotation } from './annotations/TextAnchorAnnotation.js';
@@ -189,7 +190,8 @@ export class MVTAnnotationsDriver {
 
 	/**
 	 * The style of a building, which is generated from each polygon feature that `filterAnnotation`
-	 * includes.
+	 * includes, or of a line feature. A line is drawn as a ribbon draped on the tiles when its style
+	 * sets a `lineWidth`, using `stroke` as its color.
 	 * @param {string} layer - The MVT layer name the feature belongs to.
 	 * @param {Object} properties - The feature's property map.
 	 * @returns {VectorTileStyle|null} The style to apply, or null to use the defaults.
@@ -543,6 +545,11 @@ export class MVTAnnotationsPlugin {
 		// extruded buildings generated from the polygon features, styled by the driver
 		this.buildings = new MVTBuildings();
 
+		// ribbons draped on the tiles for the line features the driver styles with a "lineWidth"
+		this.lines = new MVTLines( {
+			getStyle: line => this.driver.getStyle( line.layer, line.properties ),
+		} );
+
 		// debug overlays
 		this.debug = {
 			occupancy: new OccupancyGridOverlay( this.occupancy ),
@@ -570,6 +577,9 @@ export class MVTAnnotationsPlugin {
 		// the other annotations
 		tiles.group.add( this.buildings.group );
 		this.buildings.group.updateMatrixWorld();
+
+		tiles.group.add( this.lines.group );
+		this.lines.group.updateMatrixWorld();
 
 		const {
 			overlay,
@@ -682,6 +692,7 @@ export class MVTAnnotationsPlugin {
 				}
 
 				this.buildings.needsUpdate = true;
+				this.lines.updateStyles();
 				settlingManager.needsUpdate = true;
 				occupancy.needsUpdate = true;
 
@@ -773,7 +784,16 @@ export class MVTAnnotationsPlugin {
 
 			}
 
-			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 || this.buildings.isFading ) {
+			// the lines are drawn from the settled positions, so they're updated after settling
+			if ( camera !== null ) {
+
+				this.lines.update( camera, tiles.surface );
+
+			}
+
+			if ( occupancy.added.size > 0 || occupancy.removed.size > 0 || this.buildings.isFading || this.lines.changed ) {
+
+				this.lines.changed = false;
 
 				tiles.dispatchEvent( { type: 'needs-render' } );
 
@@ -785,7 +805,13 @@ export class MVTAnnotationsPlugin {
 
 			// if there's more work required the fire that we need to run during a subsequent frame and
 			// try to run during an idle callback, queueing at most one at a time.
-			if ( occupancy.hasPendingWork || settlingManager.hasPendingWork || parseTileQueue.hasPendingWork || this.buildings.isFading ) {
+			if (
+				occupancy.hasPendingWork ||
+				settlingManager.hasPendingWork ||
+				parseTileQueue.hasPendingWork ||
+				this.buildings.isFading ||
+				this.lines.hasPendingWork
+			) {
 
 				tiles.dispatchEvent( { type: 'needs-update' } );
 				if ( this.useIdleCallback && this._idleCallbackHandle === - 1 ) {
@@ -835,7 +861,7 @@ export class MVTAnnotationsPlugin {
 
 		};
 
-		// buildings are only displayed for exclusive tiles so the levels of detail never overlap
+		// buildings and lines are only displayed for exclusive tiles so the levels of detail never overlap
 		this._onVectorTileExclusiveToggle = ( { x, y, level, exclusive } ) => {
 
 			tiles.dispatchEvent( { type: 'needs-update' } );
@@ -847,6 +873,10 @@ export class MVTAnnotationsPlugin {
 
 					ann.displayed = exclusive;
 					this.buildings.updateVisibility( ann );
+
+				} else if ( ann instanceof LineAnnotation ) {
+
+					this.lines.setDisplayed( ann, exclusive );
 
 				}
 
@@ -962,6 +992,9 @@ export class MVTAnnotationsPlugin {
 
 		this.buildings.group.removeFromParent();
 		this.buildings.dispose();
+
+		this.lines.group.removeFromParent();
+		this.lines.dispose();
 
 		hierarchy.removeEventListener( 'toggle', this._onVectorTileToggle );
 		hierarchy.removeEventListener( 'toggle-exclusive', this._onVectorTileExclusiveToggle );
@@ -1196,6 +1229,7 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.addLines( lines );
+		this.lines.add( lines );
 		vectorTileInfo.set( key, { annotations } );
 
 	}
@@ -1228,6 +1262,7 @@ export class MVTAnnotationsPlugin {
 		}
 
 		anchorManager.deleteLines( lines );
+		this.lines.delete( lines );
 
 	}
 

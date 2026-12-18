@@ -77,6 +77,15 @@ const KIND_TO_ICON = {
 
 };
 
+// Ribbon styles for the protomaps "roads" layer by feature kind, with ground widths in meters
+const ROAD_STYLES = {
+	highway: { stroke: '#ffd27f', lineWidth: 14, maxDistance: 20000 },
+	major_road: { stroke: '#ffffff', lineWidth: 10, maxDistance: 8000 },
+	medium_road: { stroke: '#ffffff', lineWidth: 8, maxDistance: 4000 },
+	minor_road: { stroke: '#ffffff', lineWidth: 6, maxDistance: 2000 },
+	path: { stroke: '#f2ead3', lineWidth: 2, maxDistance: 800 },
+};
+
 // Supplies the plugin's annotation callbacks and owns its render objects ( added to the driver's
 // group, which the plugin mounts under the tile group ): point annotations -> `annotationPoints`,
 // text anchors -> `characterPoints`. Maki icons are drawn into the atlas from a CDN.
@@ -160,6 +169,12 @@ export class ExampleAnnotationsDriver extends MVTAnnotationsDriver {
 	}
 
 	getStyle( layer, properties ) {
+
+		if ( layer === 'roads' ) {
+
+			return ROAD_STYLES[ properties.kind ] ?? null;
+
+		}
 
 		return { height: properties.height, minHeight: properties.min_height };
 
