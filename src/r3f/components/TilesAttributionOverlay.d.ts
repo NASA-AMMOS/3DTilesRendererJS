@@ -8,6 +8,7 @@ type Attribution = {
 
 interface TilesAttributionOverlayProps extends CanvasDOMOverlayProps {
     style?: CSSProperties;
+    collapsible?: boolean;
     generateAttributions?: ( ( attributions: Attribution[], classId: string ) => ReactNode ) | null;
 }
 
