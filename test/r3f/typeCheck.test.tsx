@@ -1,4 +1,4 @@
-import { EnvironmentControls } from '3d-tiles-renderer/r3f';
+import { EnvironmentControls, TilesAttributionOverlay } from '3d-tiles-renderer/r3f';
 import React from 'react';
 import { test, expect } from 'vitest';
 
@@ -16,5 +16,15 @@ test( 'EnvironmentControls types should compile correctly', () => {
 	// @ts-expect-error - foo is not a valid prop for EnvironmentControls
 	const element3 = <EnvironmentControls foo={ 'bar' } />;
 	expect( element3 ).toBeDefined();
+
+} );
+
+test( 'TilesAttributionOverlay accepts an optional boolean collapsible prop', () => {
+
+	expect( <TilesAttributionOverlay /> ).toBeDefined();
+	expect( <TilesAttributionOverlay collapsible /> ).toBeDefined();
+
+	// @ts-expect-error - collapsible must be a boolean
+	expect( <TilesAttributionOverlay collapsible="true" /> ).toBeDefined();
 
 } );
