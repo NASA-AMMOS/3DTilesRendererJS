@@ -21,6 +21,14 @@ export class LoaderBase {
 		 */
 		this.workingPath = '';
 
+		/**
+		 * Optional manager notified with `itemStart`, `itemEnd`, and `itemError` when loading a
+		 * URL, such as a three.js `LoadingManager`.
+		 * @type {Object|null}
+		 * @default null
+		 */
+		this.manager = null;
+
 	}
 
 	/**
@@ -29,6 +37,13 @@ export class LoaderBase {
 	 * @returns {Promise<any>}
 	 */
 	loadAsync( url ) {
+
+		const { manager } = this;
+		if ( manager ) {
+
+			manager.itemStart( url );
+
+		}
 
 		return fetch( url, this.fetchOptions )
 			.then( res => {
@@ -51,6 +66,26 @@ export class LoaderBase {
 				}
 
 				return this.parse( buffer );
+
+			} )
+			.catch( err => {
+
+				if ( manager ) {
+
+					manager.itemError( url );
+
+				}
+
+				throw err;
+
+			} )
+			.finally( () => {
+
+				if ( manager ) {
+
+					manager.itemEnd( url );
+
+				}
 
 			} );
 

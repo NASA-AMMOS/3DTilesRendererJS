@@ -1,7 +1,7 @@
 /** @import { LoadingManager } from 'three' */
 import { WGS84_RADIUS, LoaderBase } from '3d-tiles-renderer/core';
 import { ProjectionScheme } from '../images/utils/ProjectionScheme.js';
-import { MathUtils } from 'three';
+import { DefaultLoadingManager, MathUtils } from 'three';
 
 // TODO: return values in a shape that more easily maps to the WMTSImageSource arguments.
 
@@ -86,6 +86,13 @@ function tupleToRadians( tuple ) {
  * @param {LoadingManager} [manager]
  */
 export class WMTSCapabilitiesLoader extends LoaderBase {
+
+	constructor( manager = DefaultLoadingManager ) {
+
+		super();
+		this.manager = manager;
+
+	}
 
 	parse( buffer ) {
 
