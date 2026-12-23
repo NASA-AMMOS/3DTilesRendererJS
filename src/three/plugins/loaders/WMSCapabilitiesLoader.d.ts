@@ -1,4 +1,5 @@
 import { LoaderBase } from '3d-tiles-renderer/core';
+import { LoadingManager } from 'three';
 
 export interface WMSService {
     name: string;
@@ -59,4 +60,8 @@ export interface WMSCapabilitiesResult {
 }
 
 export class WMSCapabilitiesLoader<Result = WMSCapabilitiesResult, ParseResult = Result>
-	extends LoaderBase<Result, ParseResult> {}
+	extends LoaderBase<Result, ParseResult> {
+
+	constructor( manager?: LoadingManager );
+
+}
