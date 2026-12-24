@@ -277,9 +277,9 @@ function parseService( el ) {
 		abstract: el.querySelector( 'Abstract' )?.textContent || '',
 		keywords: Array.from( el.querySelectorAll( 'Keyword' ) ).map( k => k.textContent ),
 
-		maxWidth: parseFloat( el.querySelector( 'MaxWidth' ) ) || null,
-		maxHeight: parseFloat( el.querySelector( 'MaxHeight' ) ) || null,
-		layerLimit: parseFloat( el.querySelector( 'LayerLimit' ) ) || null,
+		maxWidth: parseFloat( el.querySelector( 'MaxWidth' )?.textContent ) || null,
+		maxHeight: parseFloat( el.querySelector( 'MaxHeight' )?.textContent ) || null,
+		layerLimit: parseFloat( el.querySelector( 'LayerLimit' )?.textContent ) || null,
 	};
 
 }
