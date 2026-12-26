@@ -157,7 +157,13 @@ export class WMSImageSource extends TiledImageSource {
 
 		}
 
-		return new URL( '?' + params.toString(), this.url ).toString();
+		// Keep the parameters that are part of the service url, such as "map" for MapServer or an access
+		// token, other than those set above. WMS parameter names are case insensitive.
+		const url = new URL( this.url );
+		const serviceParams = [ ...url.searchParams ].filter( ( [ key ] ) => ! params.has( key.toUpperCase() ) );
+		url.search = new URLSearchParams( [ ...serviceParams, ...params ] ).toString();
+
+		return url.toString();
 
 	}
 
