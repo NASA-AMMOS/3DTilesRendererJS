@@ -312,6 +312,12 @@ export class MVTImageSource extends RegionImageSource {
 
 			const layer = vectorTile.layers[ layerName ];
 
+			// Normalize each layer to the fixed canvas frame extent without changing its
+			// transform or clip, since layers within a tile can have different extents.
+			const scale = _canvasRenderer.tileExtent / layer.extent;
+			_canvasRenderer.getX = p => p.x * scale;
+			_canvasRenderer.getY = p => p.y * scale;
+
 			for ( let i = 0; i < layer.length; i ++ ) {
 
 				const feature = layer.feature( i );
