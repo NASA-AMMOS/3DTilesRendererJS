@@ -112,6 +112,34 @@ describe( 'TilingScheme', () => {
 
 	} );
 
+	it( 'should return the tile that covers a point when flipped images have a partial last row.', () => {
+
+		// 600 / 256 is 2.34 rows, so the last row only covers the 88 pixels at the bottom of the image
+		const scheme = new TilingScheme();
+		scheme.flipY = true;
+		scheme.setLevel( 0, {
+			tileCountX: 4,
+			tileCountY: 3,
+			pixelWidth: 1000,
+			pixelHeight: 600,
+		} );
+
+		for ( let x = 0; x < 4; x ++ ) {
+
+			for ( let y = 0; y < 3; y ++ ) {
+
+				const [ minX, minY, maxX, maxY ] = scheme.getTileBounds( x, y, 0 );
+				expect( scheme.getTileAtPoint( ( minX + maxX ) / 2, ( minY + maxY ) / 2, 0 ) ).toEqual( [ x, y ] );
+
+			}
+
+		}
+
+		// 360 to 480 pixels from the top, which is inside the second row
+		expect( scheme.getTilesInRange( 0, 0.2, 1, 0.4, 0 ) ).toEqual( [ 0, 1, 3, 1 ] );
+
+	} );
+
 	it( 'should correctly report tile indices relative to level tile bounds.', () => {
 
 		const scheme = new TilingScheme();
