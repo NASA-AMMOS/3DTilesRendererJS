@@ -9,9 +9,12 @@ export class ImageOverlayPlugin {
 		renderer: WebGLRenderer,
 		resolution?: number,
 		enableTileSplitting?: boolean,
+		loadOnVisible?: boolean,
 		alphaMask?: boolean,			// false = fade to the layer below, true = use only alpha to fade all layers underneath
 		alphaInvert?: boolean, 			// false = cut inside (keep outside); true = cut outside (keep inside)
 	} );
+
+	readonly overlayLoadProgress: { total: number; loaded: number; noCoverage: number; pending: number; failed: number; fallback: number; percent: number } | null;
 
 	addOverlay( overlay: ImageOverlay, order?: number ): void;
 	setOverlayOrder( overlay: ImageOverlay, order?: number ): void;
