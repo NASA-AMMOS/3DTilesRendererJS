@@ -103,4 +103,22 @@ describe( 'PNTSLoader', () => {
 
 	} );
 
+	it( 'should convert "CONSTANT_RGBA" to a material color and opacity in the 0 to 1 range', async () => {
+
+		const buffer = createPntsBuffer( {
+			POINTS_LENGTH,
+			POSITION: { byteOffset: 0 },
+			CONSTANT_RGBA: [ 255, 51, 0, 102 ],
+		}, POSITIONS.buffer );
+		const { scene } = await new PNTSLoader().parse( buffer );
+		const { color, opacity, transparent } = scene.material;
+
+		expect( color.r ).toBeCloseTo( 1 );
+		expect( color.g ).toBeCloseTo( 0.2 );
+		expect( color.b ).toBeCloseTo( 0 );
+		expect( opacity ).toBeCloseTo( 0.4 );
+		expect( transparent ).toBe( true );
+
+	} );
+
 } );

@@ -8,7 +8,6 @@ import {
 	BufferAttribute,
 	DefaultLoadingManager,
 	Vector3,
-	Color,
 } from 'three';
 import { rgb565torgb } from './rgb565torgb.js';
 import { decodeOctNormal } from './decodeOctNormal.js';
@@ -194,8 +193,7 @@ export class PNTSLoader extends PNTSLoaderBase {
 
 				} else if ( CONSTANT_RGBA !== null ) {
 
-					const color = new Color( CONSTANT_RGBA[ 0 ], CONSTANT_RGBA[ 1 ], CONSTANT_RGBA[ 2 ] );
-					material.color = color;
+					material.color.fromArray( CONSTANT_RGBA ).multiplyScalar( 1 / 255 );
 					const opacity = CONSTANT_RGBA[ 3 ] / 255;
 					if ( opacity < 1 ) {
 
