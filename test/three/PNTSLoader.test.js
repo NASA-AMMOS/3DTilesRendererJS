@@ -121,4 +121,46 @@ describe( 'PNTSLoader', () => {
 
 	} );
 
+	it( 'should read "CONSTANT_RGBA" from the binary body', async () => {
+
+		const body = new Uint8Array( POSITIONS.byteLength + 4 );
+		body.set( new Uint8Array( POSITIONS.buffer ), 0 );
+		body.set( [ 255, 51, 0, 102 ], POSITIONS.byteLength );
+
+		const buffer = createPntsBuffer( {
+			POINTS_LENGTH,
+			POSITION: { byteOffset: 0 },
+			CONSTANT_RGBA: { byteOffset: POSITIONS.byteLength },
+		}, body );
+		const { scene } = await new PNTSLoader().parse( buffer );
+		const { color, opacity } = scene.material;
+
+		expect( color.r ).toBeCloseTo( 1 );
+		expect( color.g ).toBeCloseTo( 0.2 );
+		expect( color.b ).toBeCloseTo( 0 );
+		expect( opacity ).toBeCloseTo( 0.4 );
+
+	} );
+
+	it( 'should read the quantized volume scale and offset from the binary body', async () => {
+
+		const volume = new Float32Array( [ 2, 4, 6, 10, 20, 30 ] );
+		const quantized = new Uint16Array( [ 0, 0, 0, 65535, 65535, 65535 ] );
+		const body = new Uint8Array( volume.byteLength + quantized.byteLength );
+		body.set( new Uint8Array( quantized.buffer ), 0 );
+		body.set( new Uint8Array( volume.buffer ), quantized.byteLength );
+
+		const buffer = createPntsBuffer( {
+			POINTS_LENGTH,
+			POSITION_QUANTIZED: { byteOffset: 0 },
+			QUANTIZED_VOLUME_SCALE: { byteOffset: quantized.byteLength },
+			QUANTIZED_VOLUME_OFFSET: { byteOffset: quantized.byteLength + 12 },
+		}, body );
+		const { scene } = await new PNTSLoader().parse( buffer );
+
+		expect( Array.from( scene.geometry.attributes.position.array ) ).toEqual( [ 0, 0, 0, 2, 4, 6 ] );
+		expect( scene.position.toArray() ).toEqual( [ 10, 20, 30 ] );
+
+	} );
+
 } );
