@@ -133,6 +133,7 @@ export class I3DMLoader extends I3DMLoaderBase {
 						const SCALE = featureTable.getData( 'SCALE', INSTANCES_LENGTH, 'FLOAT', 'SCALAR' );
 						const RTC_CENTER = featureTable.getData( 'RTC_CENTER', 1, 'FLOAT', 'VEC3' );
 						const EAST_NORTH_UP = featureTable.getData( 'EAST_NORTH_UP' );
+						const hasOrientation = Boolean( NORMAL_UP && NORMAL_RIGHT || NORMAL_UP_OCT32P && NORMAL_RIGHT_OCT32P );
 
 						// use quantized position if position is missing
 						if ( ! POSITION && POSITION_QUANTIZED ) {
@@ -286,8 +287,9 @@ export class I3DMLoader extends I3DMLoaderBase {
 								const instance = instances[ j ];
 								tempLocalQuat.copy( tempQuat );
 
-								// Handle east-north-up frame generation
-								if ( EAST_NORTH_UP ) {
+								// Handle east-north-up frame generation, which only applies to instances without
+								// their own orientation.
+								if ( EAST_NORTH_UP && ! hasOrientation ) {
 
 									instance.updateMatrixWorld();
 
