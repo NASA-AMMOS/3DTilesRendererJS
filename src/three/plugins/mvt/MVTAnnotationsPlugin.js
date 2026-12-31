@@ -667,11 +667,22 @@ export class MVTAnnotationsPlugin {
 
 				}
 
+				let textPresenceChanged = false;
 				for ( const line of anchorManager.lines ) {
 
+					const text = driver.getText( line.properties );
+					textPresenceChanged = textPresenceChanged || ( text === '' ) !== ( line.text === '' );
+
 					line.enabled = driver.isAnnotationEnabled( line.layer, line.properties, 2 );
-					line.text = driver.getText( line.properties );
+					line.text = text;
 					line.updateCharacterWidthCache( _measureChar );
+
+				}
+
+				// lines without text have no anchors, so add the displayed lines again when that changes
+				if ( textPresenceChanged ) {
+
+					this._readdDisplayedLines();
 
 				}
 
@@ -1197,6 +1208,23 @@ export class MVTAnnotationsPlugin {
 
 		anchorManager.addLines( lines );
 		vectorTileInfo.set( key, { annotations } );
+
+	}
+
+	// re-register the lines of every displayed vector tile with the anchor manager, one tile at a
+	// time as "addLines" expects
+	_readdDisplayedLines() {
+
+		const { vectorTileInfo, anchorManager } = this;
+		const tileLines = [];
+		vectorTileInfo.forEach( ( { annotations } ) => {
+
+			tileLines.push( annotations.filter( ann => ann instanceof LineAnnotation ) );
+
+		} );
+
+		tileLines.forEach( lines => anchorManager.deleteLines( lines ) );
+		tileLines.forEach( lines => anchorManager.addLines( lines ) );
 
 	}
 
