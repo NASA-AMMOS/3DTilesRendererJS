@@ -1,7 +1,7 @@
 /** @import { LoadingManager } from 'three' */
 import { LoaderBase, WGS84_RADIUS } from '3d-tiles-renderer/core';
 import { ProjectionScheme } from '../images/utils/ProjectionScheme';
-import { MathUtils } from 'three';
+import { DefaultLoadingManager, MathUtils } from 'three';
 
 // TODO: return values in a shape that more easily maps to the WMSImageSource arguments.
 
@@ -376,6 +376,13 @@ function collectLayers( layers, target = [] ) {
  * @param {LoadingManager} [manager]
  */
 export class WMSCapabilitiesLoader extends LoaderBase {
+
+	constructor( manager = DefaultLoadingManager ) {
+
+		super();
+		this.manager = manager;
+
+	}
 
 	parse( buffer ) {
 

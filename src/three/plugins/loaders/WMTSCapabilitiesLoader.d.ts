@@ -1,4 +1,5 @@
 import { LoaderBase } from '3d-tiles-renderer/core';
+import { LoadingManager } from 'three';
 
 interface WMTSBoundingBox {
 	crs: string,
@@ -50,5 +51,7 @@ export interface WMTSCapabilitiesResult {
 
 export class WMTSCapabilitiesLoader<Result = WMTSCapabilitiesResult, ParseResult = Result>
 	extends LoaderBase<Result, ParseResult> {
+
+	constructor( manager?: LoadingManager );
 
 }
