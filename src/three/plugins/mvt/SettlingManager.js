@@ -478,6 +478,7 @@ export class SettlingManager {
 			// draped positions changed — force the screen transform to recompute even if the
 			// camera is static, so the anchor can place without waiting for camera motion
 			item.needsUpdate = true;
+			item.positionsVersion ++;
 
 		} else if ( item instanceof PolygonAnnotation ) {
 

@@ -19,6 +19,10 @@ export interface VectorTileStyle {
 	minHeight?: number;
 	baseFill?: string;
 
+	// line annotations only
+	lineWidth?: number;
+	maxDistance?: number;
+
 }
 
 export class MVTAnnotationsDriver {

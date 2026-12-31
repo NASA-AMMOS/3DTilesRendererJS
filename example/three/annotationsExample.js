@@ -45,6 +45,7 @@ const params = {
 	displayIcons: true,
 	displayPaths: true,
 	displayBuildings: true,
+	displayRoads: true,
 	horizonCutoff: 0.1,
 	errorFalloff: 0,
 	terrainRGB: false,
@@ -165,6 +166,7 @@ function initTiles() {
 	// debug displays
 	const annotationsPlugin = tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' );
 	annotationsPlugin.buildings.group.visible = params.displayBuildings;
+	annotationsPlugin.lines.group.visible = params.displayRoads;
 	annotationsPlugin.debug.occupancy.enabled = params.occupancyGrid;
 	annotationsPlugin.debug.hierarchy.enabled = params.tileHierarchy;
 	applyPathVisualization();
@@ -257,6 +259,11 @@ function init() {
 	annotationsFolder.add( params, 'displayBuildings' ).onChange( v => {
 
 		tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).buildings.group.visible = v;
+
+	} );
+	annotationsFolder.add( params, 'displayRoads' ).onChange( v => {
+
+		tiles.getPluginByName( 'MVT_ANNOTATIONS_PLUGIN' ).lines.group.visible = v;
 
 	} );
 	annotationsFolder.add( params, 'horizonCutoff', 0, 0.75, 0.01 ).onChange( v => {
