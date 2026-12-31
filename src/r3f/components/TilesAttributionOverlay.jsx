@@ -14,13 +14,15 @@ function randomID() {
  * Remaining props are passed to the underlying CanvasDOMOverlay element.
  * @component
  * @param {Object} props
+ * @param {boolean} [props.collapsible=false] - Allow users to collapse the initially visible credits.
+ * Only enable this when the data provider permits hiding attributions.
  * @param {Function} [props.generateAttributions] - Custom function to generate attribution elements.
  * Receives the attributions array and the overlay element's unique id. Defaults to built-in rendering.
  * @param {Object} [props.style] - Style overrides applied to the overlay container.
  * @param {ReactNode} [props.children] - Additional content rendered above the attributions.
  */
 // Overlay for displaying tile data set attributions
-export function TilesAttributionOverlay( { children, style, generateAttributions, ...rest } ) {
+export function TilesAttributionOverlay( { children, style, collapsible = false, generateAttributions, ...rest } ) {
 
 	const tiles = useContext( TilesRendererContext );
 	const [ attributions, setAttributions ] = useState( [] );
@@ -116,6 +118,18 @@ export function TilesAttributionOverlay( { children, style, generateAttributions
 				<style>{ styles }</style>
 				{ elements }
 			</>
+		);
+
+	}
+
+	if ( collapsible && attributions.length > 0 && output ) {
+
+		// Only the disclosure control should intercept pointer events over the canvas.
+		output = (
+			<details open>
+				<summary style={ { pointerEvents: 'auto', cursor: 'pointer' } }>Attributions</summary>
+				{ output }
+			</details>
 		);
 
 	}
