@@ -948,11 +948,41 @@ constructor(
 		// Resolution of each generated tile texture in pixels.
 		resolution = 256: number,
 
+		// Defer overlay textures until a tile is visible; base geometry may display before imagery.
+		loadOnVisible = false: boolean,
+
 		// Allow tiles to be split to match image tile boundaries.
 		enableTileSplitting = true: boolean,
 	}
 )
 ```
+
+### .overlayLoadProgress
+
+```js
+overlayLoadProgress: {
+	total: number,
+	loaded: number,
+	noCoverage: number,
+	pending: number,
+	failed: number,
+	fallback: number,
+	percent: number,
+} | null
+```
+
+A snapshot of exact imagery readiness for currently visible, processed tile/overlay pairs
+when `loadOnVisible` is enabled. Returns null in the default eager mode.
+`loaded` counts exact textures, `noCoverage` counts settled pairs with no imagery,
+`pending` counts unfinished pairs, and `failed` counts unresolved failures.
+`fallback` is a separate count of pairs temporarily displaying borrowed parent imagery.
+`percent` is 0–100: 100 × (loaded + noCoverage) / total; an empty set is 100.
+This is not the renderer's geometry-only `loadProgress`, which is unchanged.
+
+Parent fallback is best-effort: it requires cached compatible ancestor imagery covering
+the entire child's projected range. Alpha masks, ambiguous cartographic wraparound
+ranges, and custom asynchronous lock implementations do not use this fallback.
+Exact child imagery still loads when no safe fallback is available.
 
 ### .addOverlay
 
