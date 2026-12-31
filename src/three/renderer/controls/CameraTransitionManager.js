@@ -358,8 +358,8 @@ export class CameraTransitionManager extends EventDispatcher {
 
 		_orthographicCamera.copy( orthographicCamera );
 		_orthographicCamera.position.addScaledVector( _forward, orthographicCamera.near );
-		orthographicCamera.far -= orthographicCamera.near;
-		orthographicCamera.near = 0;
+		_orthographicCamera.far -= _orthographicCamera.near;
+		_orthographicCamera.near = 0;
 
 		// compute the projection height based on the perspective camera
 		_forward.set( 0, 0, - 1 ).transformDirection( perspectiveCamera.matrixWorld ).normalize();
