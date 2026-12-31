@@ -8,7 +8,6 @@ import {
 	BufferAttribute,
 	DefaultLoadingManager,
 	Vector3,
-	Color,
 } from 'three';
 import { rgb565torgb } from './rgb565torgb.js';
 import { decodeOctNormal } from './decodeOctNormal.js';
@@ -103,10 +102,10 @@ export class PNTSLoader extends PNTSLoaderBase {
 				const RGB = featureTable.getData( 'RGB', POINTS_LENGTH, 'UNSIGNED_BYTE', 'VEC3' );
 				const RGBA = featureTable.getData( 'RGBA', POINTS_LENGTH, 'UNSIGNED_BYTE', 'VEC4' );
 				const RGB565 = featureTable.getData( 'RGB565', POINTS_LENGTH, 'UNSIGNED_SHORT', 'SCALAR' );
-				const CONSTANT_RGBA = featureTable.getData( 'CONSTANT_RGBA', POINTS_LENGTH, 'UNSIGNED_BYTE', 'VEC4' );
+				const CONSTANT_RGBA = featureTable.getData( 'CONSTANT_RGBA', 1, 'UNSIGNED_BYTE', 'VEC4' );
 				const POSITION_QUANTIZED = featureTable.getData( 'POSITION_QUANTIZED', POINTS_LENGTH, 'UNSIGNED_SHORT', 'VEC3' );
-				const QUANTIZED_VOLUME_SCALE = featureTable.getData( 'QUANTIZED_VOLUME_SCALE', POINTS_LENGTH, 'FLOAT', 'VEC3' );
-				const QUANTIZED_VOLUME_OFFSET = featureTable.getData( 'QUANTIZED_VOLUME_OFFSET', POINTS_LENGTH, 'FLOAT', 'VEC3' );
+				const QUANTIZED_VOLUME_SCALE = featureTable.getData( 'QUANTIZED_VOLUME_SCALE', 1, 'FLOAT', 'VEC3' );
+				const QUANTIZED_VOLUME_OFFSET = featureTable.getData( 'QUANTIZED_VOLUME_OFFSET', 1, 'FLOAT', 'VEC3' );
 
 				geometry = new BufferGeometry();
 
@@ -194,8 +193,7 @@ export class PNTSLoader extends PNTSLoaderBase {
 
 				} else if ( CONSTANT_RGBA !== null ) {
 
-					const color = new Color( CONSTANT_RGBA[ 0 ], CONSTANT_RGBA[ 1 ], CONSTANT_RGBA[ 2 ] );
-					material.color = color;
+					material.color.fromArray( CONSTANT_RGBA ).multiplyScalar( 1 / 255 );
 					const opacity = CONSTANT_RGBA[ 3 ] / 255;
 					if ( opacity < 1 ) {
 
