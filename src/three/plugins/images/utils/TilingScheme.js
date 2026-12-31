@@ -206,11 +206,17 @@ export class TilingScheme {
 		}
 
 		const tx = Math.floor( bx / xStride );
-		let ty = Math.floor( by / yStride );
-
+		let ty;
 		if ( flipY ) {
 
-			ty = tileCountY - 1 - ty;
+			// The rows are laid out from the top of the image, so if the height is not a multiple of the
+			// tile height then the unused part of the last row is below the bottom edge.
+			const unusedRows = tileCountY - pixelHeight / tilePixelHeight;
+			ty = tileCountY - 1 - Math.floor( by / yStride + unusedRows );
+
+		} else {
+
+			ty = Math.floor( by / yStride );
 
 		}
 
