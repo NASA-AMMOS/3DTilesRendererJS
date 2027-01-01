@@ -214,6 +214,40 @@ describe( 'TilesetMetadataPlugin', () => {
 
 	} );
 
+	it( 'should read properties named "__proto__" and ignore inherited class and property names.', async () => {
+
+		const metadata = new TilesetMetadataPlugin();
+		const tileset = JSON.parse( `{
+			"asset": { "version": "1.1" },
+			"schema": { "classes": {
+				"__proto__": { "properties": {
+					"__proto__": { "type": "SCALAR", "componentType": "UINT8" },
+					"toString": { "type": "STRING" },
+					"value": { "type": "STRING" }
+				} }
+			} },
+			"metadata": { "class": "__proto__", "properties": { "__proto__": 7, "value": "ok" } },
+			"geometricError": 10,
+			"root": {
+				"boundingVolume": { "box": ${ JSON.stringify( BOX ) } },
+				"geometricError": 5,
+				"metadata": { "class": "toString", "properties": {} }
+			}
+		}` );
+		const tiles = await loadTileset( { 'tileset.json': tileset }, [ metadata ] );
+
+		const result = metadata.getTilesetMetadata();
+		expect( Object.getPrototypeOf( result ) ).toBe( null );
+		expect( Object.hasOwn( result, '__proto__' ) ).toBe( true );
+		expect( result[ '__proto__' ] ).toBe( 7 );
+		expect( result.toString ).toBe( '' );
+		expect( result.value ).toBe( 'ok' );
+
+		// an entity whose class is an inherited Object.prototype property has no known class
+		expect( metadata.getTileMetadata( tiles.root ) ).toBe( null );
+
+	} );
+
 	it( 'should throw when no tile is given before the root tileset has loaded.', () => {
 
 		const metadata = new TilesetMetadataPlugin();

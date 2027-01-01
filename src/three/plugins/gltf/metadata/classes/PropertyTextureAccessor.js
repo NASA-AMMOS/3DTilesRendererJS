@@ -62,7 +62,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 	}
 
 	// Reads the full set of property data
-	getData( faceIndex, barycoord, geometry, target = {} ) {
+	getData( faceIndex, barycoord, geometry, target = Object.create( null ) ) {
 
 		const properties = this.properties;
 		initializeFromClass( properties, target );
@@ -77,7 +77,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 	}
 
 	// Reads the full set of property data asynchronously
-	async getDataAsync( faceIndex, barycoord, geometry, target = {} ) {
+	async getDataAsync( faceIndex, barycoord, geometry, target = Object.create( null ) ) {
 
 		const properties = this.properties;
 		initializeFromClass( properties, target );
@@ -118,7 +118,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 
 			// skip any requested class schema properties that are not provided via the accessor
 			const name = names[ i ];
-			if ( ! accessorProperties[ name ] ) {
+			if ( ! Object.hasOwn( accessorProperties, name ) ) {
 
 				continue;
 
@@ -169,7 +169,7 @@ export class PropertyTextureAccessor extends PropertySetAccessor {
 
 					throw new Error( 'PropertyTextureAccessor: Requested property does not exist.' );
 
-				} else if ( ! accessorProperties[ name ] ) {
+				} else if ( ! Object.hasOwn( accessorProperties, name ) ) {
 
 					target[ i ] = property.resolveDefault( target[ i ] );
 					continue;

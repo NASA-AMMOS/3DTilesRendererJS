@@ -41,7 +41,7 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 	}
 
-	getData( id, geometry, target = {} ) {
+	getData( id, geometry, target = Object.create( null ) ) {
 
 		const properties = this.properties;
 		initializeFromClass( properties, target );
@@ -64,7 +64,7 @@ export class PropertyAttributeAccessor extends PropertySetAccessor {
 
 			throw new Error( 'PropertyAttributeAccessor: Requested class property does not exist.' );
 
-		} else if ( ! this.definition.properties[ name ] ) {
+		} else if ( ! Object.hasOwn( this.definition.properties, name ) ) {
 
 			return property.resolveDefault( target );
 

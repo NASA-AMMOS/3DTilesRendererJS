@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - TilesRenderer: Fix relative tile content URLs resolving with a double slash for tile sets at the root of a domain or loaded with a "./" relative URL, and against the wrong path for tile set URLs like "tileset.json" or "/tileset.json".
 - MVTAnnotationsPlugin: Fix annotations flipping between displayed and hidden while the camera is still.
 - BatchTable: Fix data named "__proto__" being dropped or written to "Object.prototype".
+- Metadata accessors, TilesetMetadataPlugin: Fix schema properties named "__proto__" being dropped, class and property names resolving to inherited Object.prototype members, and results inheriting from Object.prototype.
 - PlayCanvas, Babylon.js TilesRenderer: Fix tiles that only have a "region" bounding volume not being displayed.
 
 ## [0.5.4] - 2026.11.03

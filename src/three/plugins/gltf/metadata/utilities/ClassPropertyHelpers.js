@@ -460,7 +460,7 @@ export function initializeFromClass( properties, target ) {
 	// remove unused fields
 	for ( const key in target ) {
 
-		if ( ! ( key in properties ) ) {
+		if ( ! Object.hasOwn( properties, key ) ) {
 
 			delete target[ key ];
 
