@@ -79,7 +79,7 @@ export class PropertyTableAccessor extends PropertySetAccessor {
 
 	}
 
-	getData( id, target = {} ) {
+	getData( id, target = Object.create( null ) ) {
 
 		const properties = this.properties;
 		initializeFromClass( properties, target );
@@ -164,7 +164,7 @@ export class PropertyTableAccessor extends PropertySetAccessor {
 
 			throw new Error( 'PropertyTableAccessor: Requested property does not exist.' );
 
-		} else if ( ! this.definition.properties[ name ] ) {
+		} else if ( ! Object.hasOwn( this.definition.properties, name ) ) {
 
 			return property.resolveDefault( target );
 

@@ -45,7 +45,7 @@ export class ClassProperty {
 		// get the component type for the provided enum
 		if ( property.type === 'ENUM' ) {
 
-			this.enumSet = enums[ this.enumType ];
+			this.enumSet = Object.hasOwn( enums, this.enumType ) ? enums[ this.enumType ] : null;
 			if ( this.componentType === null ) {
 
 				this.componentType = getField( this.enumSet, 'valueType', 'UINT16' );

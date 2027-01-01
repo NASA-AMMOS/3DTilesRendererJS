@@ -84,7 +84,7 @@ export class TilesetMetadataPlugin {
 	 * @throws If the metadata schema of the tileset has not loaded or failed to load, or if no tile is given
 	 * before the root tileset has loaded.
 	 */
-	getTilesetMetadata( tile = null, target = {} ) {
+	getTilesetMetadata( tile = null, target = Object.create( null ) ) {
 
 		tile = tile || this.tiles.root;
 
@@ -100,7 +100,7 @@ export class TilesetMetadataPlugin {
 	 * @returns {Object|null}
 	 * @throws If the metadata schema of the tileset has not loaded or failed to load.
 	 */
-	getTileMetadata( tile, target = {} ) {
+	getTileMetadata( tile, target = Object.create( null ) ) {
 
 		const tileset = getTileset( tile );
 		return this._readEntities( tileset, [ tile.metadata ], target );
@@ -117,7 +117,7 @@ export class TilesetMetadataPlugin {
 	 * @returns {Object|null}
 	 * @throws If the metadata schema of the tileset has not loaded or failed to load.
 	 */
-	getContentMetadata( tile, target = {} ) {
+	getContentMetadata( tile, target = Object.create( null ) ) {
 
 		const tileset = getTileset( tile );
 		const content = tile.content;
@@ -262,8 +262,9 @@ export class TilesetMetadataPlugin {
 
 		}
 
-		const properties = {};
-		const values = {};
+		// schema class and property names can be any string, including "__proto__"
+		const properties = Object.create( null );
+		const values = Object.create( null );
 		let found = false;
 		for ( const entity of entities ) {
 
@@ -273,7 +274,7 @@ export class TilesetMetadataPlugin {
 
 			}
 
-			const classProperties = classes[ entity.class ];
+			const classProperties = Object.hasOwn( classes, entity.class ) ? classes[ entity.class ] : null;
 			if ( ! classProperties ) {
 
 				continue;
@@ -282,11 +283,11 @@ export class TilesetMetadataPlugin {
 
 			found = true;
 
-			const entityValues = entity.properties || {};
+			const entityValues = entity.properties || Object.create( null );
 			for ( const name in classProperties ) {
 
 				properties[ name ] = classProperties[ name ];
-				values[ name ] = entityValues[ name ];
+				values[ name ] = Object.hasOwn( entityValues, name ) ? entityValues[ name ] : undefined;
 
 			}
 
@@ -335,12 +336,12 @@ function getTileset( tile ) {
 // returns the class properties of each class in the schema
 function parseSchema( schema ) {
 
-	const enums = schema.enums || {};
-	const classes = {};
+	const enums = schema.enums || Object.create( null );
+	const classes = Object.create( null );
 	for ( const className in schema.classes || {} ) {
 
-		const properties = schema.classes[ className ].properties || {};
-		const classProperties = {};
+		const properties = schema.classes[ className ].properties || Object.create( null );
+		const classProperties = Object.create( null );
 		for ( const name in properties ) {
 
 			// metadata entities in JSON only store values so there are no accessor properties

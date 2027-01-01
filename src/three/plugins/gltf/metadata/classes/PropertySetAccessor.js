@@ -2,10 +2,10 @@ import { ClassProperty } from './ClassProperty.js';
 
 export class PropertySetAccessor {
 
-	constructor( definition, classes = {}, enums = {}, data = null ) {
+	constructor( definition, classes = Object.create( null ), enums = Object.create( null ), data = null ) {
 
 		this.definition = definition;
-		this.class = classes[ definition.class ];
+		this.class = Object.hasOwn( classes, definition.class ) ? classes[ definition.class ] : null;
 		this.className = definition.class;
 		this.enums = enums;
 		this.data = data;
@@ -23,7 +23,7 @@ export class PropertySetAccessor {
 
 	includesData( name ) {
 
-		return name in this.definition.properties;
+		return Object.hasOwn( this.definition.properties, name );
 
 	}
 
@@ -31,10 +31,14 @@ export class PropertySetAccessor {
 
 	_initProperties( propertyClass = ClassProperty ) {
 
-		const properties = {};
+		// class and property names come from the schema, so use a prototype-less object
+		// to avoid "__proto__" writing to the prototype or inherited names resolving as properties
+		const properties = Object.create( null );
+		const definitionProperties = this.definition.properties;
 		for ( const key in this.class.properties ) {
 
-			properties[ key ] = new propertyClass( this.enums, this.class.properties[ key ], this.definition.properties[ key ] );
+			const accessorProperty = Object.hasOwn( definitionProperties, key ) ? definitionProperties[ key ] : null;
+			properties[ key ] = new propertyClass( this.enums, this.class.properties[ key ], accessorProperty );
 
 		}
 

@@ -1,4 +1,4 @@
-import { FileLoader, Group, Vector3 } from 'three';
+import { BufferAttribute, FileLoader, Group, Vector3 } from 'three';
 import { GLTFStructuralMetadataExtension } from '../../src/three/plugins/gltf/GLTFStructuralMetadataExtension.js';
 import { StructuralMetadata } from '../../src/three/plugins/gltf/metadata/classes/StructuralMetadata.js';
 import { MeshFeatures } from '../../src/three/plugins/gltf/metadata/classes/MeshFeatures.js';
@@ -44,6 +44,72 @@ describe( 'StructuralMetadata', () => {
 		const classes = { test: { properties: { value: { type: 'SCALAR', componentType: 'UINT8' } } } };
 		const accessor = new PropertySetAccessor( { class: 'test', properties: { value: 0 } }, classes );
 		expect( accessor.includesData( 'value' ) ).toBe( true );
+
+	} );
+
+	it( 'should read property table data named "__proto__" without changing the result prototype.', () => {
+
+		const { schema, propertyTables } = JSON.parse( `{
+			"schema": { "classes": { "test": { "properties": {
+				"__proto__": { "type": "SCALAR", "componentType": "UINT8" },
+				"toString": { "type": "STRING" }
+			} } } },
+			"propertyTables": [ { "class": "test", "count": 2, "properties": {
+				"__proto__": { "values": 0 }
+			} } ]
+		}` );
+		const metadata = new StructuralMetadata( { schema, propertyTables }, [], [ new Uint8Array( [ 7, 9 ] ).buffer ] );
+
+		const result = metadata.getPropertyTableData( 0, 0 );
+		expect( Object.getPrototypeOf( result ) ).toBe( null );
+		expect( Object.hasOwn( result, '__proto__' ) ).toBe( true );
+		expect( result[ '__proto__' ] ).toBe( 7 );
+		expect( result.toString ).toBe( '' );
+
+	} );
+
+	it( 'should read property texture data named "__proto__" without changing the result prototype.', () => {
+
+		vi.spyOn( TextureReadUtility, 'increaseSizeTo' ).mockImplementation( () => {} );
+		vi.spyOn( TextureReadUtility, 'renderPixelToTarget' ).mockImplementation( () => {} );
+		vi.spyOn( TextureReadUtility, 'readData' ).mockImplementation( buffer => buffer.set( [ 7, 0, 0, 0 ] ) );
+
+		const { schema, propertyTextures } = JSON.parse( `{
+			"schema": { "classes": { "test": { "properties": {
+				"__proto__": { "type": "SCALAR", "componentType": "UINT8" }
+			} } } },
+			"propertyTextures": [ { "class": "test", "properties": {
+				"__proto__": { "index": 0 }
+			} } ]
+		}` );
+		const texture = { image: { width: 1, height: 1 } };
+		const metadata = new StructuralMetadata( { schema, propertyTextures }, [ texture ], [], { propertyTextures: [ 0 ] }, { geometry: createGeometry() } );
+
+		const [ result ] = metadata.getPropertyTextureData( 0, new Vector3( 1, 0, 0 ) );
+		expect( Object.getPrototypeOf( result ) ).toBe( null );
+		expect( Object.hasOwn( result, '__proto__' ) ).toBe( true );
+		expect( result[ '__proto__' ] ).toBe( 7 );
+
+	} );
+
+	it( 'should read property attribute data named "__proto__" without changing the result prototype.', () => {
+
+		const { schema, propertyAttributes } = JSON.parse( `{
+			"schema": { "classes": { "test": { "properties": {
+				"__proto__": { "type": "SCALAR", "componentType": "UINT8" }
+			} } } },
+			"propertyAttributes": [ { "class": "test", "properties": {
+				"__proto__": { "attribute": "_PROTO__" }
+			} } ]
+		}` );
+		const geometry = createGeometry();
+		geometry.setAttribute( '_proto__', new BufferAttribute( new Uint8Array( [ 7, 9, 0 ] ), 1 ) );
+		const metadata = new StructuralMetadata( { schema, propertyAttributes }, [], [], { propertyAttributes: [ 0 ] }, { geometry } );
+
+		const [ result ] = metadata.getPropertyAttributeData( 0 );
+		expect( Object.getPrototypeOf( result ) ).toBe( null );
+		expect( Object.hasOwn( result, '__proto__' ) ).toBe( true );
+		expect( result[ '__proto__' ] ).toBe( 7 );
 
 	} );
 
